@@ -560,6 +560,18 @@ def diagnose(
     if status == 401 or _has(peek, _ACCESS_MARKERS):
         return Diagnosis(Action.REFUSE, Layer.ACCESS, f"authentication required (HTTP {status})")
 
+    # Ahead of the status, because these stubs also arrive as 429 or 403: read by status, a
+    # redirect is backed off from until the attempts run out. Checked against the unlowered
+    # body: lowering it would corrupt the signed token the URL carries in its query string.
+    hop = "" if challenged else js_redirect(body or "")
+    if hop:
+        return Diagnosis(
+            Action.FOLLOW,
+            Layer.BROWSER_JS,
+            "the page is a JavaScript-only redirect",
+            location=hop,
+        )
+
     if status == 200 or 300 <= status < 400:
         if challenged:
             # The trap this exists for: a challenge interstitial is a normal page
@@ -569,16 +581,6 @@ def diagnose(
                 Action.SOLVE,
                 Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
                 f"{who}challenge served with a success status",
-            )
-        # Checked against the unlowered body: the destination is a URL, and lowering
-        # it would corrupt the signed token these pages carry in the query string.
-        hop = js_redirect(body or "")
-        if hop:
-            return Diagnosis(
-                Action.FOLLOW,
-                Layer.BROWSER_JS,
-                "the page is a JavaScript-only redirect",
-                location=hop,
             )
         return Diagnosis(Action.ACCEPT)
 
