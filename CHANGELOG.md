@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`curl_cffi` 0.17.1 or newer on Python 3.10+**, which brings the default profiles to Firefox 160 and Chrome 154. The old floor let an install keep a profile well over a year old, and a stale browser is itself a signal. Python 3.9 stays on 0.13, the last release that supports it.
+
+### Fixed
+
+- **A JavaScript-only redirect is followed whatever status carries it.** It was only looked for behind a `200` or a `3xx`, so a site sending the same stub as `429` was backed off from until the attempts ran out.
+
 ## [1.9.0] - 2026-08-12
 
 ### Fixed

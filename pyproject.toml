@@ -35,7 +35,10 @@ classifiers = [
 ]
 
 dependencies = [
-    "curl_cffi>=0.13",
+    # The impersonation profiles ship inside curl_cffi, so this floor is how old a browser a
+    # user can be made to look like. 0.13 is the last release for Python 3.9.
+    "curl_cffi>=0.17.1; python_version >= '3.10'",
+    "curl_cffi>=0.13; python_version < '3.10'",
     "requests[socks]>=2.28",
     "beautifulsoup4>=4.14.3",
     "lxml>=6.0.0",

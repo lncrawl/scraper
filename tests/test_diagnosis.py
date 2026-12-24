@@ -165,6 +165,14 @@ class TestAJavaScriptOnlyRedirect:
         prefix = "<html><head><script>window.location.replace('/x')</script>"
         assert diagnose(status=200, body=prefix).ok
 
+    @pytest.mark.parametrize("status", [403, 429, 503])
+    def test_the_stub_is_followed_behind_an_error_status(self, status: int):
+        """Found live: novelbin.net sends this stub as a 429, and was backed off from."""
+        assert diagnose(status=status, body=self.STUB).action is Action.FOLLOW
+
+    def test_a_throttle_without_a_stub_is_still_a_throttle(self):
+        assert diagnose(status=429, body="<html>slow down</html>").action is Action.BACKOFF
+
     def test_a_stub_wearing_a_challenge_marker_is_still_a_challenge(self):
         # Order matters: a challenge needs a browser, and treating it as a free hop
         # would loop on the interstitial instead of escalating.
