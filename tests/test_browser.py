@@ -10,17 +10,20 @@ would inherit a burnt one's session if it were wrong.
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from scraper.browser import (
     CLEARANCE_FALLBACK_TTL,
+    BrowserCookie,
     BrowserSolver,
     CallableSolver,
     SolveError,
     SolveResult,
     profile_dir_for,
+    site_cookies,
 )
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
@@ -536,6 +539,35 @@ class TestRaiseWindowPerPlatform:
         # ctypes is absent or the API refuses; the solve must carry on regardless.
         monkeypatch.setattr(browser_mod.sys, "platform", "win32")
         assert browser_mod._raise_windows(1234) is False
+
+
+class TestSiteCookies:
+    """A profile holds every site it has visited, and a jar holds one cookie of a name."""
+
+    @staticmethod
+    def cookie(domain: str, value: str = "x", expires: float = 0.0) -> BrowserCookie:
+        return BrowserCookie(domain, "cf_clearance", value, expires)
+
+    def test_only_what_the_browser_would_send_there(self):
+        jar, _ = site_cookies(
+            [self.cookie(".site.test", "ours"), self.cookie(".notsite.test", "theirs")],
+            ["www.site.test"],
+        )
+        assert jar == {"cf_clearance": "ours"}
+
+    def test_the_narrowest_domain_wins_whatever_the_order(self):
+        both = [self.cookie("a.site.test", "narrow"), self.cookie(".site.test", "wide")]
+        for cookies in (both, both[::-1]):
+            assert site_cookies(cookies, ["a.site.test"])[0] == {"cf_clearance": "narrow"}
+
+    def test_a_site_that_moved_hands_over_the_new_address_too(self):
+        jar, _ = site_cookies([self.cookie(".new.test")], ["old.test", "new.test"])
+        assert jar == {"cf_clearance": "x"}
+
+    def test_another_sites_expiry_does_not_shorten_the_clearance(self):
+        soon, later = time.time() + 60, time.time() + 3600
+        cookies = [self.cookie(".site.test", expires=later), self.cookie(".b.test", expires=soon)]
+        assert site_cookies(cookies, ["site.test"])[1] == later
 
 
 class TestBrowserModes:

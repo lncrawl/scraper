@@ -184,6 +184,8 @@ def scripted(
                 return {"result": {"value": user_agent}}
             if "querySelector" in expression:
                 return {"result": {"value": selector}}
+            if "location.hostname" in expression:
+                return {"result": {"value": "site.test"}}
         if method == "Browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -462,6 +464,43 @@ class TestNoDomainIsEverEnabled:
 
 
 class TestSolve:
+    def test_another_sites_clearance_is_left_in_the_browser(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        jar = [
+            {"name": "cf_clearance", "value": "ours", "domain": ".site.test", "expires": 0},
+            {"name": "cf_clearance", "value": "theirs", "domain": ".other.test", "expires": 0},
+            {"name": "__cf_bm", "value": "advert", "domain": ".adverts.test", "expires": 0},
+        ]
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], cookies=jar))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://www.site.test/", profile_dir=tmp_path
+        )
+        assert result.cookies == {"cf_clearance": "ours"}
+
+    def test_an_old_clearance_on_a_page_still_challenged_is_not_a_solve(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The profile keeps a clearance the site has stopped accepting. Taking it for a
+        # solve kept `auto` from ever opening the window that would have earned a new one.
+        install_cdp(monkeypatch, scripted([CHALLENGE]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert not result.cleared
+
+    def test_a_page_with_cloudflares_own_script_still_counts(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Cloudflare adds a script to pages it lets through, so the wait runs to its end.
+        # The page is open all the same, and the clearance is good.
+        page = CLEARED_PAGE.replace("</body>", "/cdn-cgi/challenge-platform/h/g/x.js</body>")
+        install_cdp(monkeypatch, scripted([page]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert result.cleared
+
     def test_a_solve_returns_the_cookies_and_the_user_agent_they_belong_to(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):

@@ -77,7 +77,7 @@ import time
 import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence
+from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
@@ -456,6 +456,40 @@ def clearance_deadline(expiries: Dict[str, float]) -> float:
             continue
         soonest = expires if soonest == 0.0 else min(soonest, expires)
     return soonest
+
+
+class BrowserCookie(NamedTuple):
+    """One cookie out of a browser's store, whichever protocol it was read over."""
+
+    domain: str
+    name: str
+    value: str
+    expires: float
+
+
+def site_cookies(
+    cookies: Iterable[BrowserCookie], hosts: Iterable[str]
+) -> Tuple[Dict[str, str], float]:
+    """The cookies a browser would send to *hosts*, and when the clearance among them ends.
+
+    A browser hands over its whole store, and a profile outlives the site it was first used
+    for. A jar keyed by name can hold one ``cf_clearance``, so with two sites in the profile
+    the last one listed won and the other was refused with somebody else's cookie. Found
+    live: a site cleared in the browser every time and answered ``403`` to every request
+    after it, from the day a second challenged site had been visited.
+
+    A cookie without a domain is kept, since nothing says it belongs elsewhere.
+    """
+    wanted = [host.lower() for host in hosts if host]
+    own = []
+    for cookie in cookies:
+        domain = cookie.domain.lower().lstrip(".")
+        if not domain or any(h == domain or h.endswith("." + domain) for h in wanted):
+            own.append((len(domain), cookie))
+    # The narrowest domain last, so that it wins where a parent has the same name.
+    own.sort(key=lambda item: item[0])
+    jar = {cookie.name: cookie.value for _, cookie in own}
+    return jar, clearance_deadline({cookie.name: cookie.expires for _, cookie in own})
 
 
 class SolveResult(NamedTuple):

@@ -47,22 +47,24 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .browser import (
+    BrowserCookie,
     BrowserSolver,
     RenderError,
     SolveError,
     SolveResult,
     browser_slot,
     chrome_proxy,
-    clearance_deadline,
     has_display,
     raise_window,
     resolve_mode,
+    site_cookies,
     unattended_budget,
 )
 from .browsers import pick_firefox
-from .diagnosis import is_still_challenged
+from .diagnosis import is_interstitial, is_still_challenged
 from .wire import ProtocolError, WsClient
 
 logger = logging.getLogger(__name__)
@@ -265,10 +267,10 @@ class FirefoxBackend:
     def has(self, selector: str) -> bool:
         return bool(self.evaluate(f"!!document.querySelector({json.dumps(selector)})"))
 
-    def cookies(self) -> Tuple[Dict[str, str], float]:
+    def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
+        """The cookies for *url*, and for wherever it redirected the page to."""
         raw = self._rpc.send("storage.getCookies").get("cookies") or []
-        jar: Dict[str, str] = {}
-        expiries: Dict[str, float] = {}
+        found: List[BrowserCookie] = []
         for cookie in raw:
             name = str(cookie.get("name") or "")
             if not name:
@@ -276,9 +278,16 @@ class FirefoxBackend:
             # BiDi wraps a cookie value as {"type": "string", "value": …} rather than
             # handing back a bare string the way CDP does.
             value = cookie.get("value")
-            jar[name] = str(value.get("value", "") if isinstance(value, dict) else value or "")
-            expiries[name] = float(cookie.get("expiry") or 0)
-        return jar, clearance_deadline(expiries)
+            found.append(
+                BrowserCookie(
+                    domain=str(cookie.get("domain") or ""),
+                    name=name,
+                    value=str(value.get("value", "") if isinstance(value, dict) else value or ""),
+                    expires=float(cookie.get("expiry") or 0),
+                )
+            )
+        landed = str(self.evaluate("location.hostname") or "")
+        return site_cookies(found, (urlsplit(url).hostname or "", landed))
 
     def close(self) -> None:
         """Shut the browser down, and never let failing to mask a finished solve."""
@@ -404,12 +413,18 @@ class BidiSolver(BrowserSolver):
                 # refuses a focus change the browser requested for itself.
                 browser.bring_to_front()
                 raise_window(self._executable, browser.pid)
+            page = ""
             while time.monotonic() < deadline:
                 time.sleep(self._settle)
-                if not is_still_challenged(browser.content()):
+                page = browser.content()
+                if not is_still_challenged(page):
                     break
             user_agent = browser.user_agent()
-            cookies, expires_at = browser.cookies()
+            cookies, expires_at = browser.cookies(url)
+            if is_interstitial(page):
+                # A clearance the site stopped accepting stays in the profile. Counted as
+                # solved, it is refused on every request and the window never opens.
+                cookies = {}
 
         if not user_agent:
             raise SolveError(

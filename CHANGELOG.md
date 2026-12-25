@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A solve hands over the cookies of its own site only.** The browser gives out everything in its profile and the jar is keyed by name, so once two challenged sites had been visited, one was refused with the clearance of the other: `403` after every solve, until the attempts ran out.
+- **A clearance the site no longer accepts does not count as a solve.** It stays in the browser's profile, so a page still showing the challenge passed as solved, and `auto` never opened its window.
+
 ## [1.10.0] - 2026-12-25
 
 ### Changed

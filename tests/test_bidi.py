@@ -153,6 +153,8 @@ def scripted(
                 return {"type": "success", "result": {"type": "string", "value": page}}
             if "querySelector" in expression:
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
+            if "location.hostname" in expression:
+                return {"type": "success", "result": {"type": "string", "value": "site.test"}}
         if method == "session.end":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -331,6 +333,30 @@ class TestDrivingFirefox:
             "https://site.test/", profile_dir=tmp_path
         )
         assert "--headless" in captured["argv"]
+
+    def test_another_sites_clearance_is_left_in_the_browser(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The order a real profile gave them in: the other site's came last and won.
+        jar = [
+            {"name": "cf_clearance", "value": {"value": "ours"}, "domain": ".site.test"},
+            {"name": "cf_clearance", "value": {"value": "theirs"}, "domain": ".other.test"},
+            {"name": "__cf_bm", "value": {"value": "advert"}, "domain": ".adverts.test"},
+        ]
+        install_bidi(monkeypatch, scripted([CLEARED_PAGE], cookies=jar))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://www.site.test/", profile_dir=tmp_path
+        )
+        assert result.cookies == {"cf_clearance": "ours"}
+
+    def test_an_old_clearance_on_a_page_still_challenged_is_not_a_solve(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_bidi(monkeypatch, scripted([CHALLENGE]))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert not result.cleared
 
     def test_a_window_is_announced_where_no_logging_is_configured(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture

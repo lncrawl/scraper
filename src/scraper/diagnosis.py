@@ -469,6 +469,17 @@ def is_still_challenged(body: str) -> bool:
     )
 
 
+def is_interstitial(body: str) -> bool:
+    """Whether a browser that has finished waiting is still on the challenge itself.
+
+    The narrowest of the three. A false yes here throws away a clearance that was earned,
+    so it leaves out the markers an ordinary page can carry as well: a Turnstile widget,
+    and the script path Cloudflare also adds to pages it has let through.
+    """
+    peek = (body or "")[:_BODY_PEEK].lower()
+    return "cf_chl_opt" in peek or _titled_challenge(peek)
+
+
 def _cf_code(body: str) -> Optional[int]:
     """The Cloudflare error code in *body*, whatever it means.
 
