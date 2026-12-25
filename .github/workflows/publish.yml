@@ -23,7 +23,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.9"
+          python-version: "3.11"
 
       - name: Build distributions
         run: uv build

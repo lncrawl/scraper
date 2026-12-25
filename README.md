@@ -121,7 +121,7 @@ explanation when no configured rung does. Writing your own rung:
 pip install lncrawl-scraper
 ```
 
-Python 3.9 and up; CI tests and builds on every version in that range.
+Python 3.11 and up; CI tests and builds on every version in that range.
 
 | Extra                      | Pulls in     | Needed for                                            |
 | -------------------------- | ------------ | ----------------------------------------------------- |

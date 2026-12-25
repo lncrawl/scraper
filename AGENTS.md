@@ -6,7 +6,7 @@ Guidance for Claude Code working in this repository.
 
 `lncrawl-scraper` (import name `scraper`) is a scraping library organised around a model
 of bot detection rather than around a request pipeline. Published to PyPI as
-`lncrawl-scraper`, imported as `scraper`. Targets Python **3.9+**.
+`lncrawl-scraper`, imported as `scraper`. Targets Python **3.11+**.
 
 **Read [docs/model.md](docs/model.md) before changing anything.** Almost every design
 decision in this package is a consequence of two statements in it, and a change that
@@ -27,8 +27,7 @@ uv run poe build        # lint + test + uv build
 
 Always run `uv run poe lint` before considering a change done. CI runs `lint`, then a
 matrix across every supported Python version that **tests and builds** on each, then
-`coverage`. Nothing is marked out of the matrix any more — the solver runs on 3.9 and
-3.14 alike, which is why it replaced the driver library that could not.
+`coverage`. Nothing is marked out of the matrix.
 
 ## Architecture
 
@@ -107,9 +106,7 @@ layer above them.
 
 ## Conventions
 
-- **Python 3.9 compatibility is mandatory.** `X | Y` unions only under
-  `from __future__ import annotations` or in pure annotations. Prefer
-  `typing.Optional/Union` elsewhere.
+- **Python 3.11 compatibility is mandatory.**
 - **Explicit relative imports** inside `src/scraper/` (`from .config import X`,
   `from ..layers import Y`). Never `import scraper.*` from within the package.
 - **Full type annotations** on every function and method. `pyright` in `standard` mode
