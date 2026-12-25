@@ -238,6 +238,19 @@ The split is here rather than configurable because the two halves are not indepe
 lengthening one shortens the other.
 """
 
+HEADLESS_FIRST_MAX = 45.0
+"""The longest the unattended attempt may run, however large the budget.
+
+The share alone gave it two minutes of a five minute budget, on a site that was only ever
+going to clear by hand. Asked of 12 challenged hosts, the few hidden solves that worked took
+11 to 28 seconds, so the rest is time taken from the person, with nothing on screen.
+"""
+
+
+def unattended_budget(timeout: float) -> float:
+    """How much of an interactive *timeout* to spend before opening a window."""
+    return max(1.0, min(timeout * HEADLESS_FIRST_SHARE, HEADLESS_FIRST_MAX))
+
 
 def resolve_mode(mode: Optional[str], headless: bool) -> str:
     """Settle a solver's browser mode, accepting the older boolean.

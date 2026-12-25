@@ -332,6 +332,18 @@ class TestDrivingFirefox:
         )
         assert "--headless" in captured["argv"]
 
+    def test_a_window_is_announced_where_no_logging_is_configured(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ):
+        # An application that shows no logs still prints warnings. Without one the window
+        # reads as the app misbehaving, and gets closed instead of answered.
+        install_bidi(monkeypatch, scripted([CLEARED_PAGE]))
+        with caplog.at_level("WARNING"):
+            BidiSolver(executable="/usr/bin/firefox", mode="headed", settle=0.0).solve(
+                "https://site.test/", profile_dir=tmp_path
+            )
+        assert "browser window has opened for https://site.test/" in caplog.text
+
     def test_it_stays_out_of_a_running_firefox(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):

@@ -36,10 +36,9 @@ Firefox, ESR and LibreWolf included. Pass `executable=` to name one, and use
 
 `mode=` decides whether a window may appear. `headless` never shows one, which is the
 setting for a server or a container; `headed` always does; `auto` starts hidden and opens a
-window only once the unattended attempt has failed. Hiding costs nothing on its own — a
-corrected headless browser clears every challenged host a headed one does — so a window is
-worth only the person it brings, and `auto` asks for one only when the solver has already
-run out of ideas. Both solvers accept the older `headless=` boolean, where `False` now means
+window only once the unattended attempt has failed, which takes it 45 seconds at most. The
+window is worth the person it brings, since some hosts want a click, so it is announced with
+a warning naming the site. Both solvers accept the older `headless=` boolean, where `False` now means
 `auto`.
 
 One browser of each engine runs at a time, since exceeding what the platform allows fails in

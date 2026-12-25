@@ -49,7 +49,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .browser import (
-    HEADLESS_FIRST_SHARE,
     BrowserSolver,
     RenderError,
     SolveError,
@@ -60,6 +59,7 @@ from .browser import (
     has_display,
     raise_window,
     resolve_mode,
+    unattended_budget,
 )
 from .browsers import pick_firefox
 from .diagnosis import is_still_challenged
@@ -361,21 +361,17 @@ class BidiSolver(BrowserSolver):
             # browser cleared everything a headed one did, so a window up front spends a
             # person's attention to buy nothing. It earns its place only when the solver
             # has already failed and someone else could answer.
-            unattended = max(1.0, timeout * HEADLESS_FIRST_SHARE)
             deadline = time.monotonic() + timeout
             try:
-                result = self._attempt(url, proxy, profile_dir, headless=True, timeout=unattended)
+                result = self._attempt(
+                    url, proxy, profile_dir, headless=True, timeout=unattended_budget(timeout)
+                )
                 if result.cleared:
                     return result
             except SolveError:
                 pass
 
             remaining = max(1.0, deadline - time.monotonic())
-            logger.info(
-                "opening a browser window for %s — solve the challenge in it. Waiting up to %.0fs.",
-                url,
-                remaining,
-            )
             return self._attempt(
                 url, proxy, profile_dir, headless=False, timeout=remaining, show=True
             )
@@ -395,7 +391,9 @@ class BidiSolver(BrowserSolver):
             browser.attach()
             browser.navigate(url, timeout=timeout)
             if show:
-                logger.info(
+                # A warning, because an application that shows no logs still prints those,
+                # and a window nobody was told about gets closed instead of answered.
+                logger.warning(
                     "A browser window has opened for %s — solve the challenge in it. "
                     "Waiting up to %.0fs.",
                     url,

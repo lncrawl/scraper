@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on 
 ### Changed
 
 - **Python 3.11 or newer is required.** Older versions no longer get security fixes, and the fixed versions of several dependencies have dropped them.
+- **`auto` opens its window after 45 seconds at most.** The hidden attempt used to take two of the five minutes, on sites that were only going to clear by hand. The person gets the difference.
+- **An opened window is announced with a warning.** An application that sets up no logging printed nothing, so the window looked like a fault and was closed instead of answered.
 
 ## [1.9.1] - 2026-12-24
 

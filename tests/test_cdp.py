@@ -629,7 +629,8 @@ class TestSayingWhyTheWindowOpened:
         import logging
 
         install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        with caplog.at_level(logging.INFO):
+        # At the level an application that configures no logging still prints.
+        with caplog.at_level(logging.WARNING):
             CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
                 "https://site.test/", profile_dir=tmp_path
             )

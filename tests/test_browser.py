@@ -585,6 +585,38 @@ class TestBrowserModes:
         monkeypatch.setattr(bidi_mod, "has_display", lambda: True)
         assert BidiSolver(executable="/x", mode=mode).interactive is interactive
 
+    @pytest.mark.parametrize("engine", ["bidi", "cdp"])
+    def test_a_long_budget_goes_to_the_person_and_not_to_the_hidden_attempt(
+        self, engine, monkeypatch
+    ):
+        # Five minutes used to mean two of them hidden, with nothing on screen, before the
+        # window that was going to be needed all along.
+        import scraper
+        from scraper.browser import SolveResult
+
+        module = getattr(scraper, engine)
+        monkeypatch.setattr(module, "has_display", lambda: True)
+        solver = (module.BidiSolver if engine == "bidi" else module.CdpSolver)(
+            executable="/x", mode="auto"
+        )
+        attempts = []
+
+        def attempt(*_args, headless, timeout, show=False):
+            attempts.append((headless, timeout))
+            return SolveResult(cookies={} if headless else {"cf_clearance": "x"}, user_agent="UA")
+
+        monkeypatch.setattr(solver, "_attempt", attempt)
+        assert solver.solve("https://site.test/", timeout=300.0).cleared
+        assert [headless for headless, _ in attempts] == [True, False]
+        assert attempts[0][1] == 45.0
+        assert attempts[1][1] > 250.0
+
+    def test_a_short_budget_is_still_shared(self):
+        from scraper.browser import unattended_budget
+
+        assert unattended_budget(50.0) == 20.0
+        assert unattended_budget(0.5) == 1.0
+
     def test_no_display_means_no_window_whatever_the_mode(self, monkeypatch):
         import scraper.bidi as bidi_mod
         from scraper.bidi import BidiSolver
