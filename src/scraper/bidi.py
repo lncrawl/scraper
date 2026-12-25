@@ -100,6 +100,11 @@ def firefox_prefs(proxy: Optional[str]) -> str:
         # WebRTC, for the reason every solver here disables it: a STUN request reports
         # the host's real address even when every HTTP request goes through the proxy.
         'user_pref("media.peerconnection.enabled", false);',
+        # A run killed partway leaves the profile looking crashed. Firefox then opens on
+        # its Troubleshoot Mode question or a page offering the old tabs, and both wait
+        # for a person while the solve waits for the browser.
+        'user_pref("toolkit.startup.max_resumed_crashes", -1);',
+        'user_pref("browser.sessionstore.resume_from_crash", false);',
     ]
     usable = chrome_proxy(proxy or "")
     if usable:
@@ -290,12 +295,16 @@ class FirefoxBackend:
         return site_cookies(found, (urlsplit(url).hostname or "", landed))
 
     def close(self) -> None:
-        """Shut the browser down, and never let failing to mask a finished solve."""
+        """Shut the browser down, and never let failing to mask a finished solve.
+
+        ``browser.close`` and not ``session.end``, which leaves Firefox running: every
+        solve then waited out the grace period and killed it, and Firefox counted each
+        of those as a crash."""
         if self._client is not None:
             try:
-                self._client.send("session.end", timeout=_CLOSE_WAIT)
+                self._client.send("browser.close", timeout=_CLOSE_WAIT)
             except Exception:  # noqa: BLE001 - the signal below is the real guarantee
-                logger.debug("the browser refused session.end", exc_info=True)
+                logger.debug("the browser refused browser.close", exc_info=True)
             self._client.close()
             self._client = None
         try:

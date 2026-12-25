@@ -155,7 +155,7 @@ def scripted(
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
             if "location.hostname" in expression:
                 return {"type": "success", "result": {"type": "string", "value": "site.test"}}
-        if method == "session.end":
+        if method == "browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
 
@@ -167,6 +167,12 @@ class TestTheProfileItWrites:
         # Same reason as the Chrome backend: a STUN request reports the host's real
         # address even when every request goes through the proxy, and nothing fails.
         assert 'user_pref("media.peerconnection.enabled", false);' in firefox_prefs(None)
+
+    def test_an_earlier_crash_brings_up_no_question(self):
+        # Troubleshoot Mode and the old session's tabs both wait for a person.
+        prefs = firefox_prefs(None)
+        assert 'user_pref("toolkit.startup.max_resumed_crashes", -1);' in prefs
+        assert 'user_pref("browser.sessionstore.resume_from_crash", false);' in prefs
 
     def test_a_socks_proxy_becomes_preferences_not_a_flag(self):
         # The one place this backend cannot borrow Chrome's approach.
@@ -208,6 +214,15 @@ class TestDrivingFirefox:
         )
         assert result.cleared
         assert result.user_agent == FIREFOX_UA
+
+    def test_the_browser_is_asked_to_quit(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        # `session.end` only ends the session. Firefox stayed open, was killed after the
+        # grace period, and counted that as a crash.
+        captured = install_bidi(monkeypatch, scripted([CLEARED_PAGE]))
+        BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert captured["sockets"][0].methods()[-1] == "browser.close"
 
     def test_the_user_agent_comes_from_the_session_not_a_page(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Firefox is closed properly after a solve.** Only the session was ended, so the browser was killed five seconds later and counted that as a crash. After a few of those it opened on its Troubleshoot Mode question, or on a page offering the old tabs, and the solve could not go on.
+
 ## [1.10.1] - 2026-12-25
 
 ### Fixed
