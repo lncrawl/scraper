@@ -48,7 +48,6 @@ _FORWARDED = (
     "data",
     "json",
     "params",
-    "files",
     "auth",
     "cookies",
     "timeout",
@@ -68,6 +67,16 @@ one entry covers both clients and any transport a caller supplies that raises
 socket-level errors. Catching the union is what lets the pipeline attribute a dead
 connection to a layer instead of letting it escape unhandled.
 """
+
+
+def encode_multipart(data: Any, files: Any) -> Tuple[bytes, str]:
+    """The body and content type of a form that carries files, as requests builds them.
+
+    curl_cffi refuses ``files``, and its own multipart object cannot be sent twice.
+    """
+    form = requests.Request("POST", "http://localhost/", data=data, files=files).prepare()
+    assert isinstance(form.body, bytes)
+    return form.body, str(form.headers["Content-Type"])
 
 
 def resolve_target(target: str) -> str:
@@ -239,6 +248,7 @@ class ImpersonateTransport(Transport):
         verify: bool = True,
     ) -> None:
         try:
+            from curl_cffi import CurlHttpVersion
             from curl_cffi import requests as cffi
         except ImportError as exc:  # pragma: no cover - a broken install, not a code path
             raise MissingDependency("impersonate", "the impersonation transport") from exc
@@ -257,22 +267,23 @@ class ImpersonateTransport(Transport):
             impersonate=target,  # pyright: ignore[reportArgumentType] - any curl target label
             use_thread_local_curl=True,
         )
-        self._http_version: Optional[Any] = None
-        if prefer_http3:
-            from curl_cffi import CurlHttpVersion
+        self._http_version: Optional[Any] = CurlHttpVersion.V3 if prefer_http3 else None
+        # Without this curl asks a plain http:// server to upgrade to HTTP/2. No browser does,
+        # and some servers, uvicorn among them, then lose the body of the request.
+        self._http_version_without_tls = CurlHttpVersion.V2TLS
 
-            self._http_version = CurlHttpVersion.V3
-
-    def _prepared(self, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
+    def _prepared(self, url: str, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         call = self._call_kwargs(kwargs)
         call.setdefault("verify", self._verify)
         call.setdefault("allow_redirects", True)
-        if self._http_version is not None:
+        if url.lower().startswith("http://"):
+            call["http_version"] = self._http_version_without_tls
+        elif self._http_version is not None:
             call["http_version"] = self._http_version
         return call
 
     def send(self, method: str, url: str, **kwargs: Any) -> requests.Response:
-        call = self._prepared(kwargs)
+        call = self._prepared(url, kwargs)
         raw = self._session.request(method, url, **call)  # pyright: ignore[reportArgumentType]
         return self._adapt(method, url, call.get("headers") or {}, raw)
 
@@ -280,7 +291,7 @@ class ImpersonateTransport(Transport):
     def stream(
         self, method: str, url: str, **kwargs: Any
     ) -> Iterator[Tuple[requests.Response, Iterator[bytes]]]:
-        call = self._prepared(kwargs)
+        call = self._prepared(url, kwargs)
         with self._session.stream(method, url, **call) as raw:  # pyright: ignore[reportArgumentType]
             response = self._adapt(method, url, call.get("headers") or {}, raw, buffered=False)
             yield response, raw.iter_content()

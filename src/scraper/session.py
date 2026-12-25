@@ -54,7 +54,7 @@ from .planner import Attempt, Context, Decision, Move, Planner, default_capabili
 from .soup import PageSoup
 from .state import SharedState
 from .tiers import ArchiveTier, Call, ClearanceTier, DirectTier, ManagedTier, Tier
-from .transport import TRANSPORT_ERRORS, ImpersonateTransport, Transport
+from .transport import TRANSPORT_ERRORS, ImpersonateTransport, Transport, encode_multipart
 from .utils.file_tools import atomic_write
 from .utils.signals import AbortSignal, combine
 from .utils.url_tools import extract_base
@@ -211,6 +211,13 @@ class Scraper:
         """
         abort = combine(self.signal, signal)
         self._check_signal(abort)
+        if options.get("files"):
+            # Once, before the first attempt, because an open file reads as empty on the next.
+            options["data"], content_type = encode_multipart(
+                options.get("data"), options.pop("files")
+            )
+            headers = {k: v for k, v in (headers or {}).items() if k.lower() != "content-type"}
+            headers["content-type"] = content_type
         key = self.memory.key(url)
         profile = self.memory.profile(url)
         self.pacer.learn(key, profile.interval)
@@ -764,6 +771,10 @@ class Scraper:
         **kwargs: Any,
     ) -> requests.Response:
         merged = {key.lower(): value for key, value in (headers or {}).items()}
+        if multipart and isinstance(data, Mapping):
+            fields = {name: (None, str(value)) for name, value in data.items()}
+            kwargs["files"] = {**fields, **dict(kwargs.get("files") or {})}
+            data = None
         merged.setdefault(
             "content-type",
             "multipart/form-data"

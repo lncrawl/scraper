@@ -104,6 +104,10 @@ class TestTheSharedContract:
         assert response.url.endswith("/")
         assert response.headers["content-type"].startswith("text/plain")
 
+    def test_plain_http_is_not_asked_to_upgrade(self, transport: Transport, origin: str):
+        names = transport.send("GET", f"{origin}/headers").text.split(",")
+        assert not {"upgrade", "http2-settings"} & set(names)
+
     def test_an_error_status_is_returned_not_raised(self, transport: Transport, origin: str):
         # Diagnosis has to see the body of an error page: a challenge interstitial is
         # a body, not a status.
@@ -288,7 +292,9 @@ class TestHttpVersions:
 
         transport = ImpersonateTransport(prefer_http3=True)
         try:
-            assert transport._prepared({})["http_version"] is CurlHttpVersion.V3  # noqa: SLF001
+            assert (
+                transport._prepared("https://example.com", {})["http_version"] is CurlHttpVersion.V3
+            )  # noqa: SLF001
             # The loopback server speaks HTTP/1.1 only, so this also asserts the
             # documented fallback: offering v3 must not break an origin without it.
             assert transport.send("GET", f"{origin}/hello").status_code == 200
@@ -299,7 +305,7 @@ class TestHttpVersions:
         pytest.importorskip("curl_cffi")
         transport = ImpersonateTransport()
         try:
-            assert "http_version" not in transport._prepared({})  # noqa: SLF001
+            assert "http_version" not in transport._prepared("https://example.com", {})  # noqa: SLF001
         finally:
             transport.close()
 

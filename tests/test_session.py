@@ -14,6 +14,7 @@ from __future__ import annotations
 import threading
 import time
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -818,7 +819,45 @@ class TestTheHelperSurface:
             scraper.submit_form(URL, data={"q": "x"})
             assert "x-www-form-urlencoded" in transport.headers_of(0)["content-type"]
             scraper.submit_form(URL, data={"q": "x"}, multipart=True)
-            assert transport.headers_of(1)["content-type"] == "multipart/form-data"
+            assert transport.headers_of(1)["content-type"].startswith(
+                "multipart/form-data; boundary="
+            )
+
+    def test_an_upload_arrives_whole_after_a_failed_attempt(self, tmp_path):
+        book = tmp_path / "book.epub"
+        book.write_bytes(b"PK\x03\x04 pages")
+        received = []
+
+        class Converter(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["content-length"]))
+                received.append((self.headers["content-type"], body))
+                self.send_response(503 if len(received) == 1 else 200)
+                self.end_headers()
+                self.wfile.write(b"done")
+
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Converter)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with Scraper() as scraper, open(book, "rb") as file:
+                response = scraper.post(
+                    f"http://127.0.0.1:{server.server_port}/convert",
+                    data={"output_format": "pdf"},
+                    files={"file": (book.name, file)},
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        assert response.text == "done"
+        assert len(received) == 2
+        for content_type, body in received:
+            assert content_type.startswith("multipart/form-data; boundary=")
+            assert b"PK\x03\x04 pages" in body
+            assert b'name="output_format"' in body
 
     def test_default_headers_are_applied_to_every_request(self):
         transport = FakeTransport([make_response(body=PAGE, url=URL)])

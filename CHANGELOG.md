@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.3] - 2026-12-25
+
+### Fixed
+
+- **Files can be uploaded.** `files` was handed to `curl_cffi`, which refuses it, so every upload failed. The form is now put together once before the first attempt, and a retry sends the whole file again.
+- **`submit_form(multipart=True)` sends a multipart form.** It only declared one, without the boundary a server needs to read it.
+- **A plain `http://` server is no longer asked to upgrade to HTTP/2.** No browser does that, and some servers lost the body of a `POST` over it.
+
 ## [1.10.2] - 2026-12-25
 
 ### Fixed
@@ -392,6 +400,7 @@ Initial public release of `lncrawl-scraper`, extracted from [lightnovel-crawler]
 - Stealth mode, proxy rotation with Tor identity refresh, TLS cipher rotation, rate limiting, and cooperative `abort()`.
 - `py.typed` marker (PEP 561) and full type coverage.
 
+[1.10.3]: https://github.com/lncrawl/scraper/compare/v1.10.2...v1.10.3
 [1.10.2]: https://github.com/lncrawl/scraper/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/lncrawl/scraper/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/lncrawl/scraper/compare/v1.9.1...v1.10.0
