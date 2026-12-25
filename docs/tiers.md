@@ -23,6 +23,13 @@ sets live in `scraper.planner.default_capabilities`.
 Two things no tier claims: layers 18 and 19. A reach set that listed them would make the
 planner offer a stronger tier for something no tier can do.
 
+## Before any browser: look for the data
+
+A page that fills itself in with JavaScript usually asks an API for its content. Open the site
+in your own browser, look at the requests in the network panel, and fetch that address with
+`get_json`. It is cheaper than a browser launch, it does not break when the page is redesigned,
+and it often answers on the `direct` tier. Try this before `render()` or `clearance`.
+
 ## `direct` — the baseline
 
 An impersonated HTTP request on a held identity. This should handle the majority of
