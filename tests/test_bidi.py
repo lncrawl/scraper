@@ -128,6 +128,7 @@ def scripted(
     cookies: Optional[List[Dict[str, Any]]] = None,
     user_agent: str = FIREFOX_UA,
     selector: bool = True,
+    landed: str = "https://site.test/",
 ) -> Callable[[Dict[str, Any]], Any]:
     remaining = list(pages)
 
@@ -154,8 +155,8 @@ def scripted(
                 return {"type": "success", "result": {"type": "string", "value": page}}
             if "querySelector" in expression:
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
-            if "location.hostname" in expression:
-                return {"type": "success", "result": {"type": "string", "value": "site.test"}}
+            if "location.href" in expression:
+                return {"type": "success", "result": {"type": "string", "value": landed}}
         if method == "browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -215,6 +216,31 @@ class TestDrivingFirefox:
         )
         assert result.cleared
         assert result.user_agent == FIREFOX_UA
+
+    def test_a_page_that_sends_the_browser_elsewhere_brings_back_none_of_that_sites_cookies(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The same rule as the Chrome backend's, and the same leak without it: another
+        # site's cookies filed as this one's clearance.
+        jar = [
+            {
+                "name": "cf_clearance",
+                "value": {"type": "string", "value": "ours"},
+                "domain": ".site.test",
+            },
+            {
+                "name": "session",
+                "value": {"type": "string", "value": "theirs"},
+                "domain": "bank.test",
+            },
+        ]
+        install_bidi(
+            monkeypatch, scripted([CLEARED_PAGE], cookies=jar, landed="https://bank.test/")
+        )
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cookies == {"cf_clearance": "ours"}
 
     def test_the_browser_is_asked_to_quit(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         # `session.end` only ends the session. Firefox stayed open, was killed after the
@@ -474,6 +500,15 @@ class TestRendering:
             "https://site.test/", wait_for="h1", profile_dir=tmp_path
         )
         assert "Chapter 12" in html
+
+    def test_a_render_says_where_the_browser_ended(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_bidi(monkeypatch, scripted([CLEARED_PAGE], landed="https://site.test/moved"))
+        html = BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert getattr(html, "url", None) == "https://site.test/moved"
 
     def test_a_selector_that_never_appears_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

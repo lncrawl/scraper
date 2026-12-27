@@ -43,6 +43,7 @@ from .exceptions import (
     MissingDependency,
     NotAWebAddress,
     Poisoned,
+    ResponseTooLarge,
     TierUnavailable,
 )
 from .exits import ExitLease
@@ -432,7 +433,24 @@ class Scraper:
     def _download(
         self, tier: Tier, call: Call, target: Path, abort: AbortSignal
     ) -> requests.Response:
-        """Stream a body to *target*, checking the abort signal between chunks."""
+        """Stream a body to *target*, checking the abort signal between chunks.
+
+        Counted against :attr:`~scraper.ScraperConfig.max_download_bytes` as it is written,
+        and refused up front when the site declares more. A site chooses how much it sends,
+        so without the count a single download could fill the disk.
+        """
+        limit = max(0, self.config.max_download_bytes)
+        written = 0
+
+        def counted(chunk: bytes) -> bytes:
+            nonlocal written
+            written += len(chunk)
+            if limit and written > limit:
+                # Raised inside `atomic_write`, so the part already written is removed and
+                # a file of the same name from before is left as it was.
+                raise ResponseTooLarge(call.url, limit)
+            return chunk
+
         with tier.stream(call) as (response, chunks):
             # A challenge answers 200 and carries a body, so the status alone does not
             # say this is the file that was asked for. Hold the opening bytes back and
@@ -456,13 +474,15 @@ class Scraper:
                 # be read into memory first, however much of it the site chose to send.
                 return response
             if self._reads_as_content(response, call):
+                if limit and _declared_length(response) > limit:
+                    raise ResponseTooLarge(call.url, limit)
                 with atomic_write(target) as handle:
                     for chunk in head:
-                        handle.write(chunk)
+                        handle.write(counted(chunk))
                     for chunk in chunks:
                         if abort.is_set():
                             raise Aborted("aborted during download")
-                        handle.write(chunk)
+                        handle.write(counted(chunk))
         return response
 
     def _reads_as_content(self, response: requests.Response, call: Call) -> bool:
@@ -994,8 +1014,8 @@ class Scraper:
                 url,
             )
         if self.config.public_only:
-            # Only the address asked for. A browser follows its own redirects, and
-            # nothing here sees them.
+            # The address asked for, before a browser is started for it. Where the
+            # browser ended is checked once it is done.
             require_public(url, resolve=not proxy)
         extra: Dict[str, Any] = {}
         if getattr(solver, "cancellable", False):
@@ -1009,6 +1029,14 @@ class Scraper:
                 timeout=timeout if timeout is not None else self.config.solve_timeout,
                 **extra,
             )
+        landed = str(getattr(html, "url", "") or "")
+        if self.config.public_only and landed:
+            # The browser follows redirects and runs the page's script by itself, so a
+            # public page could send it to a machine on this network, and that machine's
+            # page came back as though the site had served it. Too late to stop the
+            # visit, but not to keep what it found. A solver that does not say where it
+            # ended is not checked here; see `BrowserSolver.render`.
+            require_public(landed, resolve=not proxy)
 
         # Nothing is written to `tier` or the success counters. A page the browser
         # rendered is not evidence that the HTTP ladder works, and recording it as one
@@ -1152,6 +1180,14 @@ def binding_summary(layer: Layer) -> str:
 
     facts = info(layer)
     return f"reads a {facts.trait.value} property, {facts.stance.value}"
+
+
+def _declared_length(response: requests.Response) -> int:
+    """The body size the response announces, or ``0`` when it does not say."""
+    try:
+        return max(0, int(response.headers.get("content-length") or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _require_web_address(url: str) -> None:

@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-28
+
+### Security
+
+- **`render()` checks where the browser ended, under `public_only`.** Only the address it was sent to was checked, so a public page could send the browser to a machine on the network, and that machine's page came back as the site's. The bundled solvers report where they ended. A solver of your own is checked there only if it returns a `RenderedPage`.
+- **A solve no longer takes another site's cookies.** The cookies of the host a page ended on were taken whatever host it was, so a page that sent the browser elsewhere had that site's cookies, a login among them, filed as this one's clearance. They are taken now only from the same site, such as its `www.` name.
+- **A download has a ceiling**, 1 GiB unless `max_download_bytes` says otherwise. `get_file()` wrote whatever the site sent. A declared size over the limit is refused before the body is read, and a file that passes it is removed. Both raise `ResponseTooLarge`.
+
+### Added
+
+- **`RenderedPage`**, a `str` whose `url` says where a render ended, for a solver of your own to return.
+
 ## [1.13.0] - 2026-12-28
 
 ### Added

@@ -94,7 +94,7 @@ Every one of these goes through the ladder, the pacing and the memory described 
 | `get_soup` `post_soup` `make_soup`       | a `PageSoup` — null-safe BeautifulSoup, selectors never return `None`                                                                                             |
 | `get_json` `post_json`                   | parsed JSON                                                                                                                                                       |
 | `render` `render_soup`                   | a browser renders the page. For HTML that is a shell JavaScript fills in — not a tier                                                                             |
-| `get_file` `get_image`                   | download to disk; `get_image` needs the `[image]` extra                                                                                                           |
+| `get_file` `get_image`                   | download to disk, up to `max_download_bytes`; `get_image` needs the `[image]` extra                                                                               |
 | `unchanged`                              | revalidate against the stored `ETag` and skip a whole job. Opt-in: a `304` has no body, so doing it underneath `get_soup` would return an empty page and no error |
 | `links`                                  | `safe_links` over a page — the anchors a person could click                                                                                                       |
 | `explain` `knows`                        | what has been learned about this origin                                                                                                                           |

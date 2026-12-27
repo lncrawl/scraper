@@ -43,16 +43,17 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlsplit
 
 from .browser import (
     BrowserCookie,
     BrowserSolver,
+    RenderedPage,
     RenderError,
     SolveError,
     SolveResult,
     browser_slot,
     chrome_proxy,
+    cookie_hosts,
     has_display,
     honest_user_agent,
     launch_flags,
@@ -301,10 +302,12 @@ class ChromeBackend:
         ]
 
     def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
-        """The cookies for *url*, and for wherever it redirected the page to."""
-        found = self.stored_cookies()
-        landed = str(self.evaluate("location.hostname") or "")
-        return site_cookies(found, (urlsplit(url).hostname or "", landed))
+        """The cookies for *url*, and for where the page ended if that is the same site."""
+        return site_cookies(self.stored_cookies(), cookie_hosts(url, self.location()))
+
+    def location(self) -> str:
+        """The address of the page the browser is on now, wherever it was sent."""
+        return str(self.evaluate("location.href") or "")
 
     def close(self) -> None:
         """Shut the browser down, and never let failing to mask a finished solve.
@@ -545,7 +548,7 @@ class CdpSolver(BrowserSolver):
                 content = browser.content()
                 if not is_still_challenged(content):
                     if wait_for is None or browser.has(wait_for):
-                        return content
+                        return RenderedPage(content, browser.location())
                 blocked = is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:

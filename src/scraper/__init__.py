@@ -55,6 +55,7 @@ from .browser import (
     BROWSER_MODES,
     BrowserSolver,
     CallableSolver,
+    RenderedPage,
     RenderError,
     SolveResult,
     set_browser_slots,
@@ -166,6 +167,7 @@ __all__ = [
     "CallableSolver",
     "CdpSolver",
     "SolveResult",
+    "RenderedPage",
     # an account a person holds
     "sign_in",
     # finding a browser to drive

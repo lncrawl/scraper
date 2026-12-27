@@ -82,6 +82,7 @@ from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optiona
 
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
+from .transport import same_site
 from .utils.signals import AbortSignal, acquire
 
 logger = logging.getLogger(__name__)
@@ -515,6 +516,22 @@ def site_cookies(
     return jar, clearance_deadline({cookie.name: cookie.expires for _, cookie in own})
 
 
+def cookie_hosts(url: str, landed: str) -> Tuple[str, ...]:
+    """The hosts whose cookies a visit to *url* brings back, given the page it ended on.
+
+    The last page's host is wanted as well as the one asked for, because a challenge
+    commonly moves a visitor from ``site.com`` to ``www.site.com`` and the clearance is
+    issued there. Only while that is still the same site, though. A page can send the
+    browser anywhere, and the profile holds cookies from every site it has been used for:
+    a redirect to another one had that site's cookies filed as this one's clearance, and
+    every request to this site then carried them.
+    """
+    asked = urllib.parse.urlsplit(url).hostname or ""
+    if landed and same_site(url, landed):
+        return (asked, urllib.parse.urlsplit(landed).hostname or "")
+    return (asked,)
+
+
 class SolveResult(NamedTuple):
     """What a browser brings back from a challenge.
 
@@ -543,6 +560,28 @@ class SolveResult(NamedTuple):
             user_agent=self.user_agent,
             expires_at=self.expires_at or (time.time() + CLEARANCE_FALLBACK_TTL),
         )
+
+
+class RenderedPage(str):
+    """A rendered page's HTML, carrying the address the browser ended on.
+
+    A ``str``, so whatever took the HTML from :meth:`BrowserSolver.render` still does.
+    :attr:`url` is what :attr:`~scraper.ScraperConfig.public_only` checks once a render
+    is done. The browser follows redirects and runs the page's script by itself, so the
+    address it was sent to says nothing about the one whose content came back: a public
+    page could send it to a machine on the network, and that machine's page was returned.
+
+    Args:
+        url: ``location.href`` when the page was read. Empty when unknown, which a check
+            reads as nothing to check.
+    """
+
+    url: str
+
+    def __new__(cls, html: str, url: str = "") -> "RenderedPage":
+        page = super().__new__(cls, html)
+        page.url = url
+        return page
 
 
 class SolveError(ScraperError):
@@ -683,6 +722,11 @@ class BrowserSolver:
         Optional, unlike :meth:`solve`: a solving service can answer a challenge
         without being able to render anything, and it says so here rather than
         pretending with an empty page.
+
+        Return a :class:`RenderedPage` to say where the browser ended. Under
+        :attr:`~scraper.ScraperConfig.public_only` that address is checked before the
+        page is handed back. A plain ``str`` is still accepted, and then only the
+        address the browser was sent to is checked.
         """
         raise TierUnavailable(self.name, "this solver cannot render a page", url)
 

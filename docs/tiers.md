@@ -197,6 +197,16 @@ a site being paced as one visitor with a second one.
 No solver, or a solver that only solves, raises `TierUnavailable` — never `Blocked`, which
 would be a claim about defences that are not there.
 
+Under `public_only` the address is checked before the browser starts and again where the page
+ended, because the browser follows redirects and runs the page's script by itself. The bundled
+solvers say where they ended by returning a `RenderedPage`, a `str` whose `url` is that
+address. A solver of your own that returns a plain `str` is checked only at the start.
+
+A solve brings back the cookies of the site asked for, and of the host the page ended on only
+when that is the same site, such as its `www.` name. The profile holds cookies from every site
+it has been used for, so a page that sent the browser elsewhere would otherwise have that
+site's cookies, a login among them, filed as this one's clearance.
+
 **Give it a `wait_for`.** Without one the only stand-in for "the page has run" is a fixed
 settle interval, which is both slower than necessary and unreliable. With one the wait ends on
 evidence, and a selector that never appears raises `RenderError` rather than handing back the

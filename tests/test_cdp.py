@@ -27,9 +27,11 @@ import pytest
 from scraper import cdp
 from scraper.browser import (
     BrowserSolver,
+    RenderedPage,
     RenderError,
     chrome_proxy,
     clearance_deadline,
+    cookie_hosts,
     honest_user_agent,
     launch_flags,
 )
@@ -164,8 +166,9 @@ def scripted(
     cookies: Optional[List[Dict[str, Any]]] = None,
     user_agent: str = HEADED_UA,
     selector: bool = True,
+    landed: str = "https://site.test/",
 ) -> Callable[[Dict[str, Any]], Any]:
-    """A handler serving *pages* in turn to each HTML read."""
+    """A handler serving *pages* in turn to each HTML read, from the page at *landed*."""
     remaining = list(pages)
 
     def handle(message: Dict[str, Any]) -> Any:
@@ -194,8 +197,8 @@ def scripted(
                 return {"result": {"value": user_agent}}
             if "querySelector" in expression:
                 return {"result": {"value": selector}}
-            if "location.hostname" in expression:
-                return {"result": {"value": "site.test"}}
+            if "location.href" in expression:
+                return {"result": {"value": landed}}
         if method == "Browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -651,6 +654,37 @@ class TestSolve:
         )
         assert result.cookies == {"cf_clearance": "ours"}
 
+    def test_a_page_that_sends_the_browser_elsewhere_brings_back_none_of_that_sites_cookies(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The cookies of the host the page ended on were taken too, whatever host it was.
+
+        A page could send the browser to another site, and that site's cookies, a login
+        among them, were filed as this site's clearance and sent with every request to it.
+        """
+        jar = [
+            {"name": "cf_clearance", "value": "ours", "domain": ".site.test", "expires": 0},
+            {"name": "session", "value": "their-login", "domain": "bank.test", "expires": 0},
+        ]
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], cookies=jar, landed="https://bank.test/"))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cookies == {"cf_clearance": "ours"}
+
+    def test_a_move_to_the_www_host_still_brings_its_cookies(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The commonest move a challenge makes, and the clearance is issued where it ends.
+        jar = [{"name": "cf_clearance", "value": "www", "domain": "www.site.test", "expires": 0}]
+        install_cdp(
+            monkeypatch, scripted([CLEARED_PAGE], cookies=jar, landed="https://www.site.test/")
+        )
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cookies == {"cf_clearance": "www"}
+
     def test_an_old_clearance_on_a_page_still_challenged_is_not_a_solve(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -725,6 +759,21 @@ class TestSolve:
         assert result.expires_at == now + 300.0
 
 
+class TestWhoseCookiesComeBack:
+    def test_the_host_asked_for_always(self):
+        assert cookie_hosts("https://site.test/a", "") == ("site.test",)
+
+    def test_the_host_the_page_ended_on_when_it_is_the_same_site(self):
+        assert cookie_hosts("https://site.test/a", "https://www.site.test/b") == (
+            "site.test",
+            "www.site.test",
+        )
+
+    def test_not_when_it_is_another_site(self):
+        assert cookie_hosts("https://site.test/a", "https://other.test/") == ("site.test",)
+        assert cookie_hosts("https://site.test/a", "http://10.0.0.5/") == ("site.test",)
+
+
 class TestRender:
     def test_a_rendered_page_comes_back_once_the_selector_exists(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -734,6 +783,18 @@ class TestRender:
             "https://site.test/", wait_for="h1", profile_dir=tmp_path
         )
         assert "Chapter 12" in html
+
+    def test_a_render_says_where_the_browser_ended(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # What `public_only` checks once the page is in. The address the browser was sent
+        # to says nothing about the one whose page came back.
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], landed="https://site.test/moved"))
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert isinstance(html, RenderedPage)
+        assert html.url == "https://site.test/moved"
 
     def test_a_selector_that_never_appears_raises_rather_than_returning_the_shell(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

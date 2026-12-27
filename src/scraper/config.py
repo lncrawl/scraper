@@ -36,6 +36,9 @@ if TYPE_CHECKING:
 
 APP_DIR_NAME = "lncrawl-scraper"
 
+DEFAULT_MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
+"""1 GiB. Far past any cover, chapter image or e-book a site serves, and short of a full disk."""
+
 ResponseCheck = Callable[[requests.Response, str], Optional[Diagnosis]]
 """Reads a response this library found nothing wrong with, and may overrule it.
 
@@ -95,12 +98,18 @@ class ScraperConfig:
             every hop of a redirect, and the connection is held to the addresses that
             were checked, so a name cannot answer one way for the check and another
             for the request. Off by default, since scraping a server on your own
-            machine is an ordinary thing to do. Two limits: through a proxy the name
-            is resolved at the proxy, so only an IP literal and a local name are
-            refused here, and a browser follows its own redirects.
+            machine is an ordinary thing to do. A browser is checked where it is sent
+            and, for :meth:`~scraper.Scraper.render`, where it ended, though not on
+            each request its page makes. Through a proxy the name is resolved at the
+            proxy, so only an IP literal and a local name are refused here.
         max_response_bytes: The largest body kept in memory, counted after
             decompression. A larger one raises :class:`~scraper.ResponseTooLarge`.
-            ``0`` keeps whatever arrives. A download to a file is not counted.
+            ``0`` keeps whatever arrives. A download to a file is counted against
+            *max_download_bytes* instead.
+        max_download_bytes: The largest file :meth:`~scraper.Scraper.get_file` writes,
+            counted after decompression. A larger one raises
+            :class:`~scraper.ResponseTooLarge` and nothing is left on disk. ``0`` writes
+            whatever arrives.
         exits: Configured addresses, best kind first after sorting. The single most
             consequential setting: reputation is not something a client emits, so
             no amount of transport fidelity substitutes for a better address.
@@ -156,6 +165,7 @@ class ScraperConfig:
     transport: Optional[Transport] = None
     public_only: bool = False
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
+    max_download_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES
 
     # -- addresses -------------------------------------------------------------------
     exits: List[ExitSpec] = field(default_factory=list)

@@ -56,6 +56,7 @@ Chrome do not contend with each other; `set_browser_slots(count, engine)` raises
 | `transport` | Inject your own `Transport`. The seam tests use. |
 | `public_only` | Refuse any address on this machine or its network. Off by default; see below. |
 | `max_response_bytes` | The largest body kept in memory, counted after decompression. 64 MiB by default, `0` for no limit. |
+| `max_download_bytes` | The largest file `get_file()` writes, counted after decompression. 1 GiB by default, `0` for no limit. |
 
 Prefer `"chrome"` over `"chrome136"`. A pinned profile ages into a signal on its own: no real
 user runs a two-year-old browser, and the older profile predates the post-quantum key share
@@ -74,17 +75,20 @@ can be pointed at `localhost`, at another machine on your network, or at a cloud
 endpoint, and the reply comes back as if a website had served it.
 
 With it set, `NotPublic` is raised for any address that is not on the public internet. The
-check runs on the address asked for, on every redirect, on a script redirect, and before a
-browser is opened by the clearance tier or by `render()`. A name is resolved once and the
-connection is made to the addresses that were checked, so a name cannot answer with a public
-address for the check and a private one for the connection.
+check runs on the address asked for, on every redirect, on a script redirect, before a
+browser is opened by the clearance tier or by `render()`, and on the address a `render()`
+ended on. A name is resolved once and the connection is made to the addresses that were
+checked, so a name cannot answer with a public address for the check and a private one for
+the connection.
 
 Two limits are worth knowing. Through a proxy the name is resolved by the proxy, so only an
 IP literal and names that are local everywhere, such as `localhost` and `*.internal`, can be
 refused. And a browser makes its own requests once it is running, so a page it loads can
-still reach your network from inside the browser; `public_only` checks where the browser is
-sent, not what the page does next. It is off by default because scraping a development
-server on `localhost` is an ordinary thing to do.
+still reach your network from inside the browser. `public_only` checks where the browser is
+sent and, after `render()`, where it ended, so a page that sent it to your network is not
+handed back; it does not see each request the page makes on the way. A solver of your own is
+checked at the end only if it returns a `RenderedPage`, which the bundled ones do. It is off
+by default because scraping a development server on `localhost` is an ordinary thing to do.
 
 Redirects are followed by this library and not by the client underneath, whether or not
 `public_only` is set. When a redirect leaves the site, the caller's own headers, the
@@ -93,7 +97,9 @@ browser go on. A redirect to anything other than `http` or `https` raises `NotAW
 
 `max_response_bytes` exists because a few kilobytes of compressed reply can unpack into
 gigabytes. A body over the limit raises `ResponseTooLarge` and is not retried. `get_file()`
-streams to disk and is not counted.
+streams to disk and is counted against `max_download_bytes` instead, so a site that never
+stops sending cannot fill the disk. A declared size over the limit is refused before the body
+is read, and a file that passes it partway through is removed.
 
 ## Addresses
 

@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pytest
 import requests
 
-from scraper import ExitKind, ExitSpec, Scraper, ScraperConfig
-from scraper.exceptions import NotPublic, ScraperError
+from scraper import ExitKind, ExitSpec, RenderedPage, Scraper, ScraperConfig
+from scraper.exceptions import NotPublic, ResponseTooLarge, ScraperError
 
 from .conftest import BLOCK_BODY, CHALLENGE_BODY, FakeTransport, make_response
 from .test_session import PAGE, URL, RecordingSolver, RenderingSolver, scraper_for
@@ -253,6 +253,134 @@ class TestPublicOnlyReachesEveryDoor:
         solver = RenderingSolver()
         with scraper_for(FakeTransport(), browser=solver) as scraper:
             assert "Chapter One" in scraper.render("http://127.0.0.1:8080/dev")
+
+
+class LandingSolver(RenderingSolver):
+    """Renders, and says the browser ended at *landed*, as the bundled solvers do."""
+
+    def __init__(self, landed: str) -> None:
+        super().__init__()
+        self.landed = landed
+
+    def render(
+        self,
+        url: str,
+        *,
+        wait_for: Optional[str] = None,
+        proxy: Optional[str] = None,
+        profile_dir: Optional[Path] = None,
+        timeout: float = 60.0,
+    ) -> str:
+        html = super().render(
+            url, wait_for=wait_for, proxy=proxy, profile_dir=profile_dir, timeout=timeout
+        )
+        return RenderedPage(html, self.landed)
+
+
+class TestWhereTheBrowserEnded:
+    """Only the address a browser was sent to was checked, and then it went where it liked.
+
+    The browser follows redirects and runs the page's script by itself. A public page
+    could send it to a machine on the network, and `render()` handed back that machine's
+    page as though the site had served it.
+    """
+
+    def test_a_render_that_ends_on_this_network_is_refused(self):
+        solver = LandingSolver("http://169.254.169.254/latest/meta-data/")
+        with scraper_for(FakeTransport(), browser=solver, public_only=True) as scraper:
+            with pytest.raises(NotPublic):
+                scraper.render("http://93.184.216.34/novel")
+        assert len(solver.calls) == 1
+
+    def test_one_that_ends_on_another_public_site_comes_back(self):
+        # A site that moved is not a machine on the network. The HTTP path follows a
+        # redirect to another site as well.
+        solver = LandingSolver("http://93.184.216.35/moved")
+        with scraper_for(FakeTransport(), browser=solver, public_only=True) as scraper:
+            assert "Chapter One" in scraper.render("http://93.184.216.34/novel")
+
+    def test_a_solver_that_does_not_say_where_it_ended_is_not_checked(self):
+        # Chosen, not overlooked: refusing them would stop every solver written before
+        # `RenderedPage` from rendering under `public_only`. Documented on `render`.
+        solver = RenderingSolver()
+        with scraper_for(FakeTransport(), browser=solver, public_only=True) as scraper:
+            assert "Chapter One" in scraper.render("http://93.184.216.34/novel")
+
+    def test_without_the_setting_the_end_is_not_checked(self):
+        solver = LandingSolver("http://127.0.0.1:8080/dev")
+        with scraper_for(FakeTransport(), browser=solver) as scraper:
+            assert "Chapter One" in scraper.render("http://93.184.216.34/novel")
+
+
+class Streaming(FakeTransport):
+    """A transport whose download sends *chunks* under *headers*, and counts each one read."""
+
+    def __init__(self, chunks: List[bytes], headers: Optional[Dict[str, str]] = None) -> None:
+        super().__init__()
+        self.chunks = chunks
+        self.response_headers = headers or {}
+        self.taken: List[int] = []
+
+    @contextmanager
+    def stream(self, method: str, url: str, **kwargs: Any):
+        def body():
+            for index, chunk in enumerate(self.chunks):
+                self.taken.append(index)
+                yield chunk
+
+        yield make_response(body="", url=url, headers=self.response_headers), body()
+
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+class TestADownloadHasACeiling:
+    """`get_file()` wrote whatever the site sent. One that never stopped filled the disk."""
+
+    def test_a_file_past_the_limit_raises_and_leaves_nothing_behind(self, tmp_path: Path):
+        target = tmp_path / "cover.png"
+        transport = Streaming([PNG + b"x" * 1000] + [b"x" * 1000] * 5)
+        with scraper_for(transport, max_download_bytes=3000) as scraper:
+            with pytest.raises(ResponseTooLarge):
+                scraper.get_file(URL, target)
+        # Not the file, and not the temporary one it was being written to either.
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_file_of_the_same_name_from_before_is_left_as_it_was(self, tmp_path: Path):
+        target = tmp_path / "cover.png"
+        target.write_bytes(b"the old cover")
+        transport = Streaming([PNG + b"x" * 5000])
+        with scraper_for(transport, max_download_bytes=3000) as scraper:
+            with pytest.raises(ResponseTooLarge):
+                scraper.get_file(URL, target)
+        assert target.read_bytes() == b"the old cover"
+
+    def test_a_declared_size_past_the_limit_is_refused_before_the_body_is_read(
+        self, tmp_path: Path
+    ):
+        transport = Streaming([PNG + b"x" * 65536] * 100, headers={"content-length": "6553600"})
+        with scraper_for(transport, max_download_bytes=3000) as scraper:
+            with pytest.raises(ResponseTooLarge):
+                scraper.get_file(URL, tmp_path / "big.bin")
+        # The opening bytes that are read to tell a file from a challenge page, and no more.
+        assert len(transport.taken) <= 2
+
+    def test_a_file_under_the_limit_is_written_whole(self, tmp_path: Path):
+        target = tmp_path / "cover.png"
+        transport = Streaming([PNG, b"x" * 1000, b"y" * 1000])
+        with scraper_for(transport, max_download_bytes=3000) as scraper:
+            scraper.get_file(URL, target)
+        assert target.read_bytes() == PNG + b"x" * 1000 + b"y" * 1000
+
+    def test_zero_writes_whatever_arrives(self, tmp_path: Path):
+        target = tmp_path / "cover.png"
+        transport = Streaming([PNG + b"x" * 5000], headers={"content-length": "5008"})
+        with scraper_for(transport, max_download_bytes=0) as scraper:
+            scraper.get_file(URL, target)
+        assert target.stat().st_size == 5008
+
+    def test_there_is_a_limit_by_default(self):
+        assert ScraperConfig().max_download_bytes == 1024 * 1024 * 1024
 
 
 class TestASiteCannotHoldAWorker:

@@ -57,10 +57,12 @@ class NotPublic(ScraperError, ValueError):
 
 
 class ResponseTooLarge(ScraperError):
-    """The body passed :attr:`~scraper.ScraperConfig.max_response_bytes` and was dropped.
+    """The body passed its limit and was dropped.
 
-    Counted after decompression, since that is the size that has to fit in memory: a few
-    hundred kilobytes on the wire can unpack into gigabytes.
+    :attr:`~scraper.ScraperConfig.max_response_bytes` for a body kept in memory, and
+    :attr:`~scraper.ScraperConfig.max_download_bytes` for a file being written, which
+    is then removed. Counted after decompression, since that is the size that has to
+    fit: a few hundred kilobytes on the wire can unpack into gigabytes.
     """
 
     def __init__(self, url: str, limit: int) -> None:
