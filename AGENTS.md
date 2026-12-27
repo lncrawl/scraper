@@ -6,7 +6,7 @@ Guidance for Claude Code working in this repository.
 
 `lncrawl-scraper` (import name `scraper`) is a scraping library organised around a model
 of bot detection rather than around a request pipeline. Published to PyPI as
-`lncrawl-scraper`, imported as `scraper`. Targets Python **3.11+**.
+`lncrawl-scraper`, imported as `scraper`. Targets Python **3.11.5+**.
 
 **Read [docs/model.md](docs/model.md) before changing anything.** Almost every design
 decision in this package is a consequence of two statements in it, and a change that

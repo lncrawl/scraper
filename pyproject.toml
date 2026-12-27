@@ -8,7 +8,7 @@ version = "1.10.3"
 description = "A scraper that diagnoses which detection layer is blocking it and escalates only as far as that layer requires."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 authors = [{ name = "Sudipta Chandra", email = "dipu.sudipta@gmail.com" }]
 keywords = [
     "scraper",
@@ -38,6 +38,9 @@ dependencies = [
     "curl_cffi>=0.17.1",
     "requests[socks]>=2.28",
     "beautifulsoup4>=4.14.3",
+    # Only here for its floor. beautifulsoup4 accepts any version, and before 4.0 a small page
+    # of nested elements keeps a selector busy for minutes. It is also what needs 3.11.5.
+    "soupsieve>=4.0.0",
     "lxml>=6.0.0",
 ]
 
