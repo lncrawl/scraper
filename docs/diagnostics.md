@@ -11,7 +11,7 @@ print(scraper.explain("https://example.com/novel/chapter-1"))
 
 ```
 example.com
-  binding layer : L9 Managed JavaScript challenge — reads a hybrid property, solve
+  binding layer : L9 Managed challenge page (reads a hybrid property, solve)
   tier          : clearance
   pacing        : 4.2s mean interval
   requests      : 48 ok / 3 failed
@@ -29,19 +29,19 @@ it has available, and whether the expensive tier's result is still alive.
 
 All of these derive from `scraper.ScraperError`.
 
-| Exception | Means | What to do |
-| --- | --- | --- |
-| `Impassable` | The binding layer reads a secret (18, 19). | The message names the only route. Nothing to retry. |
-| `Exhausted` | A bypass may exist; this configuration does not reach it. | Read `.layer`; the message says what would. |
-| `Blocked` | Base class for both, carrying `.layer`. | Branch on the layer, not the status. |
-| `Poisoned` | Content looks like decoy material. | See [decoy-content.md](decoy-content.md). |
-| `TierUnavailable` | A tier cannot serve this call at all. | Internal; escalates without blaming a layer. |
-| `Aborted` | `abort()` was called, or a per-request `signal` was set. | Expected on cancellation. |
-| `RenderError` | `render_soup()` ran and the page never produced `wait_for`. | Check the selector exists once the data has arrived. |
-| `NotAWebAddress` | The URL is not `http` or `https`, such as `file:`. | Nothing was sent. Check where the address came from. |
-| `NotPublic` | `public_only` is set and the address is on this machine or its network. | Nothing was sent to it. Raised for a redirect target as well as for the address asked for. |
-| `ResponseTooLarge` | The body passed `max_response_bytes`. | Raise the limit, or use `get_file()`, which streams to disk and is not counted. |
-| `ConfigError` / `MissingDependency` | Setup problem. | The message says which extra or field. |
+| Exception                           | Means                                                                   | What to do                                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Impassable`                        | The binding layer reads a secret (18, 19).                              | The message names the only route. Nothing to retry.                                        |
+| `Exhausted`                         | A bypass may exist; this configuration does not reach it.               | Read `.layer`; the message says what would.                                                |
+| `Blocked`                           | Base class for both, carrying `.layer`.                                 | Branch on the layer, not the status.                                                       |
+| `Poisoned`                          | Content looks like decoy material.                                      | See [decoy-content.md](decoy-content.md).                                                  |
+| `TierUnavailable`                   | A tier cannot serve this call at all.                                   | Internal; escalates without blaming a layer.                                               |
+| `Aborted`                           | `abort()` was called, or a per-request `signal` was set.                | Expected on cancellation.                                                                  |
+| `RenderError`                       | `render_soup()` ran and the page never produced `wait_for`.             | Check the selector exists once the data has arrived.                                       |
+| `NotAWebAddress`                    | The URL is not `http` or `https`, such as `file:`.                      | Nothing was sent. Check where the address came from.                                       |
+| `NotPublic`                         | `public_only` is set and the address is on this machine or its network. | Nothing was sent to it. Raised for a redirect target as well as for the address asked for. |
+| `ResponseTooLarge`                  | The body passed `max_response_bytes`.                                   | Raise the limit, or use `get_file()`, which streams to disk and is not counted.            |
+| `ConfigError` / `MissingDependency` | Setup problem.                                                          | The message says which extra or field.                                                     |
 
 ```python
 from scraper import Layer
@@ -100,28 +100,28 @@ The layer numbers are organised around Cloudflare's mechanisms, but the classifi
 not Cloudflare-only. Twelve other products announce themselves in a header, a cookie
 name or a block page, and each is mapped to what a refusal from it actually means:
 
-| Product | Recognised by | A refusal reads as |
-| --- | --- | --- |
-| DataDome | `x-datadome`, `datadome` cookie, `geo.captcha-delivery.com` | L14, and its captcha is L9 |
-| Kasada | `x-kpsdk-ct`, `x-kpsdk-cd` | L14 |
-| PerimeterX / HUMAN | `_px*` cookies, `px-captcha`, "Press & Hold" | L14, and its captcha is L9 |
-| Akamai Bot Manager | `_abck`, `ak_bmsc`, `bm_sz`, `AkamaiGHost` | L14 |
-| Imperva / Incapsula | `x-iinfo`, `visid_incap_*`, `_Incapsula_Resource` | L14, and its interstitial is L9 |
-| DDoS-Guard | `server: ddos-guard`, `__ddg*` cookies | L12, and its interstitial is L9 |
-| Sucuri | `x-sucuri-id`, `server: Sucuri` | L12 |
-| AWS WAF | `x-amzn-waf-action`, `aws-waf-token` | L12 |
-| F5 BIG-IP | `TS01…`/`BIGipServer` cookies, "The requested URL was rejected" | L12 |
-| CloudFront | `x-amz-cf-id` | L15 — an edge rule, not a bot check |
-| Fastly | `x-fastly-request-id`, `Fastly error:` | L15 — as above |
-| hCaptcha / reCAPTCHA | the widget script, **on a refusal only** | L9 |
+| Product              | Recognised by                                                   | A refusal reads as                  |
+| -------------------- | --------------------------------------------------------------- | ----------------------------------- |
+| DataDome             | `x-datadome`, `datadome` cookie, `geo.captcha-delivery.com`     | L14, and its captcha is L9          |
+| Kasada               | `x-kpsdk-ct`, `x-kpsdk-cd`                                      | L14                                 |
+| PerimeterX / HUMAN   | `_px*` cookies, `px-captcha`, "Press & Hold"                    | L14, and its captcha is L9          |
+| Akamai Bot Manager   | `_abck`, `ak_bmsc`, `bm_sz`, `AkamaiGHost`                      | L14                                 |
+| Imperva / Incapsula  | `x-iinfo`, `visid_incap_*`, `_Incapsula_Resource`               | L14, and its interstitial is L9     |
+| DDoS-Guard           | `server: ddos-guard`, `__ddg*` cookies                          | L12, and its interstitial is L9     |
+| Sucuri               | `x-sucuri-id`, `server: Sucuri`                                 | L12                                 |
+| AWS WAF              | `x-amzn-waf-action`, `aws-waf-token`                            | L12                                 |
+| F5 BIG-IP            | `TS01…`/`BIGipServer` cookies, "The requested URL was rejected" | L12                                 |
+| CloudFront           | `x-amz-cf-id`                                                   | L15 — an edge rule, not a bot check |
+| Fastly               | `x-fastly-request-id`, `Fastly error:`                          | L15 — as above                      |
+| hCaptcha / reCAPTCHA | the widget script, **on a refusal only**                        | L9                                  |
 
 Two distinctions in that table carry the design.
 
 **L14 against L12.** A product whose verdict is a per-session model over the whole
-request is layer 14, whose stance is *delegate*. That is not defeatism: where a browser
+request is layer 14, whose stance is _delegate_. That is not defeatism: where a browser
 would help, the vendor's own challenge markers route there first, and the planner
 promotes to 14 on recurrence. A WAF acting on coarser rules is layer 12, stance
-*satisfy*, so the ladder still tries the tier that supplies a better profile.
+_satisfy_, so the ladder still tries the tier that supplies a better profile.
 
 **A CDN is named without being blamed.** A CloudFront or Fastly header is on every
 response those services serve, successful ones included, so its presence says who

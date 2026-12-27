@@ -82,8 +82,8 @@ _HEADLINE = {
 _READS = {
     Trait.EMIT: "bytes the client chooses to send, which can be reproduced",
     Trait.POSSESS: "something the client must genuinely hold, which cannot be forged",
-    Trait.HYBRID: "an artifact bound to something held, so sending the right bytes is not enough",
-    Trait.OUTSIDE: "behaviour over time rather than the request itself",
+    Trait.HYBRID: "both the bytes the client sends and something it must hold",
+    Trait.OUTSIDE: "something other than the request itself, such as the site's own rules or a trap",
 }
 
 # What a status code says on its own, for the codes that survive the retrieval ladder.
@@ -98,10 +98,10 @@ _STATUS_NOTE = {
 }
 
 NO_LAYER_NOTE = (
-    "No detection layer was attributed, so the reason above is all there is to go"
-    " on: the site may have refused for something only this source recognises, its"
-    " own server may not have answered, or the fault is at this end — a proxy that"
-    " refused its credentials, an address with no route."
+    "No detection layer was found to be the cause, so the reason above is all there is"
+    " to go on. The site may have refused for a reason only this source recognises, its"
+    " server may not have answered, or the fault may be at this end, such as a proxy"
+    " that rejected its credentials or an address with no route."
 )
 
 
@@ -226,7 +226,7 @@ def summarise(error: BaseException, *, url: str = "") -> List[str]:
     layer = blocking_layer(error)
     facts = LAYERS.get(layer) if layer is not None else None
     if facts is not None:
-        parts.append(f"{layer} — {facts.summary}")
+        parts.append(f"{layer}: {facts.summary}")
     elif isinstance(error, Blocked):
         parts.append(NO_LAYER_NOTE)
     return parts

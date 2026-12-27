@@ -1080,7 +1080,7 @@ class Scraper:
             lines.append("  binding layer : nothing has blocked yet")
         else:
             detail = binding_summary(binding)
-            lines.append(f"  binding layer : {binding} — {detail}")
+            lines.append(f"  binding layer : {binding} ({detail})")
         lines.append(f"  tier          : {profile.tier or 'direct (unproven)'}")
         lines.append(f"  pacing        : {self.pacer.interval_for(key):.1f}s mean interval")
         lines.append(f"  requests      : {profile.successes} ok / {profile.failures} failed")

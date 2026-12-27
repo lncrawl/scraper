@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.2] - 2026-12-28
+
+### Changed
+
+- **Layer titles and summaries are written in plain words.** They reach people in failure messages, where they read like notes on the model. Eleven titles changed; the layer numbers, which are the stable API, did not.
+- **`reads()` no longer puts "so" twice in a sentence.** The hybrid clause carried its own, which doubled up in "It reads ..., so ...". The outside clause now fits layer 15 as well as layer 17.
+- **A layer is joined to its summary with a colon**, and to its `explain()` detail with parentheses, in place of an em-dash.
+
 ## [1.12.1] - 2026-12-27
 
 ### Fixed

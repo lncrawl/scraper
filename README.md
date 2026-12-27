@@ -123,12 +123,12 @@ pip install lncrawl-scraper
 
 Python 3.11.5 and up; CI tests and builds on every version in that range.
 
-| Extra                      | Pulls in     | Needed for                                            |
-| -------------------------- | ------------ | ----------------------------------------------------- |
+| Extra                      | Pulls in     | Needed for                                                |
+| -------------------------- | ------------ | --------------------------------------------------------- |
 | `lncrawl-scraper[cdp]`     | websockets   | `BidiSolver`, which drives Firefox. Chrome needs no extra |
-| `lncrawl-scraper[botauth]` | cryptography | signed requests (Web Bot Auth)                        |
-| `lncrawl-scraper[image]`   | Pillow       | `get_image()`                                         |
-| `lncrawl-scraper[all]`     | all three    |                                                       |
+| `lncrawl-scraper[botauth]` | cryptography | signed requests (Web Bot Auth)                            |
+| `lncrawl-scraper[image]`   | Pillow       | `get_image()`                                             |
+| `lncrawl-scraper[all]`     | all three    |                                                           |
 
 A solver drives a browser you already have and never downloads one. Finding it is the
 library's job: `find_firefox()` and `find_chromium()` look inside macOS application bundles,
@@ -161,7 +161,7 @@ with Scraper(origin="https://site.test", config=config) as scraper:
 
 ```text
 site.test
-  binding layer : L9 Managed JavaScript challenge — reads a hybrid property, solve
+  binding layer : L9 Managed challenge page (reads a hybrid property, solve)
   tier          : clearance
   pacing        : 4.2s mean interval
   requests      : 48 ok / 3 failed

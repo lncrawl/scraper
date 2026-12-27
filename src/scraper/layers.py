@@ -10,14 +10,14 @@ not offset a single strongly anomalous one. Two consequences drive the whole
 design.
 
 **The weakest layer bounds the outcome.** If ``p_i`` is the chance of passing
-detector ``i``, then ``P_evade <= min(p_1 … p_n)``. Repairing a detector that is
+detector ``i``, then ``P_evade <= min(p_1, ..., p_n)``. Repairing a detector that is
 not the minimum buys nothing. This is why the library diagnoses *which* layer is
 binding (:mod:`scraper.diagnosis`) before it changes anything, instead of
 reacting to a status code with a fixed remedy.
 
 **What a detector reads predicts whether it can be satisfied at all.** A
-detector either reads an *emitted artifact* — bytes the client chose to send at
-connection time, carrying no secret and no history — or a *possessed property*,
+detector either reads an *emitted artifact* (bytes the client chose to send at
+connection time, carrying no secret and no history) or a *possessed property*,
 something the client must hold continuously and cannot fabricate on demand.
 Emitted artifacts are reproducible by a faithful imitator. Possessed properties
 are not, and the only way to satisfy one is to actually hold it.
@@ -73,7 +73,7 @@ class Trait(Enum):
         A property the client must hold continuously. Not forgeable; the only
         route is to genuinely hold it.
     ``HYBRID``
-        Reads an emitted artifact, but one bound to something possessed — an
+        Reads an emitted artifact, but one bound to something possessed: an
         address whose reputation accrued over time, a cookie valid only from the
         context that earned it, an automation channel rather than a byte string.
         Satisfiable, but not by emitting alone.
@@ -106,7 +106,7 @@ class Stance(Enum):
     """Reproduce the artifact. Cheap, reliable, and where most effort is wasted."""
 
     LEASE = "lease"
-    """Not technical — obtain a better address. Economic cost, not engineering."""
+    """Not technical: obtain a better address. Economic cost, not engineering."""
 
     ACCUMULATE = "accumulate"
     """Hold identity still and build the history the layer reads. Slow by nature."""
@@ -146,176 +146,190 @@ LAYERS: Dict[Layer, LayerInfo] = {
             "IP reputation",
             Trait.HYBRID,
             Stance.LEASE,
-            "The address is chosen freely; the reputation attached to it accrued over "
-            "time and can be rented but not fabricated. Datacenter ranges are cheap to "
-            "block. Mobile-carrier ranges front thousands of real subscribers, so "
-            "blocking one causes collateral damage.",
+            "The site judges the IP address a request comes from by that address's "
+            "history. Any address can be used, but its reputation was built up over "
+            "time, so a good one can be rented but never faked. Datacenter addresses "
+            "are cheap to block. Mobile-carrier addresses are shared by thousands of "
+            "real people, so blocking one shuts them all out.",
         ),
         _info(
             Layer.TLS_FINGERPRINT,
             "TLS fingerprint (JA3/JA4)",
             Trait.EMIT,
             Stance.SATISFY,
-            "The ClientHello exposes version, ordered cipher list, extension set and "
-            "order, and curves in cleartext. An ordinary Python client is identified "
-            "within the first round trip.",
+            "The first message of a secure connection, the TLS ClientHello, lists the "
+            "client's TLS version, ciphers, extensions and curves, in order and "
+            "unencrypted. Every browser has its own pattern, so an ordinary Python "
+            "client is recognised before it has sent a single HTTP request.",
         ),
         _info(
             Layer.POST_QUANTUM,
-            "Post-quantum key share and ECH",
+            "Post-quantum key share and Encrypted Client Hello",
             Trait.EMIT,
             Stance.SATISFY,
-            "Current Chrome offers X25519MLKEM768, and ECH where the server supports "
-            "it. A client claiming to be current Chrome without them contradicts its "
-            "own User-Agent, so a profile a year out of date fails here while passing "
-            "plain JA3.",
+            "Current Chrome offers a post-quantum key share (X25519MLKEM768), and "
+            "Encrypted Client Hello where the server supports it. A client that claims "
+            "to be current Chrome but leaves them out contradicts its own User-Agent, so "
+            "a browser profile a year out of date fails here even though it passes the "
+            "older JA3 check.",
         ),
         _info(
             Layer.HTTP_FRAMES,
-            "HTTP/2 and HTTP/3 frames",
+            "HTTP/2 and HTTP/3 fingerprint",
             Trait.EMIT,
             Stance.SATISFY,
-            "Browsers open HTTP/2 with a characteristic frame order and "
-            "version-specific SETTINGS values. Speaking HTTP/2 is not the same as "
-            "speaking it like a browser.",
+            "Each browser opens an HTTP/2 connection with its own order of frames and "
+            "its own SETTINGS values, which differ from one browser version to the "
+            "next. A client can speak HTTP/2 correctly and still not speak it the way "
+            "a browser does.",
         ),
         _info(
             Layer.HEADER_ORDER,
-            "Header order",
+            "Request header order",
             Trait.EMIT,
             Stance.SATISFY,
-            "The order headers are serialised in, and the arrangement of HTTP/2 "
-            "pseudo-headers. Correct values in the wrong order are still anomalous.",
+            "The order in which the request headers are sent, including the HTTP/2 "
+            "pseudo-headers. Headers with the right values in the wrong order still "
+            "stand out.",
         ),
         _info(
             Layer.BROWSER_JS,
             "Browser and JavaScript fingerprint",
             Trait.EMIT,
             Stance.SOLVE,
-            "Canvas and WebGL hashes, AudioContext, fonts, navigator.webdriver, "
-            "Permissions-API anomalies, screen geometry, JS timing. Emitted, but "
-            "high-dimensional and tightly coupled: the surface has to stay internally "
-            "consistent across dozens of probes, which is why a real browser is the "
-            "practical answer rather than a spoofed value set.",
+            "Scripts on the page measure canvas and WebGL drawing, audio, fonts, "
+            "navigator.webdriver, the Permissions API, screen size and timing. "
+            "Any one value can be faked, but there are dozens of them and they have to "
+            "agree with each other, so in practice only a real browser passes.",
         ),
         _info(
             Layer.CDP,
-            "DevTools-protocol detection",
+            "Browser automation detection",
             Trait.HYBRID,
             Stance.SOLVE,
-            "Property descriptors the automation channel modifies, timing anomalies in "
-            "instrumented APIs, internal markers. The artifact is the control channel "
-            "itself rather than a one-time byte sequence, so patching surface values "
-            "does not remove it.",
+            "Scripts on the page look for signs that automation is driving the browser "
+            "over the DevTools protocol, such as properties the automation changes, odd timing "
+            "in the functions it hooks into, and markers it leaves behind. The giveaway "
+            "is the control connection itself, so hiding individual values does not "
+            "remove it.",
         ),
         _info(
             Layer.BEHAVIOURAL,
-            "Per-zone behavioural model",
+            "Per-site behaviour analysis",
             Trait.POSSESS,
             Stance.ACCUMULATE,
-            "Request-timing regularity, navigation and referrer chains, cookie and "
-            "session age, history depth, concurrent sessions per address — correlated "
-            "across a session window and trained per zone. The property is accumulated "
-            "and non-portable, so it can only be built, never presented.",
+            "The site watches how a visitor behaves across a session. It looks at how "
+            "regular the gaps between requests are, the path taken through the pages and "
+            "the referrers along it, how old the cookies and the session are, how much "
+            "history there is, and how many sessions share one address. The model is "
+            "trained separately for each site. What it reads is history, so no single "
+            "request can show it, and it can only be built up over time on that site.",
         ),
         _info(
             Layer.MANAGED_CHALLENGE,
-            "Managed JavaScript challenge",
+            "Managed challenge page",
             Trait.HYBRID,
             Stance.SOLVE,
-            "An interstitial that issues a clearance cookie bound to the address, "
-            "User-Agent and TLS fingerprint that earned it. The response is emitted; "
-            "the cookie is only useful while the client still holds the context it was "
-            "issued to, which couples this layer to the address.",
+            "A check page shown before the real one. Passing it earns a clearance "
+            "cookie that only works with the IP address, User-Agent and TLS "
+            "fingerprint that earned it, so a change of address makes the cookie "
+            "useless.",
         ),
         _info(
             Layer.TURNSTILE,
-            "Turnstile",
+            "Turnstile check",
             Trait.HYBRID,
             Stance.SOLVE,
-            "A client-side authenticity check, usually invisible on low-risk sessions. "
-            "Issues a short-lived token bound to its issuing context, so the same "
-            "solve-once-and-reuse shape applies on a tighter clock.",
+            "An in-page check that the visitor is a real browser, often invisible when "
+            "the session looks low-risk. Like a challenge clearance, the token it "
+            "issues only works for the browser that earned it, and it expires much "
+            "sooner.",
         ),
         _info(
             Layer.BOT_FIGHT,
             "Bot Fight Mode",
             Trait.EMIT,
             Stance.SATISFY,
-            "Heuristics on coarse signals: datacenter origin, obviously non-browser "
-            "clients. A faithful transport profile on a residential address clears it.",
+            "Simple rules on obvious signals, such as traffic from a datacenter or a "
+            "client that is plainly not a browser. A client that connects exactly like "
+            "a browser, from a home internet address, gets through.",
         ),
         _info(
             Layer.SUPER_BOT_FIGHT,
             "Super Bot Fight Mode",
             Trait.EMIT,
             Stance.SATISFY,
-            "The same in kind as Bot Fight Mode but reading more of the request, "
-            "including Sec-Fetch metadata and header-set consistency.",
+            "Works like Bot Fight Mode but checks more of the request, including the "
+            "Sec-Fetch headers and whether the full set of headers matches a single "
+            "browser.",
         ),
         _info(
             Layer.UNDER_ATTACK,
             "Under Attack Mode",
             Trait.HYBRID,
             Stance.SOLVE,
-            "Challenges every visitor regardless of reputation, so nothing passes on "
-            "transport fingerprint alone. The gate is the managed challenge, and it "
-            "inherits its context binding.",
+            "The site challenges every visitor, whatever their reputation, so a "
+            "browser-like connection is not enough on its own. This is the same "
+            "challenge page as L9, and its clearance works under the same conditions.",
         ),
         _info(
             Layer.BOT_MANAGEMENT,
             "Bot Management",
             Trait.HYBRID,
             Stance.DELEGATE,
-            "A per-zone model over every prior layer, emitted and possessed together. "
-            "No single technique addresses it and results are inconsistent between "
-            "deployments, because the model is tuned per zone.",
+            "A scoring model that weighs every earlier layer together, both what a "
+            "request sends and the history behind it. It is tuned for each site, so no "
+            "single technique gets through it, and what works on one site may fail on "
+            "the next.",
         ),
         _info(
             Layer.WORKERS,
-            "Operator edge code",
+            "Site's own edge code",
             Trait.OUTSIDE,
             Stance.AVOID,
-            "Arbitrary JavaScript at the edge: honeypot endpoints, bespoke rate limits, "
-            "custom challenge-response. No generic bypass exists because there is no "
-            "generic mechanism.",
+            "Code the site's owner runs on the servers in front of their site, such as "
+            "trap URLs, custom rate limits or a home-made challenge. Every site's code "
+            "is different, so there is no general way past it.",
         ),
         _info(
             Layer.AI_BOT_BLOCKER,
             "AI bot blocker",
             Trait.EMIT,
             Stance.SATISFY,
-            "Blocks labelled crawler User-Agents. It keys on declared identity rather "
-            "than behaviour, so it constrains only clients that identify honestly.",
+            "Blocks requests whose User-Agent names a known AI crawler. It goes by what "
+            "a client says it is rather than how it behaves, so it only stops clients "
+            "that name themselves honestly.",
         ),
         _info(
             Layer.AI_LABYRINTH,
-            "Decoy-content honeypot",
+            "Decoy page trap",
             Trait.OUTSIDE,
             Stance.AVOID,
-            "Hidden nofollow links into a maze of generated decoy pages. Two harms at "
-            "once, and neither announces itself: the store fills with plausible "
-            "irrelevant content, and the session is flagged network-wide. There is no "
-            "error response, so a scraper looks like it is working while it is not.",
+            "Hidden nofollow links lead into a maze of generated decoy pages. Following "
+            "them does two kinds of harm, and neither shows up as an error: the "
+            "collected pages fill with believable but unrelated text, and the session "
+            "is flagged across the whole network. The scraper looks as if it is "
+            "working while it is not.",
         ),
         _info(
             Layer.WEB_BOT_AUTH,
-            "Cryptographic agent identity",
+            "Signed bot identity",
             Trait.POSSESS,
             Stance.REFUSE,
-            "A signature over the request under a private key, verified against a "
-            "published directory. Emulation of any kind is beside the point: the check "
-            "reads a secret. Currently deployed fail-open, so an unsigned request falls "
-            "back to the rest of the stack — but where a signature is required there is "
-            "no bypass, only registration.",
+            "The request carries a signature made with a private key, which the site "
+            "checks against a published directory of keys. No imitation can pass it, "
+            "because what it checks is a secret. For now an unsigned request is passed "
+            "on to the other checks, but where a signature is required, the only way in "
+            "is to hold a registered key.",
         ),
         _info(
             Layer.ACCESS,
-            "Identity-provider gate",
+            "Sign-in gate",
             Trait.POSSESS,
             Stance.REFUSE,
-            "Authentication, not bot mitigation. Out of scope: retrieving content "
-            "behind it without credentials would be unauthorised access.",
+            "The content is behind a sign-in through an identity provider. This is "
+            "authentication, not bot detection, and it is out of scope: getting the "
+            "content without valid credentials would be unauthorised access.",
         ),
     )
 }
@@ -333,7 +347,7 @@ TRANSPORT_LAYERS: FrozenSet[Layer] = frozenset(
 
 They read different parts of the request, but a client built to reproduce one
 browser's network stack passes all of them together. In the bound they are a
-single term, so a tier that satisfies one satisfies the group — and a defender
+single term, so a tier that satisfies one satisfies the group, and a defender
 adding a fifth check of the same kind barely moves the result.
 """
 
