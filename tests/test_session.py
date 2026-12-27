@@ -28,6 +28,7 @@ from scraper.exceptions import (
     Blocked,
     Exhausted,
     Impassable,
+    NotAWebAddress,
     Poisoned,
     ScraperError,
     TierUnavailable,
@@ -410,6 +411,42 @@ class TestRotationIsEarned:
         with scraper_for(FakeTransport(handler=flaky)) as scraper:
             assert scraper.get(URL).status_code == 200
         assert attempts["n"] == 2
+
+
+class TestOnlyTheWebIsFetched:
+    """Found with a page whose redirect named a local file.
+
+    The transport reads `file:`, so the file came back as the page. Most addresses a
+    scraper is given come out of somebody else's HTML, a link to a chapter as much as a
+    redirect, so the check is on every address and not only on that path.
+    """
+
+    @pytest.mark.parametrize("url", ["file:///etc/passwd", "FILE:///C:/x", "ftp://h/x", "/x"])
+    def test_an_address_off_the_web_is_refused_before_anything_is_sent(self, url: str):
+        transport = FakeTransport()
+        with scraper_for(transport) as scraper:
+            with pytest.raises(NotAWebAddress):
+                scraper.get(url)
+            with pytest.raises(NotAWebAddress):
+                scraper.get_file(url, "never-written")
+        assert transport.calls == []
+
+    def test_a_redirect_a_check_names_is_held_to_the_same_rule(self):
+        def check(response: requests.Response, body: str) -> Optional[Diagnosis]:
+            return Diagnosis(Action.FOLLOW, None, "moved", location="file:///etc/passwd")
+
+        transport = FakeTransport([make_response(body=PAGE, url=URL)])
+        with scraper_for(transport, check_response=check) as scraper:
+            with pytest.raises(NotAWebAddress):
+                scraper.get(URL)
+        assert len(transport.calls) == 1
+
+    def test_a_browser_is_not_pointed_at_a_file_either(self):
+        solver = RenderingSolver()
+        with scraper_for(FakeTransport(), browser=solver) as scraper:
+            with pytest.raises(NotAWebAddress):
+                scraper.render("file:///etc/passwd")
+        assert solver.calls == []
 
 
 class TestNothingToRetry:

@@ -27,6 +27,19 @@ class ConfigError(ScraperError):
     """The configuration cannot produce a working scraper."""
 
 
+class NotAWebAddress(ScraperError, ValueError):
+    """The URL is not ``http`` or ``https``, so it is not fetched.
+
+    The transport and a browser both read ``file:`` and more, and most addresses a
+    scraper is handed come out of a page somebody else wrote. One that pointed at a
+    local file came back as that file's contents, as though the site had served them.
+    """
+
+    def __init__(self, url: str) -> None:
+        super().__init__(f"only http and https addresses are fetched, not {url[:120]!r}")
+        self.url = url
+
+
 class MissingDependency(ScraperError, ImportError):
     """An optional extra is needed for the requested capability."""
 

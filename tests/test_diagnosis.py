@@ -137,6 +137,23 @@ class TestAJavaScriptOnlyRedirect:
         "</script></body></html>"
     )
 
+    @pytest.mark.parametrize(
+        "where", ["file:///etc/passwd", "FILE:///C:/x", "ftp://h/x", "javascript:1"]
+    )
+    def test_a_destination_off_the_web_is_not_followed(self, where: str):
+        # Found with a page that pointed at a local file: it was read and handed back
+        # as the site's own page.
+        stub = self.STUB.replace(
+            "https://site.test/?ch=1&js=eyJhbGciOiJIUzI1NiJ9&sid=51db4bb8", where
+        )
+        assert diagnose(status=200, body=stub, url="https://site.test/").action is Action.ACCEPT
+
+    def test_a_relative_destination_is_still_followed(self):
+        stub = self.STUB.replace(
+            "https://site.test/?ch=1&js=eyJhbGciOiJIUzI1NiJ9&sid=51db4bb8", "/next?t=1"
+        )
+        assert diagnose(status=200, body=stub, url="https://site.test/").location == "/next?t=1"
+
     def test_the_stub_is_a_follow_not_content(self):
         result = diagnose(status=200, body=self.STUB, url="https://site.test/")
         assert result.action is Action.FOLLOW

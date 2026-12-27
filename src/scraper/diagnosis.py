@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from enum import Enum
 from typing import Dict, Mapping, NamedTuple, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .layers import Layer, Trait, trait
 
@@ -391,7 +392,13 @@ def js_redirect(body: str) -> str:
     text = " ".join(_MARKUP.sub(" ", body).split())
     if len(text) >= _STUB_TEXT:
         return ""
-    return found.group(1)
+    destination = found.group(1)
+    # A relative destination has no scheme and stays on the site. One that names a
+    # scheme must name a web one: `file:` here would be read off this machine.
+    scheme = urlsplit(destination).scheme.lower()
+    if scheme and scheme not in ("http", "https"):
+        return ""
+    return destination
 
 
 def _identify(head: Mapping[str, str], peek: str) -> Optional[_Vendor]:
