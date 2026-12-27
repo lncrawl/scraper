@@ -84,6 +84,10 @@ def stage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
                 raise seen["cookies"]
             return seen["cookies"]
 
+        def local_storage(self, url: str) -> Dict[str, str]:
+            seen["storage_of"] = url
+            return {"oidc.user": '{"access_token": "secret"}'}
+
         def close(self) -> None:
             seen["readers"][-1]["closed"] = True
 
@@ -227,6 +231,20 @@ class TestTheCookies:
         assert reader["headless"] is True
         assert reader["profile_dir"] == stage["profile"]
         assert reader["closed"]
+
+
+class TestTheLocalStorage:
+    def test_it_comes_back_beside_the_cookies(self, stage: Dict[str, Any]):
+        found = sign_in("https://www.site.test/login", executable=CHROME, local_storage=True)
+        assert found.local_storage == {"oidc.user": '{"access_token": "secret"}'}
+        assert found == {"token": "secret"}
+        assert stage["storage_of"] == "https://www.site.test/login"
+        assert not stage["profile"].exists()
+
+    def test_it_is_read_only_when_asked_for(self, stage: Dict[str, Any]):
+        # Reading it opens a page, which the cookies do not need.
+        assert sign_in("https://site.test/", executable=CHROME).local_storage == {}
+        assert "storage_of" not in stage
 
 
 class TestTheProfile:

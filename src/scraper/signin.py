@@ -1,4 +1,4 @@
-"""Letting a person sign in to a site, and bringing back the cookies that prove it.
+"""Letting a person sign in to a site, and bringing back what proves it.
 
 Layer 19 reads a secret, so there is nothing to imitate: an account is held or it is not.
 No tier claims it, and this is not one. It is how the holder of an account hands it over
@@ -10,15 +10,18 @@ and read the cookie as soon as it appears. Tried on a site behind Cloudflare, wi
 answering: the verification started over each time it was passed, for as long as the
 debugging pipe was there. The same person passed it once in a plain window. So the browser
 is started with an address and a profile and is left alone, and the cookies are read out of
-the profile after it has closed, by a second, hidden browser that opens no page.
+the profile after it has closed, by a second, hidden browser that asks the site for nothing.
 
 Reading them through a browser rather than from the file is not a detour. The store is
 encrypted with a key that belongs to the browser, and on Windows only the browser may ask
 for it.
 
-What this cannot bring back is a cookie the site keeps only while the window is open. The
-browser forgets those when it closes, and a site that signs people in with one needs its
-login copied by hand.
+Not every site keeps a login in a cookie. One whose pages are built by a script often keeps a
+token in local storage, and `local_storage=True` brings that back as well.
+
+What this cannot bring back is what the site keeps only while the window is open, which is a
+session cookie or session storage. The browser forgets those when it closes, and a site that
+signs people in with one needs its login copied by hand.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .browser import (
@@ -50,6 +53,24 @@ from .exceptions import NotAWebAddress, TierUnavailable
 from .utils.signals import AbortSignal, check, pause
 
 logger = logging.getLogger(__name__)
+
+
+class SignedIn(Dict[str, str]):
+    """The cookies of a site that a person signed in to, by name.
+
+    :attr:`local_storage` is what the pages of the address itself kept there, by key, and is
+    empty unless it was asked for. The values are as the site wrote them, which is JSON more
+    often than not.
+    """
+
+    local_storage: Dict[str, str]
+
+    def __init__(
+        self, cookies: Mapping[str, str], local_storage: Optional[Mapping[str, str]] = None
+    ) -> None:
+        super().__init__(cookies)
+        self.local_storage = dict(local_storage or {})
+
 
 _POLL = 0.25
 """How often to look whether the window has been closed."""
@@ -74,7 +95,8 @@ def sign_in(
     timeout: float = 900.0,
     done: Optional[AbortSignal] = None,
     signal: Optional[AbortSignal] = None,
-) -> Dict[str, str]:
+    local_storage: bool = False,
+) -> SignedIn:
     """Open a window on *url* for a person to sign in, and return the site's cookies.
 
     Waits until the window is closed, *done* is set or *timeout* has passed, and closes the
@@ -94,6 +116,9 @@ def sign_in(
             wherever there is a button to put it on. On macOS closing the last window does
             not end the browser, so there it is the only signal besides quitting.
         signal: Cancels. The window is closed and :class:`~scraper.Aborted` is raised.
+        local_storage: Also bring back the local storage of the origin of *url*, for a site
+            that keeps its login there. Another subdomain has a storage of its own, so *url*
+            has to be on the one that keeps it.
 
     Raises:
         NotAWebAddress: *url* is not ``http`` or ``https``.
@@ -115,10 +140,10 @@ def sign_in(
     profile = Path(tempfile.mkdtemp(prefix="scraper-signin-"))
     try:
         _wait_for_person(browser, url, profile, address, timeout, done, signal)
-        jar = _read_cookies(browser, profile, address)
+        jar, stored = _read_profile(browser, profile, address, url if local_storage else "")
     finally:
         _discard(profile)
-    return site_cookies(jar, (parts.hostname,))[0]
+    return SignedIn(site_cookies(jar, (parts.hostname,))[0], stored)
 
 
 def _wait_for_person(
@@ -185,13 +210,18 @@ def _close(window: Any) -> None:
         window.wait(timeout=_CLOSE_WAIT)
 
 
-def _read_cookies(browser: str, profile: Path, proxy: str) -> List[BrowserCookie]:
-    """Everything in the profile's store. No page is opened, so the site is not asked again."""
+def _read_profile(
+    browser: str, profile: Path, proxy: str, storage_of: str
+) -> Tuple[List[BrowserCookie], Dict[str, str]]:
+    """Every cookie of the profile, and the local storage of *storage_of* unless it is empty.
+
+    The site is not asked again for either.
+    """
     backend = ChromeBackend(
         browser, headless=True, profile_dir=profile, flags=launch_flags(proxy or None)
     )
     try:
-        return backend.stored_cookies()
+        return backend.stored_cookies(), backend.local_storage(storage_of) if storage_of else {}
     finally:
         backend.close()
 

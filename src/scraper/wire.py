@@ -22,7 +22,7 @@ import os
 import queue
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from .browser import SolveError
 from .exceptions import MissingDependency
@@ -134,8 +134,8 @@ class WsClient:
 
     Synchronous, and single-caller by construction: a solver holds its lock for the
     whole of a solve, so there is never a second command in flight and correlation
-    needs no more than reading until the id matches. Events arriving in between are
-    dropped rather than queued, because nothing here subscribes to any.
+    needs no more than reading until the id matches. Events arriving in between go to
+    :attr:`on_event` where one is set, and are dropped otherwise rather than queued.
 
     Args:
         url: A WebSocket endpoint to connect to.
@@ -148,6 +148,23 @@ class WsClient:
             sock = connect()(url, open_timeout=open_timeout, max_size=MAX_FRAME)
         self._sock = sock
         self._next_id = 0
+        self.on_event: Optional[Callable[[Dict[str, Any]], None]] = None
+        """Called with each event that arrives while a reply is waited for. It runs inside
+        :meth:`send`, so what it asks of the browser has to go through :meth:`post`."""
+
+    def post(
+        self, method: str, params: Optional[Dict[str, Any]] = None, *, session: str = ""
+    ) -> int:
+        """Issue *method* without waiting for its reply, and return its id."""
+        self._next_id += 1
+        # `params` always travels, even empty. CDP tolerates it missing and BiDi does
+        # not — it answers `Expected "params" to be an object, got undefined`, which
+        # reads like a bug in the command rather than in the envelope.
+        message: Dict[str, Any] = {"id": self._next_id, "method": method, "params": params or {}}
+        if session:
+            message["sessionId"] = session
+        self._sock.send(json.dumps(message))
+        return self._next_id
 
     def send(
         self,
@@ -166,16 +183,7 @@ class WsClient:
         *signal* stops the wait for the answer, not the command: the browser goes on with
         it, and a late reply is skipped like any other that nobody is waiting for.
         """
-        self._next_id += 1
-        request_id = self._next_id
-        # `params` always travels, even empty. CDP tolerates it missing and BiDi does
-        # not — it answers `Expected "params" to be an object, got undefined`, which
-        # reads like a bug in the command rather than in the envelope.
-        message: Dict[str, Any] = {"id": request_id, "method": method, "params": params or {}}
-        if session:
-            message["sessionId"] = session
-        self._sock.send(json.dumps(message))
-
+        request_id = self.post(method, params, session=session)
         deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()
@@ -195,7 +203,10 @@ class WsClient:
             except ValueError:
                 continue
             if reply.get("id") != request_id:
-                continue  # an event, or a reply to something already abandoned
+                # An event, or a reply to something nobody waits for.
+                if self.on_event is not None and "id" not in reply:
+                    self.on_event(reply)
+                continue
             if "error" in reply or reply.get("type") == "error":
                 raise ProtocolError(f"{method}: {describe_error(reply)}")
             return reply.get("result") or {}

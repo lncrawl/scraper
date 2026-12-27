@@ -20,7 +20,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 
@@ -35,7 +35,7 @@ from scraper.browser import (
     honest_user_agent,
     launch_flags,
 )
-from scraper.cdp import CdpSolver
+from scraper.cdp import CdpSolver, ChromeBackend
 from scraper.exceptions import Aborted, MissingDependency, TierUnavailable
 from scraper.wire import PipeSocket, ProtocolError, WsClient
 
@@ -772,6 +772,53 @@ class TestWhoseCookiesComeBack:
     def test_not_when_it_is_another_site(self):
         assert cookie_hosts("https://site.test/a", "https://other.test/") == ("site.test",)
         assert cookie_hosts("https://site.test/a", "http://10.0.0.5/") == ("site.test",)
+
+
+class TestLocalStorage:
+    """Reading what a site's pages kept, from a page of the site that the site never served."""
+
+    def read(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, origin: str
+    ) -> Tuple[ChromeBackend, FakeSocket]:
+        pages = scripted([CLEARED_PAGE])
+        captured: Dict[str, Any] = {}
+
+        def handle(message: Dict[str, Any]) -> Any:
+            method = message["method"]
+            if method == "Page.navigate":
+                # The browser holds the request, and answers this only once it is dealt with.
+                captured["sockets"][0].emit(
+                    {"method": "Fetch.requestPaused", "params": {"requestId": "R1"}}
+                )
+            if method in ("Page.navigate", "Browser.getVersion") or method.startswith("Target."):
+                return pages(message)
+            if method == "Runtime.evaluate":
+                return {"result": {"value": [origin, {"oidc.user": "{}"}]}}
+            return {}
+
+        captured.update(install_cdp(monkeypatch, handle))
+        backend = ChromeBackend("/usr/bin/chrome", headless=True, profile_dir=tmp_path, flags=[])
+        captured["sockets"] = [backend._rpc._sock]
+        return backend, backend._rpc._sock
+
+    def test_every_request_is_answered_here(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        """A site that saw this browser could take back the login the person just got."""
+        backend, sock = self.read(monkeypatch, tmp_path, "https://www.site.test")
+        assert backend.local_storage("https://www.site.test/login?code=1") == {"oidc.user": "{}"}
+        sent = sock.methods()
+        assert sent.index("Fetch.enable") < sent.index("Page.navigate")
+        assert "Network.setBypassServiceWorker" in sent
+        answers = [m["params"] for m in sock.sent if m["method"] == "Fetch.fulfillRequest"]
+        assert [(a["requestId"], a["body"]) for a in answers] == [("R1", "")]
+        opened = next(m["params"]["url"] for m in sock.sent if m["method"] == "Page.navigate")
+        assert opened == "https://www.site.test/"  # and no one-time code
+
+    def test_the_storage_of_an_error_page_is_not_the_sites(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        backend, _ = self.read(monkeypatch, tmp_path, "null")
+        with pytest.raises(ProtocolError, match=r"www\.site\.test could not be read"):
+            backend.local_storage("https://www.site.test/")
 
 
 class TestRender:

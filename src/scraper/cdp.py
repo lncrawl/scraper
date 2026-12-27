@@ -43,6 +43,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .browser import (
     BrowserCookie,
@@ -300,6 +301,50 @@ class ChromeBackend:
             for cookie in raw
             if cookie.get("name")
         ]
+
+    def local_storage(self, url: str, *, timeout: float = 15.0) -> Dict[str, str]:
+        """What the pages of *url*'s origin keep in local storage. The site is not asked.
+
+        The browser gives it only to a page of that origin, so one has to be open. Every
+        request that page makes is answered from here with nothing in it, its own document
+        included, because a site that sees this browser may take back the login that a person
+        got in an ordinary one. A service worker is passed over for the same reason: it would
+        make requests of its own.
+        """
+        self.attach()
+
+        def answer(event: Dict[str, Any]) -> None:
+            if event.get("method") == "Fetch.requestPaused":
+                self._rpc.post(
+                    "Fetch.fulfillRequest",
+                    {
+                        "requestId": (event.get("params") or {}).get("requestId"),
+                        "responseCode": 200,
+                        "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                        "body": "",
+                    },
+                    session=self._session,
+                )
+
+        parts = urlsplit(url)
+        self._rpc.on_event = answer
+        try:
+            self._rpc.send("Network.enable", session=self._session)
+            self._rpc.send(
+                "Network.setBypassServiceWorker", {"bypass": True}, session=self._session
+            )
+            self._rpc.send("Fetch.enable", session=self._session)
+            self.navigate(f"{parts.scheme}://{parts.netloc}/", timeout=timeout)
+            # With the origin, because an address that did not open leaves an error page, and
+            # that has a storage of its own, which is empty.
+            origin, stored = self.evaluate(
+                "[location.origin, Object.fromEntries(Object.entries(localStorage))]"
+            ) or ("", {})
+        finally:
+            self._rpc.on_event = None
+        if (urlsplit(str(origin)).hostname or "") != (parts.hostname or ""):
+            raise ProtocolError(f"the local storage of {parts.hostname} could not be read")
+        return {str(name): str(value) for name, value in dict(stored).items()}
 
     def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
         """The cookies for *url*, and for where the page ended if that is the same site."""

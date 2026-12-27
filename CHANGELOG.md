@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-28
+
+### Added
+
+- **`sign_in(local_storage=True)` also brings back a site's local storage**, for one that keeps its login there and not in a cookie. It is on the result as `local_storage`. The hidden browser that reads it opens a page of the site without asking the site for it.
+
+### Changed
+
+- **`sign_in()` returns a `SignedIn`**, which is the same `dict` of cookies with `local_storage` on it.
+
 ## [1.14.0] - 2026-12-28
 
 ### Security

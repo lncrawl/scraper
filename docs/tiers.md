@@ -237,7 +237,7 @@ cookies too, so check for the one you need.
 
 - **Nothing is attached to the window.** With the debugging pipe that the solvers use, a
   Cloudflare verification started over each time a person passed it. The cookies are read
-  after the window has closed, by a hidden browser that opens no page.
+  after the window has closed, by a hidden browser that asks the site for nothing.
 - **It runs in a profile of its own**, deleted before the call returns. Your own browser profile
   is neither read nor changed.
 - **Pass `done=` when you have a button to put it on**, an event to set when the person has
@@ -246,8 +246,11 @@ cookies too, so check for the one you need.
   seconds the window is closed and read as it is.
 - **It needs a screen and a Chromium-family browser**, and raises `TierUnavailable` without
   either. On a server the window would open where nobody is looking.
-- **A cookie that ends with the window is lost.** A site that signs people in with one needs
-  its login copied by hand.
+- **Some sites keep the login in local storage**, most often as a token inside JSON. Pass
+  `local_storage=True` and read it from `cookies.local_storage`. It is the storage of the address
+  you gave, and another subdomain has its own.
+- **What ends with the window is lost**, which is a session cookie or session storage. A site that
+  signs people in with one needs its login copied by hand.
 
 It blocks until the person is done, so call it from a thread that can wait.
 
