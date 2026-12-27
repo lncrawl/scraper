@@ -47,6 +47,7 @@ src/scraper/
 ├── wire.py         # one WebSocket JSON-RPC channel, shared by both solvers
 ├── cdp.py          # a bundled solver: Chrome over CDP, no driver library
 ├── bidi.py         # a bundled solver: Firefox over WebDriver BiDi
+├── signin.py       # sign_in(): a person signs in, the cookies come back (layer 19)
 ├── botauth.py      # RFC 9421 Ed25519 signing (layer 18)
 ├── links.py        # safe link extraction + TopicGuard (layer 17)
 ├── tiers/          # archive, direct, clearance, managed

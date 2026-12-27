@@ -101,6 +101,7 @@ from .memory import Memory, OriginProfile
 from .pacing import Pacer, PacingPolicy, Trail
 from .planner import Capability, Decision, Move, Planner
 from .session import Scraper
+from .signin import sign_in
 from .soup import PageSoup
 from .state import SharedState
 from .transport import ImpersonateTransport, PlainTransport, Transport
@@ -165,6 +166,8 @@ __all__ = [
     "CallableSolver",
     "CdpSolver",
     "SolveResult",
+    # an account a person holds
+    "sign_in",
     # finding a browser to drive
     "find_chromium",
     "find_firefox",

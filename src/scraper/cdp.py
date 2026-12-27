@@ -286,10 +286,10 @@ class ChromeBackend:
     def has(self, selector: str) -> bool:
         return bool(self.evaluate(f"!!document.querySelector({json.dumps(selector)})"))
 
-    def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
-        """The cookies for *url*, and for wherever it redirected the page to."""
+    def stored_cookies(self) -> List[BrowserCookie]:
+        """Every cookie in the profile, of any site. Answers without a page being open."""
         raw = self._rpc.send("Storage.getCookies").get("cookies") or []
-        found = [
+        return [
             BrowserCookie(
                 domain=str(cookie.get("domain") or ""),
                 name=str(cookie.get("name")),
@@ -299,6 +299,10 @@ class ChromeBackend:
             for cookie in raw
             if cookie.get("name")
         ]
+
+    def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
+        """The cookies for *url*, and for wherever it redirected the page to."""
+        found = self.stored_cookies()
         landed = str(self.evaluate("location.hostname") or "")
         return site_cookies(found, (urlsplit(url).hostname or "", landed))
 

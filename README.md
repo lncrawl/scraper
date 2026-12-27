@@ -176,6 +176,20 @@ disagree on which ones, so neither dominates — prefer `BidiSolver`, because a 
 to the fingerprint that earned it and firefox is the impersonation profile that reaches the
 most hosts. A tor-pool is configured the same way, with `TorPoolSpec`.
 
+## Signing in
+
+Some chapters need an account, and no technique replaces one. `sign_in` opens an ordinary browser
+window, waits while you sign in and close it, and returns the site's cookies:
+
+```python
+from scraper import sign_in
+
+cookies = sign_in("https://site.test/login")
+```
+
+It needs a screen and a Chromium-family browser. What it can and cannot bring back:
+[tiers](https://lncrawl.github.io/scraper/tiers/).
+
 ## When it stops
 
 Failures name the layer and what would move it, because "403 after 3 retries" is the message

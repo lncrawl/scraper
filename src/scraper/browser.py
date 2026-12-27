@@ -303,7 +303,7 @@ def has_display() -> bool:
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-def _run_quietly(argv: List[str]) -> bool:
+def run_quietly(argv: List[str]) -> bool:
     """Run *argv*, returning whether it succeeded. Never raises."""
     try:
         completed = subprocess.run(
@@ -312,6 +312,8 @@ def _run_quietly(argv: List[str]) -> bool:
             stderr=subprocess.DEVNULL,
             timeout=5,
             check=False,
+            # An application without a console would flash one on Windows. Zero elsewhere.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
         return False
@@ -327,7 +329,7 @@ def _raise_darwin(executable: Optional[str]) -> bool:
     )
     if not bundle:
         return False
-    return _run_quietly(["osascript", "-e", f'tell application "{bundle}" to activate'])
+    return run_quietly(["osascript", "-e", f'tell application "{bundle}" to activate'])
 
 
 def _raise_windows(pid: Optional[int]) -> bool:
@@ -387,10 +389,10 @@ def _raise_linux(pid: Optional[int]) -> bool:
     """
     if not pid:
         return False
-    if shutil.which("wmctrl") and _run_quietly(["wmctrl", "-x", "-a", str(pid)]):
+    if shutil.which("wmctrl") and run_quietly(["wmctrl", "-x", "-a", str(pid)]):
         return True
     if shutil.which("xdotool"):
-        return _run_quietly(
+        return run_quietly(
             ["xdotool", "search", "--pid", str(pid), "windowactivate", "--sync", "%1"]
         )
     return False

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-28
+
+### Added
+
+- **`sign_in()` lets a person sign in to a site and returns its cookies.** It opens an ordinary browser window on a temporary profile, waits for it to be closed, and reads the cookies afterwards. Nothing is attached to the window: with the debugging pipe there, Cloudflare's verification started over each time it was passed. The profile is deleted before it returns.
+
 ## [1.12.2] - 2026-12-28
 
 ### Changed

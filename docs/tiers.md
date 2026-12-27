@@ -209,6 +209,38 @@ empty skeletons and fill in afterwards, so `a.line-clamp-2` matched at 1.8s with
 characters of a page that settles at 9538. Where a site has no such element, no selector is
 the honest answer and the settle interval is what you have.
 
+### `sign_in()` — an account, and not a tier either
+
+Layer 19 reads a secret and no tier claims it. Where you hold an account, this gets the login out
+of a browser without anybody copying a cookie by hand:
+
+```python
+from scraper import sign_in
+
+cookies = sign_in("https://site.test/login")
+token = cookies.get("token")
+```
+
+A window opens on the page, somebody signs in and closes it, and the site's cookies come back.
+Which of them is the login is yours to know, and a window closed without signing in returns
+cookies too, so check for the one you need.
+
+- **Nothing is attached to the window.** With the debugging pipe that the solvers use, a
+  Cloudflare verification started over each time a person passed it. The cookies are read
+  after the window has closed, by a hidden browser that opens no page.
+- **It runs in a profile of its own**, deleted before the call returns. Your own browser profile
+  is neither read nor changed.
+- **Pass `done=` when you have a button to put it on**, an event to set when the person has
+  finished. On macOS the browser goes on running after its last window has closed, so there
+  the call would otherwise wait for them to quit it. `signal=` cancels, and after `timeout`
+  seconds the window is closed and read as it is.
+- **It needs a screen and a Chromium-family browser**, and raises `TierUnavailable` without
+  either. On a server the window would open where nobody is looking.
+- **A cookie that ends with the window is lost.** A site that signs people in with one needs
+  its login copied by hand.
+
+It blocks until the person is done, so call it from a thread that can wait.
+
 ## `archive` — free, but stale
 
 An archived snapshot is served from a host with no mitigation stack in front of it, usually
