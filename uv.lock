@@ -599,7 +599,7 @@ wheels = [
 
 [[package]]
 name = "lncrawl-scraper"
-version = "1.12.1"
+version = "1.12.2"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
