@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -41,6 +41,7 @@ from .exceptions import (
     Exhausted,
     Impassable,
     MissingDependency,
+    NotAWebAddress,
     Poisoned,
     TierUnavailable,
 )
@@ -209,6 +210,7 @@ class Scraper:
                 existed the only way to cancel one caller's work was an attribute
                 that cancelled all of it.
         """
+        _require_web_address(url)
         abort = combine(self.signal, signal)
         self._check_signal(abort)
         if options.get("files"):
@@ -300,6 +302,8 @@ class Scraper:
                 target = urljoin(
                     response.url if response is not None else target, diagnosis.location
                 )
+                # The destination is the page's own words, or a caller's check's.
+                _require_web_address(target)
                 # Not counted as an attempt: the site answered, and this is the same
                 # retrieval continuing. Charging it would spend the escalation budget
                 # on a site's own redirect chain.
@@ -888,6 +892,7 @@ class Scraper:
                 render. Never :class:`~scraper.Blocked` — nothing was blocking.
             RenderError: The browser ran and the page never produced *wait_for*.
         """
+        _require_web_address(url)
         solver = self.config.browser
         if solver is None:
             raise TierUnavailable(
@@ -1065,6 +1070,12 @@ def binding_summary(layer: Layer) -> str:
 
     facts = info(layer)
     return f"reads a {facts.trait.value} property, {facts.stance.value}"
+
+
+def _require_web_address(url: str) -> None:
+    """Raise unless *url* is one a website is fetched by."""
+    if urlsplit(url).scheme.lower() not in ("http", "https"):
+        raise NotAWebAddress(url)
 
 
 def _visible_text(html: str, parser: str) -> str:
