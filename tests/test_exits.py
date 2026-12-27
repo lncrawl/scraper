@@ -190,7 +190,84 @@ class TestRetiring:
         assert pool.rotate("example.com", Layer.IP_REPUTATION).spec.url == "http://a.test:1"
 
 
+TOR = ExitSpec(url="socks5h://tor.test:9050", kind=ExitKind.TOR, label="tor")
+HOME = ExitSpec(kind=ExitKind.DIRECT, label="direct")
+
+
+class TestOneSitesRefusalIsItsOwn:
+    """From a report: one site refused 4193 requests of 4271, with Tor as the exit.
+
+    A direct connection ranks above Tor, so the question was how a site gets there. One
+    refusal of the direct connection rested it for every site; any site first asked for
+    in the next ten minutes got Tor, and held it for the life of the process.
+    """
+
+    def test_an_address_one_site_refused_still_serves_the_others(self):
+        pool = ExitPool([TOR, HOME])
+        pool.lease("strict.test")
+        assert pool.rotate("strict.test", Layer.IP_REPUTATION).kind is ExitKind.TOR
+        assert pool.lease("other.test").kind is ExitKind.DIRECT
+
+    def test_an_exit_that_does_not_work_is_rested_for_everyone(self):
+        # No layer means nothing came back at all, which is true whoever asks.
+        pool = ExitPool([ExitSpec(url="http://dead.test:1", kind=ExitKind.ISP), HOME])
+        pool.lease("one.test")
+        pool.rotate("one.test", None)
+        assert pool.lease("two.test").kind is ExitKind.DIRECT
+
+    def test_what_an_origin_can_reach_follows_from_what_refused_it(self):
+        pool = ExitPool([TOR, HOME])
+        pool.lease("strict.test")
+        pool.rotate("strict.test", Layer.IP_REPUTATION)
+        assert Layer.IP_REPUTATION not in pool.reach("strict.test")
+        assert Layer.IP_REPUTATION in pool.reach("other.test")
+        assert not pool.can_rotate("strict.test")
+        assert pool.can_rotate("other.test")
+
+    def test_a_better_address_is_offered_again_once_it_has_rested(self):
+        pool = ExitPool([TOR, HOME], retire_for=600.0)
+        pool.lease("strict.test")
+        held = pool.rotate("strict.test", Layer.IP_REPUTATION)
+        assert not pool.can_improve("strict.test", held)
+        pool._retired = {key: at - 601 for key, at in pool._retired.items()}
+        assert pool.can_improve("strict.test", held)
+        # Offered, not imposed: the address in use may be working, and it is held.
+        assert pool.lease("strict.test") is held
+
+    def test_the_same_kind_is_not_an_improvement(self):
+        other = ExitSpec(url="socks5h://tor2.test:9050", kind=ExitKind.TOR, label="tor2")
+        pool = ExitPool([TOR, other])
+        assert not pool.can_improve("example.com", pool.lease("example.com"))
+
+    def test_the_kind_reported_is_the_one_held(self):
+        pool = ExitPool([TOR, HOME])
+        assert pool.kind_for("strict.test") is ExitKind.DIRECT
+        pool.lease("strict.test")
+        pool.rotate("strict.test", Layer.IP_REPUTATION)
+        assert pool.kind_for("strict.test") is ExitKind.TOR
+        assert pool.best_kind is ExitKind.DIRECT
+
+    def test_two_requests_refused_together_move_the_origin_once(self):
+        # Both were sent on the old address. Blaming whatever is held when the second
+        # one reports would take away the address the first had just moved to.
+        pool = ExitPool([TOR, HOME])
+        pool.lease("strict.test")
+        shared = pool.rotate("strict.test", Layer.IP_REPUTATION)
+        pool._retired.clear()
+        moved = pool.rotate("strict.test", Layer.MANAGED_CHALLENGE, blamed=shared)
+        assert moved.kind is ExitKind.DIRECT
+        assert pool.rotate("strict.test", Layer.MANAGED_CHALLENGE, blamed=shared) is moved
+
+
 class TestStatus:
+    def test_a_refusal_by_one_site_is_counted_without_retiring_the_exit(self):
+        pool = ExitPool([TOR, HOME])
+        pool.lease("strict.test")
+        pool.rotate("strict.test", Layer.IP_REPUTATION)
+        row = next(row for row in pool.status() if row.name == "direct")
+        assert not row.retired
+        assert row.refused_by == 1
+
     def test_it_reports_what_is_retired_and_when_it_returns(self):
         pool = ExitPool(
             [
@@ -200,7 +277,7 @@ class TestStatus:
             retire_for=600.0,
         )
         pool.lease("example.com")
-        pool.rotate("example.com", Layer.IP_REPUTATION)
+        pool.rotate("example.com", None)
 
         rows = {row.name: row for row in pool.status()}
         assert rows["a.test:1"].retired

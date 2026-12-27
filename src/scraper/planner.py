@@ -25,6 +25,13 @@ busy and gets nowhere. Better to say so.
 **Escalation only goes to a tier that reaches the layer.** Launching a browser
 against a reputation block accomplishes nothing except the launch, because a
 browser does not change where the packets come from.
+
+One move follows from the last two together. A challenge met on a Tor or datacenter
+address is often a verdict on the address, so when a better *kind* of address is free
+it is tried first: one more request, against a browser launch or giving up. Another
+address of the same kind is not. Measured over tor-pool, most sites that challenge one
+exit challenge all of them, and each hop reports a working exit to a pool that other
+sites share.
 """
 
 from __future__ import annotations
@@ -38,6 +45,21 @@ from .diagnosis import Action, Diagnosis
 from .layers import FORGEABLE, IMPASSABLE, Layer, Trait, expand, is_impassable, trait
 
 logger = logging.getLogger(__name__)
+
+_WEIGHS_THE_ADDRESS: FrozenSet[Layer] = frozenset(
+    {
+        Layer.MANAGED_CHALLENGE,
+        Layer.TURNSTILE,
+        Layer.BOT_FIGHT,
+        Layer.SUPER_BOT_FIGHT,
+        Layer.BOT_MANAGEMENT,
+    }
+)
+"""Layers whose verdict a better kind of address can change.
+
+They score a request, and where it came from is part of the score. Under Attack Mode is
+left out because it challenges every visitor, and the behavioural model because it is
+possessed: moving would throw away what it reads. Layer 1 has its own rule."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +100,9 @@ class Move(Enum):
     WARM = "warm"
     ACCUMULATE = "accumulate"
     ROTATE = "rotate"
+    RELOCATE = "relocate"
+    """Leave by a better kind of address, and start over there. Unlike ``ROTATE``, what
+    was learned on the old address is not carried along: it was about that address."""
     ESCALATE = "escalate"
     FOLLOW = "follow"
     STOP = "stop"
@@ -126,6 +151,8 @@ class Context:
     Distinct from whether rotating *would help*: with a single proxy or none, a
     rotation lands on the address that was just refused.
     """
+    can_improve: bool = False
+    """Whether a better *kind* of address than the one just used is free."""
 
 
 class Planner:
@@ -257,6 +284,14 @@ class Planner:
         ):
             return self._slow_down(diagnosis, context)
 
+        if self._should_relocate(layer, context):
+            return Decision(
+                Move.RELOCATE,
+                tier=(self.get("direct") or self.cheapest()).name,
+                layer=layer,
+                reason=f"{diagnosis.detail or layer}; a better kind of address is free",
+            )
+
         current = self._current(context)
         promoted = self._promote(diagnosis, context, current)
         if promoted is not None:
@@ -298,6 +333,15 @@ class Planner:
             wait=wait,
             layer=diagnosis.layer,
             reason=diagnosis.detail or "the binding layer reads accumulated history",
+        )
+
+    def _should_relocate(self, layer: Optional[Layer], context: Context) -> bool:
+        """Whether a better kind of address is worth trying before anything dearer."""
+        return (
+            layer in _WEIGHS_THE_ADDRESS
+            and context.can_improve
+            and self.allow_rotation
+            and context.rotations < self.max_rotations
         )
 
     def _rotate(self, diagnosis: Diagnosis, context: Context) -> Decision:

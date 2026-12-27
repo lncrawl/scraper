@@ -78,7 +78,16 @@ address while the pool reported reach it does not have.
 `ExitKind.reach` is what the planner consults before recommending a rotation **as a cure
 for layer 1**, and a pool of published ranges reaches nothing there. It is not consulted
 for anything else: whether rotating can produce a different address at all is
-`ExitPool.rotatable`, and a dead exit is worth replacing whatever its kind reaches.
+`ExitPool.can_rotate`, and a dead exit is worth replacing whatever its kind reaches.
+
+The address also weighs in on layers that score a request, such as the managed challenge.
+When one of those binds on a Tor or datacenter address and a better kind is free, the origin
+moves there before a browser is started or the attempt is given up. It does not try another
+address of the same kind: of eight hosts still refusing Tor when three exits were compared,
+six refused all three.
+
+A refusal is one site's verdict, so only that site stays off the address. An exit that does
+not connect at all is rested for every origin.
 
 ## Layer 8: the hard one
 

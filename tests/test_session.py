@@ -1349,6 +1349,108 @@ class TestRotationIsReachable:
         assert "reputation" in str(caught.value) or caught.value.layer is not None
 
 
+class TestATorChallengeFallsBackToDirect:
+    """From a report: 4193 of 4271 requests to one site failed on a challenge over Tor.
+
+    An origin held on Tor stayed there. A challenge never moved it, even with a direct
+    connection free, so every page stopped after a single attempt. Checked live on five
+    sites that challenge Tor: all five moved, and one of them then served the page.
+    """
+
+    @staticmethod
+    def exits() -> List[ExitSpec]:
+        return [
+            ExitSpec(url="socks5h://tor.test:9050", kind=ExitKind.TOR, label="tor"),
+            ExitSpec(kind=ExitKind.DIRECT, label="direct"),
+        ]
+
+    @staticmethod
+    def only_tor_is_challenged(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+        if kwargs.get("proxies"):
+            return make_response(
+                403, CHALLENGE_BODY, url=url, headers={"cf-mitigated": "challenge"}
+            )
+        return make_response(body=PAGE, url=url)
+
+    @staticmethod
+    def hold_on_tor(scraper: Scraper) -> None:
+        """Leave the origin on Tor with the direct connection usable again."""
+        scraper.exits.lease("example.com")
+        scraper.exits.rotate("example.com", Layer.IP_REPUTATION)
+        scraper.exits._retired.clear()
+        assert scraper.exits.kind_for("example.com") is ExitKind.TOR
+
+    def test_the_page_arrives_and_the_origin_stays_there(self):
+        transport = FakeTransport(handler=self.only_tor_is_challenged)
+        with scraper_for(transport, exits=self.exits()) as scraper:
+            self.hold_on_tor(scraper)
+            assert scraper.get(URL).text == PAGE
+            assert len(transport.calls) == 2, "one refusal on Tor, one page from here"
+            assert scraper.get(URL).text == PAGE
+            assert len(transport.calls) == 3, "the next page went to Tor again"
+            assert "exits         : direct" in scraper.explain(URL)
+
+    def test_a_browser_is_not_started_for_what_the_address_caused(self):
+        # Neither now nor on the next page. A layer remembered from Tor starts every
+        # later request at the browser, and a page with no challenge earns no clearance.
+        solver = RecordingSolver()
+        transport = FakeTransport(handler=self.only_tor_is_challenged)
+        with scraper_for(transport, exits=self.exits(), browser=solver) as scraper:
+            self.hold_on_tor(scraper)
+            scraper.get(URL)
+            scraper.get(URL)
+            assert solver.calls == []
+            assert scraper.knows(URL).binding is None
+
+    def test_challenged_on_both_still_reaches_the_browser(self):
+        def handler(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+            if "cf_clearance" in str(kwargs):
+                return make_response(body=PAGE, url=url)
+            return make_response(
+                403, CHALLENGE_BODY, url=url, headers={"cf-mitigated": "challenge"}
+            )
+
+        solver = RecordingSolver()
+        with scraper_for(
+            FakeTransport(handler=handler), exits=self.exits(), browser=solver
+        ) as scraper:
+            self.hold_on_tor(scraper)
+            assert scraper.get(URL).text == PAGE
+            assert [call["proxy"] for call in solver.calls] == [""], "solved from here, once"
+
+    def test_requests_in_flight_together_all_arrive(self):
+        # Both leave over Tor before either is answered, so the second is told about an
+        # address the origin has left by then.
+        both_sent = threading.Barrier(2, timeout=5)
+
+        def handler(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+            if kwargs.get("proxies"):
+                both_sent.wait()
+            return self.only_tor_is_challenged(method, url, kwargs)
+
+        with scraper_for(FakeTransport(handler=handler), exits=self.exits()) as scraper:
+            self.hold_on_tor(scraper)
+            pages: List[str] = []
+            threads = [
+                threading.Thread(target=lambda: pages.append(scraper.get(URL).text))
+                for _ in range(2)
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=10)
+            assert pages == [PAGE, PAGE]
+            assert scraper.exits.kind_for("example.com") is ExitKind.DIRECT
+
+    def test_with_only_tor_configured_it_still_stops_and_says_why(self):
+        transport = FakeTransport(handler=self.only_tor_is_challenged)
+        with scraper_for(transport, exits=self.exits()[:1]) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.MANAGED_CHALLENGE
+        assert len(transport.calls) == 1
+
+
 class TestACallerCanNameARefusalWeCannotSee:
     """A ``200`` carrying ``{"success": false}`` is content as far as any detector goes.
 

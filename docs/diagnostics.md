@@ -165,7 +165,8 @@ dc-pool-1    datacenter    0  True   418.7
 ```
 
 `origins` is how many origins currently hold a lease on that address, and `returns_in` is when a
-retired one becomes usable again. A scrape that has slowed down for no visible reason is usually
+retired one becomes usable again. An address is retired when it stops working; one that a site
+refused is only kept from that site, and `refused_by` counts those. A scrape that has slowed down for no visible reason is usually
 a pool with most of itself resting, and that is otherwise only visible in debug logs. The URL is
 deliberately absent — a proxy URL carries its credential, and this view is written to be
 displayed.

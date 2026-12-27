@@ -141,7 +141,10 @@ class ClearanceTier(Tier):
             held = self._held.get(origin)
             if held is not None:
                 clearance, pinned = held
-                if clearance.usable_by(pinned):
+                # The address too, not only the clearance's own identity: an origin that
+                # moved since would otherwise be handed what the old address earned, and
+                # be challenged for it until that expired.
+                if pinned.exit_id == identity.exit_id and clearance.usable_by(pinned):
                     return clearance, pinned
 
             # Only the budget is decided here. A solver may open its window at the start,
