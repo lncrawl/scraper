@@ -47,6 +47,8 @@ from typing import Any, Dict, List, Tuple
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE.parents[0] / "src"))
 
+import privacy  # noqa: E402
+
 from scraper.diagnosis import diagnose  # noqa: E402
 
 V026 = pathlib.Path(
@@ -282,7 +284,10 @@ def main() -> None:
             time.sleep(GAP)
         out["arms"].append("v1-ladder")
 
-    (HERE / "compare.json").write_text(json.dumps(out, indent=1))
+    # The pages kept here are block pages more often than not, and a block page prints
+    # the address it refused.
+    privacy.learn()
+    (HERE / "compare.json").write_text(privacy.scrub(json.dumps(out, indent=1)))
     summarise(out)
 
 

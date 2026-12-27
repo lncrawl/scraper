@@ -30,6 +30,7 @@ import requests
 from ..browser import BrowserSolver, profile_dir_for
 from ..exceptions import TierUnavailable
 from ..identity import Clearance, Identity
+from ..utils.address import require_public
 from ..utils.url_tools import extract_base
 from .base import Call, Tier
 from .direct import DirectTier
@@ -61,6 +62,9 @@ class ClearanceTier(Tier):
         solve_timeout: How long to let a browser work before giving up.
         interactive_solve_timeout: The budget instead of *solve_timeout* when the
             solver says a person can reach its window.
+        public_only: Refuse to open a browser on an address on this machine or its
+            network. The browser goes first and the transport's own check comes after
+            it, so without this one a page could still point the solver there.
     """
 
     name = "clearance"
@@ -74,9 +78,11 @@ class ClearanceTier(Tier):
         profile_root: Optional[Path] = None,
         solve_timeout: float = 90.0,
         interactive_solve_timeout: float = 300.0,
+        public_only: bool = False,
     ) -> None:
         self.solver = solver
         self.direct = direct
+        self.public_only = public_only
         self._store = store
         self._profile_root = profile_root
         self._solve_timeout = solve_timeout
@@ -134,6 +140,8 @@ class ClearanceTier(Tier):
         """
         origin = extract_base(url)
         proxy = self._browser_address(url, proxies, browser_proxy)
+        if self.public_only:
+            require_public(url, resolve=not proxy)
 
         with self._lock:
             # Another thread may have solved this origin while this one waited, and

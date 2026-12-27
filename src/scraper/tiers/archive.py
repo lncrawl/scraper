@@ -31,7 +31,13 @@ from .base import Call, Tier
 
 logger = logging.getLogger(__name__)
 
-CDX_URL = "http://web.archive.org/cdx/search/cdx"
+CDX_URL = "https://web.archive.org/cdx/search/cdx"
+"""Over TLS. The index names which capture is fetched and what address the response is
+then said to be from, so anyone able to rewrite a plain-HTTP reply chose both."""
+
+_FORWARDED_HEADERS = ("accept", "accept-language")
+"""The caller's headers the archive is sent. The rest were written for the site: a
+login cookie or an API key set for it is not the archive's to receive."""
 WAYBACK_URL = "https://web.archive.org/web"
 
 RAW_SUFFIX = "id_"
@@ -104,7 +110,12 @@ class ArchiveTier(Tier):
 
         timestamp, original = snapshot
         raw_url = f"{WAYBACK_URL}/{timestamp}{RAW_SUFFIX}/{original}"
-        response = self.transport.send("GET", raw_url, timeout=self.timeout, headers=call.headers)
+        headers = {
+            name: value
+            for name, value in call.headers.items()
+            if name.lower() in _FORWARDED_HEADERS
+        }
+        response = self.transport.send("GET", raw_url, timeout=self.timeout, headers=headers)
         # Rewritten so relative links resolve against the real site. Everything
         # downstream — link extraction, the referrer chain, the origin key in
         # memory — keys off this value, and leaving it pointing at the archive

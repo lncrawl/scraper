@@ -29,7 +29,7 @@ from .diagnosis import Diagnosis
 from .exits import ExitSpec
 from .pacing import PacingPolicy
 from .tiers.managed import Provider
-from .transport import Transport
+from .transport import DEFAULT_MAX_RESPONSE_BYTES, Transport
 
 if TYPE_CHECKING:
     from .tiers import Tier
@@ -87,7 +87,20 @@ class ScraperConfig:
             that it is off by default, since HTTP/3 through some proxies is worse
             than the mismatch.
         transport: Inject a transport instead of building one. The seam tests use,
-            and the way to supply a client this library does not know about.
+            and the way to supply a client this library does not know about. One
+            handed in keeps its own *public_only* and *max_response_bytes*.
+        public_only: Refuse an address on this machine or its network, raising
+            :class:`~scraper.NotPublic`. For a process that fetches addresses other
+            people chose, on a network with anything on it worth reaching. Checked on
+            every hop of a redirect, and the connection is held to the addresses that
+            were checked, so a name cannot answer one way for the check and another
+            for the request. Off by default, since scraping a server on your own
+            machine is an ordinary thing to do. Two limits: through a proxy the name
+            is resolved at the proxy, so only an IP literal and a local name are
+            refused here, and a browser follows its own redirects.
+        max_response_bytes: The largest body kept in memory, counted after
+            decompression. A larger one raises :class:`~scraper.ResponseTooLarge`.
+            ``0`` keeps whatever arrives. A download to a file is not counted.
         exits: Configured addresses, best kind first after sorting. The single most
             consequential setting: reputation is not something a client emits, so
             no amount of transport fidelity substitutes for a better address.
@@ -117,7 +130,11 @@ class ScraperConfig:
             window with nobody in front of it now waits this long before giving up.
         retry_backoff: Base seconds before a retry, doubled per attempt and capped
             at *max_retry_wait*. Only used when the response named no delay; a
-            ``Retry-After`` header always wins.
+            ``Retry-After`` header wins, up to *max_server_wait*.
+        max_server_wait: The longest wait a site may ask for with ``Retry-After``.
+            A longer one stops the retrieval and says so. Waiting part of it and
+            trying again would only be refused again, and waiting all of it lets any
+            site hold a worker for as long as it likes.
         guard_topic: Watch for decoy content. The only defence against the layer
             that returns no error.
         on_decoy: ``"warn"``, ``"raise"`` or ``"ignore"``. Warning is the default
@@ -137,6 +154,8 @@ class ScraperConfig:
     prefer_http3: bool = False
     verify_tls: bool = True
     transport: Optional[Transport] = None
+    public_only: bool = False
+    max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
 
     # -- addresses -------------------------------------------------------------------
     exits: List[ExitSpec] = field(default_factory=list)
@@ -167,6 +186,7 @@ class ScraperConfig:
     interactive_solve_timeout: float = 300.0
     retry_backoff: float = 1.0
     max_retry_wait: float = 30.0
+    max_server_wait: float = 120.0
 
     # -- content safety --------------------------------------------------------------
     guard_topic: bool = True

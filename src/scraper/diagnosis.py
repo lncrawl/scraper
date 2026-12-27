@@ -63,7 +63,20 @@ _CHALLENGE_COPY = (
     "enable javascript and cookies to continue",
 )
 
-_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+def _title(peek: str) -> str:
+    """The text of the first ``<title>`` in *peek*, which is expected already lowered.
+
+    Three plain searches, where this used to be one regular expression. That one
+    started over at every ``<title>`` that was never closed and read to the end of the
+    document each time, so a page of nothing but opening tags took most of a second per
+    diagnosis: a cost a site could set, on a function a solve calls four times a second.
+    """
+    start = peek.find("<title")
+    opened = peek.find(">", start) if start >= 0 else -1
+    closed = peek.find("</title>", opened) if opened >= 0 else -1
+    return peek[opened + 1 : closed] if closed >= 0 else ""
+
 
 _INTERSTITIAL_BYTES = 32 * 1024
 """How big a document may be and still be an interstitial.
@@ -443,8 +456,7 @@ def _titled_challenge(peek: str) -> bool:
     """
     if len(peek) > _INTERSTITIAL_BYTES:
         return False
-    match = _TITLE.search(peek)
-    return bool(match and _has(match.group(1), _CHALLENGE_COPY))
+    return bool(_has(_title(peek), _CHALLENGE_COPY))
 
 
 def is_challenge(body: str) -> bool:

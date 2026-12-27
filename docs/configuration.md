@@ -54,6 +54,8 @@ Chrome do not contend with each other; `set_browser_slots(count, engine)` raises
 | `prefer_http3` | Offer HTTP/3 where the origin advertises it. Off by default. |
 | `verify_tls` | A debugging aid, not a bypass. Nothing in the detection stack cares. |
 | `transport` | Inject your own `Transport`. The seam tests use. |
+| `public_only` | Refuse any address on this machine or its network. Off by default; see below. |
+| `max_response_bytes` | The largest body kept in memory, counted after decompression. 64 MiB by default, `0` for no limit. |
 
 Prefer `"chrome"` over `"chrome136"`. A pinned profile ages into a signal on its own: no real
 user runs a two-year-old browser, and the older profile predates the post-quantum key share
@@ -63,6 +65,35 @@ pinned something older than the installed build offers.
 
 `prefer_http3` is off by default because HTTP/3 through some proxies is worse than the mild
 mismatch of never offering it.
+
+### Fetching addresses other people chose
+
+Set `public_only=True` when the addresses come from somebody else: a URL a user of your
+application typed in, or links followed off a page you do not control. Without it a request
+can be pointed at `localhost`, at another machine on your network, or at a cloud metadata
+endpoint, and the reply comes back as if a website had served it.
+
+With it set, `NotPublic` is raised for any address that is not on the public internet. The
+check runs on the address asked for, on every redirect, on a script redirect, and before a
+browser is opened by the clearance tier or by `render()`. A name is resolved once and the
+connection is made to the addresses that were checked, so a name cannot answer with a public
+address for the check and a private one for the connection.
+
+Two limits are worth knowing. Through a proxy the name is resolved by the proxy, so only an
+IP literal and names that are local everywhere, such as `localhost` and `*.internal`, can be
+refused. And a browser makes its own requests once it is running, so a page it loads can
+still reach your network from inside the browser; `public_only` checks where the browser is
+sent, not what the page does next. It is off by default because scraping a development
+server on `localhost` is an ordinary thing to do.
+
+Redirects are followed by this library and not by the client underneath, whether or not
+`public_only` is set. When a redirect leaves the site, the caller's own headers, the
+per-request cookies and any `auth` stay behind, and only the headers that describe the
+browser go on. A redirect to anything other than `http` or `https` raises `NotAWebAddress`.
+
+`max_response_bytes` exists because a few kilobytes of compressed reply can unpack into
+gigabytes. A body over the limit raises `ResponseTooLarge` and is not retried. `get_file()`
+streams to disk and is not counted.
 
 ## Addresses
 
@@ -118,13 +149,19 @@ See [tiers.md](tiers.md).
 | `solve_timeout` | How long a browser may work. |
 | `retry_backoff` | Base seconds for the retry wait, doubled per attempt. |
 | `max_retry_wait` | Ceiling on that wait. |
+| `max_server_wait` | The longest `Retry-After` a site may ask for. 120 seconds by default. |
 
 `max_rotations` being small is a design position, not caution: burning through a pool one
 request at a time is the signature of a misdiagnosis, not of an unlucky exit.
 
-`retry_backoff` only applies when the server named no delay. A `Retry-After` header always
-wins, and 408, 502, 504 and the 52x family never send one — so those retries were
-previously issued back-to-back against a site already in trouble.
+`retry_backoff` only applies when the server named no delay. A `Retry-After` header wins,
+up to `max_server_wait`, and 408, 502, 504 and the 52x family never send one, so those
+retries were previously issued back-to-back against a site already in trouble.
+
+A `Retry-After` longer than `max_server_wait` stops the retrieval with an error that says
+so. The number is the site's own, and one that asked for ten days used to get them, from
+whichever thread had made the request. Waiting part of it and trying again would only be
+refused again, so nothing shorter is tried.
 
 ## Content safety
 
@@ -152,7 +189,7 @@ attributed to a layer.
 
 ```bash
 pip install lncrawl-scraper                  # the baseline: impersonated HTTP
-pip install "lncrawl-scraper[cdp]"           # the clearance tier
+pip install "lncrawl-scraper[cdp]"           # the clearance tier with Firefox
 pip install "lncrawl-scraper[botauth]"       # signed requests
 pip install "lncrawl-scraper[image]"         # get_image
 pip install "lncrawl-scraper[all]"

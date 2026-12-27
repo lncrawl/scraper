@@ -1,9 +1,13 @@
-"""One WebSocket JSON-RPC channel, for both browser protocols.
+"""One JSON-RPC channel, for both browser protocols.
 
 CDP and WebDriver BiDi are the same shape on the wire: an object with an ``id`` goes
 out, an object carrying that ``id`` comes back, and events carrying none are
 interleaved. That is the whole of the transport, and it is why a Firefox backend costs
 a vocabulary rather than a rewrite.
+
+What carries the messages is a separate matter. Firefox offers a WebSocket and nothing
+else. Chrome offers one too, and a pipe, and :class:`PipeSocket` is why the pipe is the
+one used.
 
 They differ in exactly one place, which :func:`describe_error` absorbs. Everything else
 here is protocol-agnostic on purpose — put a CDP or BiDi assumption in this module and
@@ -14,6 +18,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import queue
+import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -56,6 +63,71 @@ def describe_error(reply: Dict[str, Any]) -> str:
     return f"{error}: {detail}" if detail else str(error)
 
 
+class PipeSocket:
+    """The two ends of a browser's debugging pipe, with a socket's three methods.
+
+    Chrome will take its commands over a pair of inherited pipes in place of a TCP
+    port, one JSON message at a time with a NUL after each. That is worth the second
+    carrier because a port on the loopback interface is open to everything on the
+    machine: any local process, another user's included, could find it and drive the
+    browser, cookies and all, for as long as a solve ran. A pipe belongs to the two
+    processes holding its ends.
+
+    Reading happens on a thread of its own, since a pipe has no read with a timeout
+    that works the same on every platform and a command must be able to give up.
+    """
+
+    def __init__(self, write_fd: int, read_fd: int) -> None:
+        self._out = os.fdopen(write_fd, "wb")
+        self._in = os.fdopen(read_fd, "rb", buffering=0)
+        self._inbox: "queue.Queue[Optional[str]]" = queue.Queue()
+        threading.Thread(target=self._pump, name="scraper-debug-pipe", daemon=True).start()
+
+    def _pump(self) -> None:
+        pending = bytearray()
+        try:
+            while len(pending) <= MAX_FRAME:
+                chunk = self._in.read(64 * 1024)
+                if not chunk:
+                    break
+                pending.extend(chunk)
+                while (end := pending.find(b"\0")) >= 0:
+                    self._inbox.put(pending[:end].decode("utf-8", "replace"))
+                    del pending[: end + 1]
+        except (OSError, ValueError):
+            pass
+        finally:
+            # Closed from this thread and no other. Closing a pipe end that another
+            # thread is blocked reading waits for that read on Windows, and the read
+            # only returns when the browser has gone.
+            try:
+                self._in.close()
+            except OSError:
+                pass
+            self._inbox.put(None)
+
+    def send(self, raw: str) -> None:
+        self._out.write(raw.encode("utf-8") + b"\0")
+        self._out.flush()
+
+    def recv(self, timeout: Optional[float] = None) -> str:
+        try:
+            message = self._inbox.get(timeout=timeout)
+        except queue.Empty:
+            raise TimeoutError("nothing arrived on the debugging pipe") from None
+        if message is None:
+            self._inbox.put(None)
+            raise ConnectionError("the debugging pipe closed")
+        return message
+
+    def close(self) -> None:
+        """Close our end for writing, which is also what tells the browser to go."""
+        try:
+            self._out.close()
+        except (OSError, ValueError):
+            logger.debug("the debugging pipe did not close cleanly", exc_info=True)
+
+
 class WsClient:
     """Send a command, get the matching reply.
 
@@ -63,10 +135,17 @@ class WsClient:
     whole of a solve, so there is never a second command in flight and correlation
     needs no more than reading until the id matches. Events arriving in between are
     dropped rather than queued, because nothing here subscribes to any.
+
+    Args:
+        url: A WebSocket endpoint to connect to.
+        sock: Something already connected, with ``send``, ``recv`` and ``close``, in
+            place of *url*. How a :class:`PipeSocket` is driven by the same client.
     """
 
-    def __init__(self, url: str, *, open_timeout: float = 10.0) -> None:
-        self._sock = connect()(url, open_timeout=open_timeout, max_size=MAX_FRAME)
+    def __init__(self, url: str = "", *, open_timeout: float = 10.0, sock: Any = None) -> None:
+        if sock is None:
+            sock = connect()(url, open_timeout=open_timeout, max_size=MAX_FRAME)
+        self._sock = sock
         self._next_id = 0
 
     def send(

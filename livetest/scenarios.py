@@ -27,6 +27,7 @@ HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE.parents[0] / "src"))
 
 import pool  # noqa: E402
+import privacy  # noqa: E402
 import requests  # noqa: E402
 
 from scraper import (  # noqa: E402
@@ -653,7 +654,10 @@ def pool_config(**overrides: Any) -> ScraperConfig:
 )
 def s11(result: Result) -> None:
     direct = requests.get(TOR_CHECK, timeout=20).json()
-    result.note("this machine's own address", f"{direct['IP']} (IsTor={direct['IsTor']})")
+    # Only whether it is a Tor exit. The address itself is nobody's business, and this
+    # file is committed and published.
+    privacy.remember(direct["IP"])
+    result.note("this machine's own address", f"withheld (IsTor={direct['IsTor']})")
 
     with Scraper(config=pool_config(remember=False)) as scraper:
         lease = scraper.exits.lease(scraper.memory.key(TOR_CHECK))
@@ -1563,7 +1567,7 @@ def main() -> None:
     merged = {row["id"]: row for row in existing}
     for row in results:
         merged[row["id"]] = row
-    path.write_text(json.dumps([merged[k] for k in sorted(merged)], indent=1))
+    path.write_text(privacy.scrub(json.dumps([merged[k] for k in sorted(merged)], indent=1)))
 
     counts: Dict[str, int] = {}
     for row in merged.values():

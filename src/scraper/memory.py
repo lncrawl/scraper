@@ -132,9 +132,17 @@ class OriginProfile:
         self.binding_layer = None if layer is None else int(layer)
 
     def clearance_for(self, origin: str) -> Optional[Clearance]:
-        """Rebuild the stored clearance, or ``None`` if there is none usable."""
+        """Rebuild the stored clearance, or ``None`` if there is none usable at *origin*.
+
+        One earned over ``https`` is not handed to an ``http`` address. A profile is
+        keyed by host, so both schemes share it, and the cookies would otherwise go out
+        in the clear to anyone on the path.
+        """
         raw = self.clearance
-        if not raw:
+        if not isinstance(raw, dict) or not raw:
+            return None
+        earned_on = str(raw.get("origin") or "").lower()
+        if earned_on.startswith("https:") and origin.lower().startswith("http:"):
             return None
         try:
             found = Clearance(
@@ -453,17 +461,19 @@ class Memory:
         except (OSError, ValueError) as exc:
             logger.warning("ignoring unreadable memory at %s: %s", self.path, exc)
             return
-        if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
-            logger.info("discarding memory at %s: schema %s", self.path, raw.get("schema"))
+        # A list or a string is valid JSON too. Asked for its schema, one raised from
+        # the constructor, so a damaged file stopped every scraper from being built.
+        found = raw.get("schema") if isinstance(raw, dict) else type(raw).__name__
+        if not isinstance(raw, dict) or found != SCHEMA:
+            logger.info("discarding memory at %s: schema %s", self.path, found)
             return
         profiles = raw.get("profiles")
         if not isinstance(profiles, dict):
             return
-        known = set(OriginProfile.__dataclass_fields__)
         for key, value in profiles.items():
             if not isinstance(value, dict):
                 continue
-            fields = {name: item for name, item in value.items() if name in known}
+            fields = _well_typed(value)
             fields["origin"] = str(fields.get("origin") or key)
             try:
                 self._profiles[str(key)] = OriginProfile(**fields)
@@ -472,6 +482,54 @@ class Memory:
         dropped = self._evict_locked()
         if dropped:
             logger.debug("dropped %d stale origins from %s", dropped, self.path)
+
+
+_NUMBERS = (
+    "interval",
+    "successes",
+    "failures",
+    "consecutive_failures",
+    "first_seen",
+    "last_seen",
+    "warmed_at",
+)
+
+
+def _well_typed(stored: Dict[str, Any]) -> Dict[str, Any]:
+    """The fields of a stored profile that have the shape the code reads them by.
+
+    A dataclass takes whatever it is given, so a profile whose ``decoys`` was a list
+    loaded without complaint and raised on the first request to that site. A field of
+    the wrong shape is dropped here and gets its default, which costs what was learned
+    in that one field and nothing else.
+    """
+    out: Dict[str, Any] = {}
+    for name, value in stored.items():
+        if name not in OriginProfile.__dataclass_fields__:
+            continue
+        if name in _NUMBERS:
+            good = isinstance(value, (int, float)) and not isinstance(value, bool)
+        elif name == "binding_layer":
+            good = value is None or (isinstance(value, int) and not isinstance(value, bool))
+        elif name in ("origin", "tier"):
+            good = isinstance(value, str)
+        elif name == "endpoints":
+            good = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        elif name == "decoys":
+            good = isinstance(value, dict) and all(
+                isinstance(noted, (int, float)) for noted in value.values()
+            )
+        elif name == "validators":
+            good = isinstance(value, dict) and all(
+                isinstance(pair, dict) for pair in value.values()
+            )
+        elif name == "clearance":
+            good = value is None or isinstance(value, dict)
+        else:
+            good = True
+        if good:
+            out[name] = value
+    return out
 
 
 def _copy(profile: OriginProfile) -> OriginProfile:

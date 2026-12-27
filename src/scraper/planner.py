@@ -168,6 +168,9 @@ class Planner:
             before the diagnosis is re-attributed to the per-zone composite. The
             scoring tiers are indistinguishable from outside, so recurrence is the
             only evidence available, and it needs history to be visible at all.
+        max_server_wait: The longest ``Retry-After`` a site may ask for. A longer one
+            stops the retrieval, since the number is the site's own and any site
+            could otherwise hold a worker for as long as it liked.
     """
 
     def __init__(
@@ -180,6 +183,7 @@ class Planner:
         allow_rotation: bool = True,
         retry_backoff: float = 1.0,
         max_retry_wait: float = 30.0,
+        max_server_wait: float = 120.0,
     ) -> None:
         if not capabilities:
             raise ValueError("a planner needs at least one capability")
@@ -191,6 +195,28 @@ class Planner:
         self.allow_rotation = allow_rotation
         self.retry_backoff = max(0.0, retry_backoff)
         self.max_retry_wait = max(self.retry_backoff, max_retry_wait)
+        self.max_server_wait = max(0.0, max_server_wait)
+
+    def _asked_too_long(self, diagnosis: Diagnosis) -> Optional[Decision]:
+        """Stop, when the site asked for a longer wait than the run will give it.
+
+        ``Retry-After`` is the site's own number and was slept on whatever it said. A
+        reply naming ten days parked the worker for ten days, and it costs a site one
+        header to do that to every worker sent at it. Waiting a shorter time and trying
+        again is not the answer: the site has said when it will listen, and a request
+        before then is one more refusal counted against the address.
+        """
+        asked = diagnosis.retry_after
+        if asked is None or asked <= self.max_server_wait:
+            return None
+        return Decision(
+            Move.STOP,
+            layer=diagnosis.layer,
+            reason=(
+                f"the site asked for a wait of {asked:.0f}s, longer than the "
+                f"{self.max_server_wait:.0f}s allowed; {diagnosis.detail}"
+            ),
+        )
 
     @property
     def capabilities(self) -> List[Capability]:
@@ -269,6 +295,10 @@ class Planner:
                 layer=layer,
                 reason=f"gave up after {context.attempt} attempts; {diagnosis.detail}",
             )
+
+        too_long = self._asked_too_long(diagnosis)
+        if too_long is not None:
+            return too_long
 
         if diagnosis.action is Action.RETRY:
             return Decision(

@@ -55,7 +55,14 @@ from .planner import Attempt, Context, Decision, Move, Planner, default_capabili
 from .soup import PageSoup
 from .state import SharedState
 from .tiers import ArchiveTier, Call, ClearanceTier, DirectTier, ManagedTier, Tier
-from .transport import TRANSPORT_ERRORS, ImpersonateTransport, Transport, encode_multipart
+from .transport import (
+    TRANSPORT_ERRORS,
+    ImpersonateTransport,
+    Transport,
+    encode_multipart,
+    portable_headers,
+)
+from .utils.address import require_public
 from .utils.file_tools import atomic_write
 from .utils.signals import AbortSignal, combine
 from .utils.url_tools import extract_base
@@ -77,6 +84,10 @@ _RECORDS_ITS_OWN_FAILURE = (Move.BACKOFF, Move.ACCUMULATE)
 """Moves whose handler in ``_apply`` records the failure itself, with the widened
 interval. Counting them again in the loop made ``promote_after=3`` trip on the second
 throttle."""
+
+_LEFT_BEHIND = ("data", "json", "params", "cookies", "auth")
+"""Request options that stay with the site they were written for when a script
+redirect leads to another one: the body, the query, and the credentials."""
 
 _HOSTILE_STATUSES = frozenset({402, 405, 410, 423})
 """Non-2xx codes that are the site refusing this visitor rather than answering about a
@@ -120,7 +131,12 @@ class Scraper:
             self.config.profile(),
             prefer_http3=self.config.prefer_http3,
             verify=self.config.verify_tls,
+            public_only=self.config.public_only,
+            max_response_bytes=self.config.max_response_bytes,
         )
+        # Cookies the caller installed, by (domain, name). Kept apart from the jar so
+        # they can be put back when a rotation empties it of what the site set.
+        self._own_cookies: Dict[Tuple[str, str], str] = {}
         # Per-origin state is shared when the caller says so, because it describes
         # the site rather than this object. See scraper.state.
         self.state = state or SharedState.create(self.config)
@@ -142,6 +158,7 @@ class Scraper:
             allow_rotation=self.config.allow_rotation,
             retry_backoff=self.config.retry_backoff,
             max_retry_wait=self.config.max_retry_wait,
+            max_server_wait=self.config.max_server_wait,
         )
 
         self._identities: Dict[str, Identity] = self.state.identities
@@ -168,6 +185,7 @@ class Scraper:
                 profile_root=self.config.profile_root,
                 solve_timeout=self.config.solve_timeout,
                 interactive_solve_timeout=self.config.interactive_solve_timeout,
+                public_only=self.config.public_only,
             )
         if self.config.managed is not None:
             tiers["managed"] = ManagedTier(self.config.managed)
@@ -234,6 +252,7 @@ class Scraper:
         attempt = Attempt(tier=start.name)
         target = url
         hops = 0
+        away = False
 
         while True:
             tier = self._tier(attempt.tier)
@@ -250,6 +269,7 @@ class Scraper:
                 navigation=navigation,
                 options=options,
                 signal=abort,
+                away=away,
             )
 
             response: Optional[requests.Response] = None
@@ -304,6 +324,22 @@ class Scraper:
                 )
                 # The destination is the page's own words, or a caller's check's.
                 _require_web_address(target)
+                if not away and self.memory.key(target) != key:
+                    # The page sent us to another site. A browser running that script
+                    # makes a plain GET there, and nothing written for this site goes
+                    # with it. The request used to be repeated as it stood: the form
+                    # that was posted, the caller's headers and the clearance cookies
+                    # all arrived at an address the page had chosen.
+                    away = True
+                    method = "GET"
+                    headers = {
+                        name: value
+                        for name, value in (headers or {}).items()
+                        if name.lower() != "content-type"
+                    }
+                    options = {
+                        name: value for name, value in options.items() if name not in _LEFT_BEHIND
+                    }
                 # Not counted as an attempt: the site answered, and this is the same
                 # retrieval continuing. Charging it would spend the escalation budget
                 # on a site's own redirect chain.
@@ -398,13 +434,6 @@ class Scraper:
     ) -> requests.Response:
         """Stream a body to *target*, checking the abort signal between chunks."""
         with tier.stream(call) as (response, chunks):
-            if response.status_code >= 400:
-                # Do not write an error page to the caller's file. The body is still
-                # read so diagnosis can look at it — a challenge interstitial is a
-                # body, not a status.
-                response._content = b"".join(chunks)[:_PEEK_BYTES]  # noqa: SLF001
-                return response
-
             # A challenge answers 200 and carries a body, so the status alone does not
             # say this is the file that was asked for. Hold the opening bytes back and
             # diagnose them before the file exists: writing first and judging after
@@ -420,6 +449,12 @@ class Scraper:
                 if buffered >= _PEEK_BYTES:
                     break
             response._content = b"".join(head)[:_PEEK_BYTES]  # noqa: SLF001
+            if response.status_code >= 400:
+                # Do not write an error page to the caller's file. Its opening bytes
+                # are kept so diagnosis can look at them, since a challenge
+                # interstitial is a body and not a status. Only those: the rest used to
+                # be read into memory first, however much of it the site chose to send.
+                return response
             if self._reads_as_content(response, call):
                 with atomic_write(target) as handle:
                     for chunk in head:
@@ -482,6 +517,9 @@ class Scraper:
                 held = self._identities.get(key)
                 if held is not None and held.exit_id == lease.exit_id:
                     del self._identities[key]
+            # The cookies too. One the site set on the old address, presented from
+            # the new one, tells it the two are the same visitor.
+            self._forget_site_cookies(url)
             if decision.move is Move.RELOCATE:
                 # The layer was found binding on the address just left. Kept, it would
                 # start every later request at the browser, on an address that may
@@ -657,6 +695,26 @@ class Scraper:
                 self._guards[key] = found
             return found
 
+    def _forget_site_cookies(self, url: str) -> None:
+        """Drop what *url*'s site has set in the jar, keeping what the caller put there.
+
+        A cookie from :meth:`set_cookie` is the caller's own, a login more often than
+        not, and it names the account whatever address it arrives from. Losing it on a
+        rotation would turn a refused address into a logged-out crawl.
+        """
+        host = urlsplit(url).hostname or ""
+        if not host:
+            return
+        try:
+            self.transport.clear_cookies(host)
+            with self._lock:
+                kept = list(self._own_cookies.items())
+            for (domain, name), value in kept:
+                self.transport.set_cookie(name, value, domain=domain)
+        except NotImplementedError:
+            # A transport with no jar of its own has nothing to forget.
+            return
+
     def _remember_clearance(self, origin: str, clearance: Clearance) -> None:
         profile = self.memory.profile(origin)
         profile.remember_clearance(clearance)
@@ -675,14 +733,27 @@ class Scraper:
         navigation: bool,
         options: Dict[str, Any],
         signal: AbortSignal,
+        away: bool = False,
     ) -> Call:
+        """Assemble one attempt.
+
+        Args:
+            away: The request has followed a script redirect off the site it was
+                written for. The caller's headers are cut down to what describes a
+                browser and no clearance is attached, since both belong to that site.
+        """
+        trail = self.trail.headers(url, navigation=navigation)
         merged: Dict[str, str] = {}
         merged.update({key.lower(): value for key, value in self.headers.items()})
-        merged.update(self.trail.headers(url, navigation=navigation))
+        merged.update(trail)
         for key, value in (headers or {}).items():
             merged[key.lower()] = value
+        if away:
+            # The trail's own are put back over the cut: they were worked out for this
+            # address, where a caller's Referer was written for the one left behind.
+            merged = {**portable_headers(merged), **trail}
 
-        clearance = profile.clearance_for(extract_base(url))
+        clearance = None if away else profile.clearance_for(extract_base(url))
         if clearance is not None and not clearance.usable_by(identity):
             # Kept out of the call rather than sent and rejected. A clearance under
             # the wrong identity produces a challenge, and a challenge here would
@@ -922,6 +993,10 @@ class Scraper:
                 "browser cannot send one",
                 url,
             )
+        if self.config.public_only:
+            # Only the address asked for. A browser follows its own redirects, and
+            # nothing here sees them.
+            require_public(url, resolve=not proxy)
         with self._paced(key, abort):
             html = solver.render(
                 url,
@@ -1036,6 +1111,9 @@ class Scraper:
         return self.transport.cookies
 
     def set_cookie(self, name: str, value: str, domain: str = "") -> None:
+        """Install a cookie of the caller's own. It outlives a change of address."""
+        with self._lock:
+            self._own_cookies[(domain, name)] = value
         self.transport.set_cookie(name, value, domain=domain)
 
     def abort(self) -> None:

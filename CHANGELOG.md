@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-27
+
+### Security
+
+- **A redirect is followed by the library, one hop at a time.** curl followed them out of sight, and a reply could send a request on to `ftp://` on the machine running it. Each hop is now checked, only `http` and `https` are followed, and curl itself is limited to those two.
+- **What was written for one site stays there when a request leaves it.** A redirect to another host took the caller's own headers along, an API key among them, and a script redirect repeated the whole request at the new address: a posted form, its password and the clearance cookies. Across sites only the headers that describe the browser go on, and a script redirect becomes a plain `GET`.
+- **`public_only` refuses addresses on this machine and its network.** For a scraper that fetches what its own users type in. It covers redirects, script redirects, the browser tier and `render()`, and holds the connection to the addresses it checked. Off by default. See the configuration page for its limits.
+- **A response body has a ceiling**, 64 MiB unless `max_response_bytes` says otherwise. 149 KiB of gzip unpacked into 150 MiB of memory. Over the limit raises `ResponseTooLarge`. `get_file()` is not counted.
+- **A `Retry-After` longer than `max_server_wait` stops the retrieval.** The default is 120 seconds. A site that asked for ten days got them, from whichever thread had asked.
+- **Chrome is driven over a pipe and no longer opens a debugging port.** The port was on the loopback interface, where any program or user on the machine could connect and take the browser, cookies included.
+- **WebRTC really is kept behind the proxy.** The two flags meant to do it did not: one is not a flag Chrome has, and the other showed pages the machine's private address. Measured with a real Chrome, the browser sent packets around its proxy with them and sends none now.
+- **A change of address drops the cookies the site had set.** They went out again from the new address and tied it to the old one. Cookies installed with `set_cookie()` are kept.
+- **A clearance earned over `https` is not sent to the `http` address of the same site.**
+- **The archive index is asked over `https`**, and the caller's headers are no longer sent to the archive.
+- **Release workflows no longer paste the tag into shell commands**, and check that it is a version before using it.
+- **The live report no longer records the address it was run from.**
+
+### Fixed
+
+- **A damaged `origins.json` no longer stops a scraper from being built.** A file holding a list, or a profile with a field of the wrong shape, raised from the constructor or on the first request.
+- **A page of unclosed `<title>` tags no longer takes most of a second to read.**
+- **An error answer to `get_file()` is no longer read into memory whole.**
+- **Clearing one site's cookies leaves alone a site whose name ends the same way.**
+
+### Changed
+
+- **`CdpSolver` needs no extra.** The `cdp` extra is now only for `BidiSolver`, as Firefox offers a WebSocket and nothing else.
+- **`Transport` subclasses implement `_send_once` and `_stream_once`** to get redirects from the base class. One that overrides `send` and `stream` whole works as before and follows its own.
+- **`response.history` is empty**, as the redirects are no longer the client's.
+
 ## [1.11.2] - 2026-12-27
 
 ### Security

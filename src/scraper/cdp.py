@@ -1,6 +1,7 @@
 """Driving Chrome directly, over the protocol it already speaks.
 
-The only solver bundled here, and it depends on nothing but a WebSocket. It replaced
+It depends on nothing outside the standard library: the browser is driven over a pair
+of pipes it inherits, so no port is opened for anything else on the machine to find. It replaced
 a driver library that could not be imported below Python 3.10 or from 3.14, which left
 both ends of the supported range with no solver at all — a challenged origin failing
 honestly rather than being solved, on exactly the interpreters the frozen builds and
@@ -33,8 +34,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -60,23 +63,92 @@ from .browser import (
 )
 from .browsers import pick_chromium
 from .diagnosis import is_interstitial, is_still_challenged
-from .wire import ProtocolError, WsClient
+from .wire import PipeSocket, ProtocolError, WsClient
 
 logger = logging.getLogger(__name__)
 
 _RENDER_POLL = 0.25
 """How often to ask whether a rendering page is done. Matches ``browser.py``."""
 
-_PORT_FILE = "DevToolsActivePort"
-
-_PORT_WAIT = 30.0
-"""How long to wait for the browser to publish its debugging port.
+_START_WAIT = 30.0
+"""How long to wait for the browser to answer its first command.
 
 Generous because it covers a cold start on a slow disk with a fresh profile, which is
 the first thing that happens on a new machine and the worst case there is."""
 
 _CLOSE_WAIT = 5.0
 """How long a browser gets to exit on its own before it is signalled."""
+
+_PIPE_FLAG = "--remote-debugging-pipe"
+
+_RENUMBER = 'exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null'
+"""The shell line that hands the browser its pipe as descriptors 3 and 4.
+
+The pipe arrives as the shell's own input and output, which ``subprocess`` can arrange
+safely, and is copied from there. Found live, in a Debian container: the first version
+passed the two ends under their own numbers and wrote ``3<&10``, and ``dash`` reads
+nothing above 9 in a redirection. It answered ``Bad fd number`` and no browser started.
+"""
+
+
+def launch(argv: List[str]) -> Tuple[Any, PipeSocket]:
+    """Start the browser in *argv* with a debugging pipe, and return both ends of it.
+
+    A pipe and not ``--remote-debugging-port``; :class:`~scraper.wire.PipeSocket` says
+    why. The cost is that the two platforms hand a pipe to a child differently.
+
+    Chrome on a POSIX system reads commands on descriptor 3 and answers on 4, by
+    number. ``subprocess`` can keep a descriptor open in the child and cannot renumber
+    one, short of ``preexec_fn``, which is not safe in a process with other threads,
+    and a shared scraper is one. So a shell does the renumbering and then becomes the
+    browser, which leaves the process id the one that was started. See
+    :data:`_RENUMBER`.
+
+    Chrome on Windows has no descriptors to inherit and takes two handles by value.
+    """
+    commands_in, commands_out = os.pipe()
+    replies_in, replies_out = os.pipe()
+    ours = (commands_out, replies_in)
+    theirs = [commands_in, replies_out]
+    try:
+        if sys.platform.startswith("win"):
+            import msvcrt
+
+            handles = [
+                msvcrt.get_osfhandle(fd)  # pyright: ignore[reportAttributeAccessIssue]
+                for fd in theirs
+            ]
+            for handle in handles:
+                os.set_handle_inheritable(handle, True)  # pyright: ignore[reportAttributeAccessIssue]
+            startup = subprocess.STARTUPINFO(  # pyright: ignore[reportAttributeAccessIssue]
+                lpAttributeList={"handle_list": handles}
+            )
+            proc = subprocess.Popen(
+                [*argv, _PIPE_FLAG, f"--remote-debugging-io-pipes={handles[0]},{handles[1]}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                startupinfo=startup,
+            )
+        else:
+            proc = subprocess.Popen(
+                ["/bin/sh", "-c", _RENUMBER, *argv, _PIPE_FLAG],
+                stdin=commands_in,
+                stdout=replies_out,
+                stderr=subprocess.DEVNULL,
+            )
+    except BaseException:
+        for fd in (*ours, *theirs):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        raise
+    # The browser holds its own copies now. Keeping ours open would stop either side
+    # seeing the other go away.
+    for fd in theirs:
+        os.close(fd)
+    return proc, PipeSocket(*ours)
 
 
 class ChromeBackend:
@@ -97,8 +169,9 @@ class ChromeBackend:
     ) -> None:
         self._client: Optional[WsClient] = None
         self._session = ""
+        self._version: Dict[str, Any] = {}
 
-        argv = [executable, f"--user-data-dir={profile_dir}", "--remote-debugging-port=0"]
+        argv = [executable, f"--user-data-dir={profile_dir}"]
         if headless:
             argv.append("--headless=new")
         # A fresh profile otherwise opens the welcome flow, and the first-run dialog
@@ -106,48 +179,31 @@ class ChromeBackend:
         argv.extend(["--no-first-run", "--no-default-browser-check"])
         argv.extend(flags)
 
-        # Stale from a previous run means reading the wrong port and connecting to
-        # nothing, so it goes before the browser that writes the new one starts.
-        port_file = profile_dir / _PORT_FILE
+        self._proc, sock = launch(argv)
+        self._client = WsClient(sock=sock)
         try:
-            port_file.unlink()
-        except OSError:
-            pass
-
-        self._proc = subprocess.Popen(
-            argv,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-        )
-        try:
-            self._client = WsClient(self._await_endpoint(port_file))
+            self._version = self._await_browser()
         except BaseException:
             self.close()
             raise
 
-    def _await_endpoint(self, port_file: Path) -> str:
-        """Where to connect, read from the file the browser writes when it is ready.
+    def _await_browser(self) -> Dict[str, Any]:
+        """Wait until the browser answers, and keep what it says it is.
 
-        From the profile directory rather than by parsing stderr: the file is where
-        Chrome puts it on every platform, and stderr is a stream we would otherwise
-        have to keep drained to stop the browser blocking on a full pipe.
+        The first command doubles as the readiness check. A pipe is open from the
+        moment the process exists, so there is nothing to poll for the way there was
+        a port file: the browser reads the command whenever it gets that far.
         """
-        deadline = time.monotonic() + _PORT_WAIT
-        while time.monotonic() < deadline:
+        try:
+            return self._rpc.send("Browser.getVersion", timeout=_START_WAIT)
+        except ProtocolError as exc:
             if self._proc.poll() is not None:
                 raise ProtocolError(
                     f"the browser exited immediately (status {self._proc.returncode})"
-                )
-            try:
-                lines = port_file.read_text(encoding="utf-8").split("\n")
-            except OSError:
-                lines = []
-            if len(lines) >= 2 and lines[0].strip():
-                port, path = lines[0].strip(), lines[1].strip()
-                return f"ws://127.0.0.1:{port}{path}"
-            time.sleep(0.05)
-        raise ProtocolError(f"the browser did not report a debugging port within {_PORT_WAIT:.0f}s")
+                ) from exc
+            raise ProtocolError(
+                f"the browser did not answer on its debugging pipe within {_START_WAIT:.0f}s"
+            ) from exc
 
     def bring_to_front(self) -> None:
         """Ask the browser to raise its own window.
@@ -173,8 +229,8 @@ class ChromeBackend:
         return self._client
 
     def version(self) -> Dict[str, Any]:
-        """What the browser says it is. Needs no page and no session."""
-        return self._rpc.send("Browser.getVersion")
+        """What the browser says it is, as it answered when it started."""
+        return dict(self._version)
 
     def attach(self) -> None:
         """Take over a tab, so everything after this is scoped to one page.
@@ -551,11 +607,11 @@ class CdpSolver(BrowserSolver):
 class _Session:
     """A :class:`ChromeBackend` and, when the caller supplied none, the profile it ran in.
 
-    A profile directory is not optional the way it looks: the debugging port is
-    published inside it, so there is nowhere else to read the endpoint from. One is
-    minted per call when the caller passes none, and removed with the browser — a
-    caller that *did* pass one keeps it, since accumulated history is the reason to
-    have one at all.
+    A profile directory is not optional the way it looks: started without one, Chrome
+    opens the profile of whoever is logged in, with their own cookies and history in
+    it. One is minted per call when the caller passes none, and removed with the
+    browser. A caller that *did* pass one keeps it, since accumulated history is the
+    reason to have one at all.
     """
 
     def __init__(

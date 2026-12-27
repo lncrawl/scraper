@@ -1,9 +1,9 @@
 """The CDP solver: the wire protocol, the launch, and the loop around the browser.
 
-No Chrome is ever launched here. Both edges are stubbed — `subprocess.Popen` and the
-WebSocket — which is the whole path this module owns: the flags it launches with, how
-it finds the debugging port, how it correlates a reply to a request, the interstitial
-loop, the cookie harvest and the shutdown.
+No Chrome is ever launched here. Both edges are stubbed, the launch and the carrier,
+which is the whole path this module owns: the flags it launches with, the pipe it
+hands the browser, how it correlates a reply to a request, the interstitial loop, the
+cookie harvest and the shutdown.
 
 What a stub cannot say is whether Chrome clears a real challenge; that is `livetest/`'s
 job and `livetest/headless.py` in particular. What it can say is whether this module
@@ -14,6 +14,8 @@ domain, which is the detection property the module exists to keep.
 from __future__ import annotations
 
 import json
+import os
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -21,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import pytest
 
+from scraper import cdp
 from scraper.browser import (
     BrowserSolver,
     RenderError,
@@ -31,7 +34,7 @@ from scraper.browser import (
 )
 from scraper.cdp import CdpSolver
 from scraper.exceptions import MissingDependency, TierUnavailable
-from scraper.wire import ProtocolError, WsClient
+from scraper.wire import PipeSocket, ProtocolError, WsClient
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = '<!doctype html><html><body><div id="app"></div></body></html>'
@@ -86,23 +89,16 @@ class FakeSocket:
 
 
 class FakeProcess:
-    """A launched browser that publishes a port file and exits when asked.
+    """A launched browser that exits when asked.
 
-    Writes the port file only when there is not one already, which is what makes the
-    stale-file case observable: a real Chrome would eventually overwrite it, but the
-    endpoint is read the moment a readable file is there, so leaving one in place
-    means connecting to the port a previous run used.
+    Args:
+        exited: The status it has already exited with, for a browser that never ran.
     """
 
-    def __init__(self, argv: List[str], *, port_file: bool = True) -> None:
+    def __init__(self, argv: List[str], *, exited: Optional[int] = None) -> None:
         self.argv = argv
-        self.returncode: Optional[int] = None
+        self.returncode: Optional[int] = exited
         self.killed = False
-        profile = next(a.split("=", 1)[1] for a in argv if a.startswith("--user-data-dir="))
-        target = Path(profile) / "DevToolsActivePort"
-        if port_file and not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("9333\n/devtools/browser/abc")
 
     def poll(self) -> Optional[int]:
         return self.returncode
@@ -124,27 +120,34 @@ def install_cdp(
     monkeypatch: pytest.MonkeyPatch,
     handler: Callable[[Dict[str, Any]], Any],
     *,
-    port_file: bool = True,
+    exited: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Stub both edges. Returns a dict collecting the socket and the launched process."""
+    """Stub both edges. Returns a dict collecting the socket and the launched process.
+
+    The seam is `launch`, which hands back the process and its pipe together. The
+    WebSocket factory is stubbed as well, for the tests that drive `WsClient` by URL.
+    """
     captured: Dict[str, Any] = {}
 
-    def popen(argv: List[str], **_: Any) -> FakeProcess:
-        proc = FakeProcess(argv, port_file=port_file)
+    def socket() -> FakeSocket:
+        sock = FakeSocket(handler)
+        captured.setdefault("sockets", []).append(sock)
+        return sock
+
+    def launch(argv: List[str]) -> Any:
+        proc = FakeProcess(argv, exited=exited)
         captured.setdefault("processes", []).append(proc)
         captured["argv"] = argv
-        return proc
+        return proc, socket()
 
     def connect() -> Callable[..., FakeSocket]:
         def factory(url: str, **_: Any) -> FakeSocket:
-            sock = FakeSocket(handler)
-            captured.setdefault("sockets", []).append(sock)
             captured["url"] = url
-            return sock
+            return socket()
 
         return factory
 
-    monkeypatch.setattr("scraper.cdp.subprocess.Popen", popen)
+    monkeypatch.setattr("scraper.cdp.launch", launch)
     monkeypatch.setattr("scraper.wire.connect", connect)
     return captured
 
@@ -202,12 +205,22 @@ def scripted(
 class TestSharedHelpers:
     """The rules two solvers must not disagree about."""
 
-    def test_the_webrtc_flags_are_always_there(self):
+    def test_the_webrtc_flag_is_always_there(self):
         # Load-bearing: a STUN request reports the host's real address even when every
         # HTTP request goes through the proxy, and nothing fails when it happens.
-        flags = launch_flags()
-        assert "--disable-webrtc" in flags
-        assert "--disable-features=WebRtcHideLocalIpsWithMdns" in flags
+        assert "--webrtc-ip-handling-policy=disable_non_proxied_udp" in launch_flags()
+
+    def test_the_flags_that_only_looked_like_protection_are_gone(self):
+        """Found by measuring a real Chrome, pointed at a proxy and asked for a STUN server.
+
+        `--disable-webrtc` is not a flag Chrome has, so the packets went around the
+        proxy all the same. `WebRtcHideLocalIpsWithMdns` is a protection, and disabling
+        it showed every page the machine's private address where a stock browser shows
+        a random name. Both were here for years, under a comment saying WebRTC was off.
+        """
+        flags = " ".join(launch_flags("socks5://127.0.0.1:9050"))
+        assert "--disable-webrtc" not in flags
+        assert "WebRtcHideLocalIpsWithMdns" not in flags
 
     def test_socks5h_is_translated_because_chrome_rejects_it(self):
         # Not a scheme Chrome knows: the flag is rejected whole and every navigation
@@ -354,39 +367,156 @@ class TestWsClient:
             client.send("Page.navigate", timeout=0.05)
 
 
+class TestThePipe:
+    """The carrier Chrome is driven over, with real pipes and no browser."""
+
+    @staticmethod
+    def pair() -> Any:
+        """A `PipeSocket` and the two ends a browser would hold: (socket, read, write)."""
+        commands_in, commands_out = os.pipe()
+        replies_in, replies_out = os.pipe()
+        return PipeSocket(commands_out, replies_in), commands_in, replies_out
+
+    def test_a_command_goes_out_with_a_nul_after_it(self):
+        sock, browser_reads, browser_writes = self.pair()
+        try:
+            sock.send('{"id":1}')
+            assert os.read(browser_reads, 64) == b'{"id":1}\0'
+        finally:
+            sock.close()
+            os.close(browser_reads)
+            os.close(browser_writes)
+
+    def test_replies_are_split_on_the_nul_however_they_arrive(self):
+        # One write is not one message. A page's HTML arrives in pieces, and two short
+        # replies arrive together.
+        sock, browser_reads, browser_writes = self.pair()
+        try:
+            os.write(browser_writes, b'{"id":1,"resu')
+            os.write(browser_writes, b'lt":{}}\0{"id":2}\0')
+            assert json.loads(sock.recv(timeout=5)) == {"id": 1, "result": {}}
+            assert json.loads(sock.recv(timeout=5)) == {"id": 2}
+        finally:
+            sock.close()
+            os.close(browser_reads)
+            os.close(browser_writes)
+
+    def test_silence_is_a_timeout_and_not_a_hang(self):
+        sock, browser_reads, browser_writes = self.pair()
+        try:
+            with pytest.raises(TimeoutError):
+                sock.recv(timeout=0.05)
+        finally:
+            sock.close()
+            os.close(browser_reads)
+            os.close(browser_writes)
+
+    def test_a_browser_that_goes_away_is_reported_as_gone(self):
+        # The browser closing its end is how a crash arrives. Read as silence, a
+        # command would wait out its whole timeout on a process that no longer exists.
+        sock, browser_reads, browser_writes = self.pair()
+        os.close(browser_writes)
+        try:
+            client = WsClient(sock=sock)
+            with pytest.raises(ProtocolError, match="stopped answering"):
+                client.send("Page.navigate", timeout=5)
+        finally:
+            sock.close()
+            os.close(browser_reads)
+
+
 class TestLaunch:
-    def test_the_endpoint_comes_from_the_profile_directory(
+    def test_no_debugging_port_is_ever_opened(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """A port on the loopback interface is open to every process on the machine.
+
+        Chrome asks nothing of whoever connects to it, so for as long as a solve ran
+        any local user could drive the browser and read its cookies. The browser is
+        handed a pipe instead, which only the two processes holding its ends can use.
+        """
+        seen: Dict[str, Any] = {}
+
+        def popen(argv: List[str], **kwargs: Any) -> FakeProcess:
+            seen["argv"], seen["kwargs"] = argv, kwargs
+            return FakeProcess(argv)
+
+        monkeypatch.setattr("scraper.cdp.subprocess.Popen", popen)
+        _, sock = cdp.launch(["/usr/bin/chrome", f"--user-data-dir={tmp_path}"])
+        sock.close()
+
+        joined = " ".join(seen["argv"])
+        assert "--remote-debugging-pipe" in joined
+        assert "--remote-debugging-port" not in joined
+        if sys.platform.startswith("win"):
+            # Chrome on Windows is told the two handles by value, and only those two
+            # are inherited.
+            handles = seen["kwargs"]["startupinfo"].lpAttributeList["handle_list"]
+            assert f"--remote-debugging-io-pipes={handles[0]},{handles[1]}" in seen["argv"]
+        else:
+            # Elsewhere it reads descriptor 3 and writes 4, by number, so a shell puts
+            # the two ends there and then becomes the browser.
+            assert seen["argv"][:2] == ["/bin/sh", "-c"]
+            assert seen["argv"][2].startswith('exec "$0" "$@" 3<&0 4>&1 ')
+            assert isinstance(seen["kwargs"]["stdin"], int)
+            assert isinstance(seen["kwargs"]["stdout"], int)
+
+    def test_the_shell_line_names_no_descriptor_above_nine(self):
+        """Found live, in a Debian container: `3<&10` is `Bad fd number` to `dash`.
+
+        The shell every Debian and Ubuntu system has at `/bin/sh` reads one digit in a
+        redirection. The line worked under `bash` and started no browser anywhere else.
+        """
+        import re
+
+        assert not re.search(r"\d{2,}", cdp._RENUMBER)  # noqa: SLF001
+
+    @pytest.mark.skipif(sys.platform.startswith("win"), reason="needs a POSIX shell")
+    def test_the_shell_really_does_hand_over_three_and_four(self, tmp_path: Path):
+        # A stand-in for the browser that answers on 4 what it read on 3, run through
+        # the real launch.
+        echo = tmp_path / "browser"
+        echo.write_text('#!/bin/sh\nhead -c 9 <&3 >&4\nprintf "%s" "$*" > "$(dirname "$0")/args"\n')
+        echo.chmod(0o755)
+        proc, sock = cdp.launch([str(echo), "--flag"])
+        try:
+            sock.send('{"id":1}')
+            assert sock.recv(timeout=10) == '{"id":1}'
+            proc.wait(timeout=10)
+        finally:
+            sock.close()
+        assert (tmp_path / "args").read_text() == "--flag --remote-debugging-pipe"
+
+    def test_the_profile_directory_is_the_one_given(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
         CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
             "https://site.test/", profile_dir=tmp_path
         )
-        assert captured["url"] == "ws://127.0.0.1:9333/devtools/browser/abc"
         assert f"--user-data-dir={tmp_path}" in captured["argv"]
-        assert "--remote-debugging-port=0" in captured["argv"]
 
-    def test_a_browser_that_never_publishes_a_port_fails_with_a_reason(
+    def test_a_browser_that_never_answers_fails_with_a_reason(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        monkeypatch.setattr("scraper.cdp._PORT_WAIT", 0.1)
-        install_cdp(monkeypatch, scripted([CLEARED_PAGE]), port_file=False)
-        with pytest.raises(ProtocolError, match="debugging port"):
-            CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+        monkeypatch.setattr("scraper.cdp._START_WAIT", 0.1)
+        install_cdp(monkeypatch, lambda _: None)
+        with pytest.raises(ProtocolError, match="debugging pipe"):
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
                 "https://site.test/", profile_dir=tmp_path
             )
 
-    def test_a_stale_port_file_is_removed_before_launching(
+    def test_a_browser_that_exited_at_once_is_reported_as_that(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
-        # Left from a previous run it names a port nothing is listening on any more,
-        # and connecting to it fails in a way that says nothing about why.
-        (tmp_path / "DevToolsActivePort").write_text("1\n/devtools/browser/stale")
-        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
-            "https://site.test/", profile_dir=tmp_path
-        )
-        assert captured["url"].endswith("/devtools/browser/abc")
+        # Past its session limit Chrome simply exits. Reported as a browser that would
+        # not answer, that reads as a slow machine and not as a limit that was hit.
+        monkeypatch.setattr("scraper.cdp._START_WAIT", 0.1)
+        install_cdp(monkeypatch, lambda _: None, exited=21)
+        with pytest.raises(ProtocolError, match=r"exited immediately \(status 21\)"):
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+                "https://site.test/", profile_dir=tmp_path
+            )
 
     def test_a_temporary_profile_is_removed_and_a_given_one_is_kept(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -737,6 +867,21 @@ class TestTheDependency:
         monkeypatch.setattr(wire, "connect", no_websockets)
         with pytest.raises(MissingDependency, match=r"lncrawl-scraper\[cdp\]"):
             WsClient("ws://127.0.0.1:9333/x")
+
+    def test_chrome_is_driven_without_it(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        # A pipe is the standard library's. Only Firefox, which offers a WebSocket and
+        # nothing else, still needs the extra.
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+
+        def no_websockets() -> Any:
+            raise MissingDependency("cdp", "driving a browser over a debugging protocol")
+
+        monkeypatch.setattr("scraper.wire.connect", no_websockets)
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.user_agent
+        assert "url" not in captured
 
     def test_no_executable_anywhere_says_what_to_pass(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr("scraper.cdp.pick_chromium", lambda: None)

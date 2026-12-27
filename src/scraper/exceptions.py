@@ -40,6 +40,35 @@ class NotAWebAddress(ScraperError, ValueError):
         self.url = url
 
 
+class NotPublic(ScraperError, ValueError):
+    """The address is on this machine or its network, and only public ones are allowed.
+
+    Raised under :attr:`~scraper.ScraperConfig.public_only`, for the address asked for
+    and for any a redirect leads to. Not an ``OSError`` on purpose: the retrieval loop
+    reads those as a connection that failed and tries again, and this is a refusal that
+    no retry, tier or other exit changes.
+    """
+
+    def __init__(self, url: str, address: str = "") -> None:
+        where = f" ({address})" if address else ""
+        super().__init__(f"{url[:120]!r} is not a public address{where}")
+        self.url = url
+        self.address = address
+
+
+class ResponseTooLarge(ScraperError):
+    """The body passed :attr:`~scraper.ScraperConfig.max_response_bytes` and was dropped.
+
+    Counted after decompression, since that is the size that has to fit in memory: a few
+    hundred kilobytes on the wire can unpack into gigabytes.
+    """
+
+    def __init__(self, url: str, limit: int) -> None:
+        super().__init__(f"{url[:120]!r} sent more than {limit} bytes")
+        self.url = url
+        self.limit = limit
+
+
 class MissingDependency(ScraperError, ImportError):
     """An optional extra is needed for the requested capability."""
 

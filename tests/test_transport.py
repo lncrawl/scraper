@@ -293,7 +293,8 @@ class TestHttpVersions:
         transport = ImpersonateTransport(prefer_http3=True)
         try:
             assert (
-                transport._prepared("https://example.com", {})["http_version"] is CurlHttpVersion.V3
+                transport._prepared("https://example.com", {}, [])["http_version"]
+                is CurlHttpVersion.V3
             )  # noqa: SLF001
             # The loopback server speaks HTTP/1.1 only, so this also asserts the
             # documented fallback: offering v3 must not break an origin without it.
@@ -305,7 +306,7 @@ class TestHttpVersions:
         pytest.importorskip("curl_cffi")
         transport = ImpersonateTransport()
         try:
-            assert "http_version" not in transport._prepared("https://example.com", {})  # noqa: SLF001
+            assert "http_version" not in transport._prepared("https://example.com", {}, [])  # noqa: SLF001
         finally:
             transport.close()
 

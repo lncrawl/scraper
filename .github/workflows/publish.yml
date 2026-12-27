@@ -17,13 +17,24 @@ jobs:
       id-token: write
       contents: read
     steps:
+      # What is published is a version tag and nothing else. Without the check, any
+      # branch name typed here would be built and uploaded under this project's name.
+      - name: Check the tag
+        env:
+          tag: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+|\.dev[0-9]+)?$'; then
+            echo "::error::Not a version tag."
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: refs/tags/${{ inputs.tag }}
 
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
       - name: Build distributions
         run: uv build

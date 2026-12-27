@@ -41,9 +41,10 @@ it omits the ``Google Chrome`` brand from ``Sec-CH-UA``, which every request car
 That is a property of the binary rather than of how it is displayed, so reaching for
 Xvfb is answering the wrong question. Install the browser a real visitor would run.
 
-**WebRTC has to be off.** A STUN request can expose the host's real address even
-when every HTTP request goes through the proxy — which unbinds the identity by
-leaking past it, silently.
+**WebRTC has to stay behind the proxy.** A STUN request can expose the host's real
+address even when every HTTP request goes through the proxy, which unbinds the
+identity by leaking past it, silently. Which flag achieves that was measured, and it is
+not the obvious ones: see :data:`WEBRTC_FLAG`.
 
 **So does the automation flag.** Blink otherwise sets ``navigator.webdriver`` to
 true, which is one boolean saying "this is automated" that every detector reads and
@@ -146,6 +147,26 @@ challenged hosts cleared, and with it gone all of them did. See the module docst
 """
 
 
+WEBRTC_FLAG = "--webrtc-ip-handling-policy=disable_non_proxied_udp"
+"""The one flag that keeps WebRTC from sending UDP around the proxy.
+
+Measured, because the two flags here before it were believed and neither did this.
+Chrome was pointed at a proxy and a page asked for a STUN server on the local network;
+a packet arriving there is one that went around the proxy.
+
+- ``--disable-webrtc`` is not a flag Chrome has. ``RTCPeerConnection`` stayed defined
+  and the packets arrived.
+- ``--disable-features=WebRtcHideLocalIpsWithMdns`` turns *off* the protection that
+  shows a page a random ``.local`` name in place of the machine's address. With it the
+  page read the private address of the machine directly, which a stock Chrome hides.
+- ``--force-webrtc-ip-handling-policy`` with the same value changed nothing either.
+- This one: no packet, and no candidate address offered to the page at all.
+
+It matters most on the addresses that exist to hide the real one. A solve through Tor
+that leaks the machine's own address over STUN has told the site who is asking.
+"""
+
+
 def chrome_proxy(url: str) -> str:
     """*url* in the form Chrome's ``--proxy-server`` accepts, or refuse to guess.
 
@@ -186,15 +207,14 @@ def launch_flags(
 ) -> List[str]:
     """The command line every bundled solver starts Chrome with.
 
-    Shared rather than copied per solver because the WebRTC pair is load-bearing and
+    Shared rather than copied per solver because the WebRTC flag is load-bearing and
     omitting it fails silently: nothing errors, no request is refused, the address
     simply stops being the one the identity was built on.
     """
     flags = [
         # A STUN request reaches the network directly and reports the host's
         # real address, which unbinds the identity without any request failing.
-        "--disable-webrtc",
-        "--disable-features=WebRtcHideLocalIpsWithMdns",
+        WEBRTC_FLAG,
         # Without this Blink sets `navigator.webdriver` to true, which is a single
         # boolean saying "automated" that every detector reads. Measured: a browser
         # driven over CDP without it cleared none of three challenged hosts in 60s

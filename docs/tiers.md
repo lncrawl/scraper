@@ -72,7 +72,10 @@ wrong: solving on one exit and fetching from another produces a clearance reject
 use, which reads as "the solver does not work" and leads to re-solving forever.
 
 One solver is bundled: `scraper.CdpSolver`, which drives Chrome over the DevTools protocol
-directly and needs only `websockets`, so it works on **every Python this package supports**.
+directly and needs nothing outside the standard library, so it works on **every Python this
+package supports**. It talks to the browser over a pipe that only the two processes hold, not
+over a debugging port: a port on the loopback interface is open to every program and every
+user on the machine, and Chrome asks nothing of whoever connects to it.
 It replaced a driver library that could not be imported below 3.10 or from 3.14 and was no
 better at clearing — 12 hosts to 11 head to head, same median. Anything satisfying the
 two-method `scraper.BrowserSolver` protocol plugs in besides — a patched Chromium build, a
@@ -108,9 +111,14 @@ Two defaults are deliberate and worth not changing:
   challenge the solver could not. `mode="auto"` spends the first part of the budget hidden
   and opens a window only if that fails; `mode="headless"` never opens one, which is right
   for a server; `mode="headed"` always does.
-- **WebRTC off.** A STUN request reaches the network directly and reports the host's real
-  address even when every HTTP request goes through the proxy — unbinding the identity by
-  leaking past it, silently.
+- **WebRTC kept behind the proxy.** A STUN request reaches the network directly and reports
+  the host's real address even when every HTTP request goes through the proxy, which unbinds
+  the identity by leaking past it, silently. The flag that stops it is
+  `--webrtc-ip-handling-policy=disable_non_proxied_udp`, measured against a real Chrome with
+  a proxy set and a STUN server to call: five packets around the proxy without it, none with
+  it. The two flags used before 1.12 did nothing of the kind. `--disable-webrtc` is not a
+  flag Chrome has, and disabling `WebRtcHideLocalIpsWithMdns` showed pages the machine's
+  private address.
 
 What *does* decide it, in a container, is the clock. A container runs on UTC unless told
 otherwise, and a browser whose timezone contradicts where its address geolocates reads as

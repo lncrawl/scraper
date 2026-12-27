@@ -4,15 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - "docs/**"
-      - "examples/**"
-      - "hooks/**"
-      - "whitepaper/**"
-      - "livetest/report.html"
-      - "mkdocs.yml"
-      - "README.md"
-      - "CHANGELOG.md"
-      - ".github/workflows/pages.yml"
+      - 'docs/**'
+      - 'examples/**'
+      - 'hooks/**'
+      - 'whitepaper/**'
+      - 'livetest/report.html'
+      - 'mkdocs.yml'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 # Never cancel a deploy in flight: a half-published site is worse than a stale one.
@@ -33,7 +33,7 @@ jobs:
       - name: Setup
         uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.13"
+          python-version: '3.13'
 
       - name: Install
         run: uv sync --only-group docs

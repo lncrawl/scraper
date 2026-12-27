@@ -39,6 +39,8 @@ All of these derive from `scraper.ScraperError`.
 | `Aborted` | `abort()` was called, or a per-request `signal` was set. | Expected on cancellation. |
 | `RenderError` | `render_soup()` ran and the page never produced `wait_for`. | Check the selector exists once the data has arrived. |
 | `NotAWebAddress` | The URL is not `http` or `https`, such as `file:`. | Nothing was sent. Check where the address came from. |
+| `NotPublic` | `public_only` is set and the address is on this machine or its network. | Nothing was sent to it. Raised for a redirect target as well as for the address asked for. |
+| `ResponseTooLarge` | The body passed `max_response_bytes`. | Raise the limit, or use `get_file()`, which streams to disk and is not counted. |
 | `ConfigError` / `MissingDependency` | Setup problem. | The message says which extra or field. |
 
 ```python

@@ -125,7 +125,7 @@ Python 3.11.5 and up; CI tests and builds on every version in that range.
 
 | Extra                      | Pulls in     | Needed for                                            |
 | -------------------------- | ------------ | ----------------------------------------------------- |
-| `lncrawl-scraper[cdp]`     | websockets   | either bundled solver — both speak over one WebSocket |
+| `lncrawl-scraper[cdp]`     | websockets   | `BidiSolver`, which drives Firefox. Chrome needs no extra |
 | `lncrawl-scraper[botauth]` | cryptography | signed requests (Web Bot Auth)                        |
 | `lncrawl-scraper[image]`   | Pillow       | `get_image()`                                         |
 | `lncrawl-scraper[all]`     | all three    |                                                       |

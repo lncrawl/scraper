@@ -17,6 +17,8 @@ import pathlib
 import subprocess
 from typing import Any, Dict, List, Optional
 
+import privacy
+
 HERE = pathlib.Path(__file__).parent
 
 # Two series only, validated in both modes with the dataviz palette validator:
@@ -284,10 +286,12 @@ def environment(version: str) -> str:
             ),
         ),
         (
+            # Whether it is a Tor exit, and not the address: this page is published.
             "local egress",
             sh(
                 "curl -s -m 8 https://check.torproject.org/api/ip | "
-                "python3 -c \"import sys,json;d=json.load(sys.stdin);print(d['IP'])\""
+                'python3 -c "import sys,json;d=json.load(sys.stdin);'
+                "print('a Tor exit' if d['IsTor'] else 'direct, address withheld')\""
             ),
         ),
     ]
@@ -482,7 +486,7 @@ this page comes from the JSON the harness wrote.</footer>
 </div></body></html>"""
 
     out = HERE / "report.html"
-    out.write_text(page, "utf-8")
+    out.write_text(privacy.scrub(page), "utf-8")
     print(f"wrote {out}  ({len(page) // 1024} KB)")
     print(f"  scenarios: {passed}/{len(results)} pass")
 
