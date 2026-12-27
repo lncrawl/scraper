@@ -72,6 +72,8 @@ Each of these is a place where a plausible change is wrong.
    around it.
 3. **Rotation requires somewhere better to go.** If `ExitKind.reach` says no configured
    address clears layer 1, rotating cannot help and the planner stops with an explanation.
+   A challenge moves for the same reason and only then: to a better _kind_ of address
+   (`Move.RELOCATE`), never to another of the same kind.
 4. **No tier claims layers 18 or 19.** They read a secret. A reach set listing them would
    make the planner offer a stronger tier for something no tier can do.
 5. **The transport owns the header set.** Identity contributions stay inside

@@ -227,7 +227,7 @@ class Scraper:
         start = self.planner.start(
             binding=profile.binding,
             preferred=profile.tier,
-            exit_reach=self.exits.reach(),
+            exit_reach=self.exits.reach(key),
         )
         attempt = Attempt(tier=start.name)
         target = url
@@ -265,7 +265,9 @@ class Scraper:
             with self._lock:
                 self._identities[key] = call.identity
 
-            decision = self.planner.react(diagnosis, self._context(key, profile, attempt, url))
+            decision = self.planner.react(
+                diagnosis, self._context(key, profile, attempt, url, lease)
+            )
             attempt.note(decision)
             logger.debug("%s %s [%s] %s", method.upper(), url, attempt.tier, decision)
 
@@ -313,7 +315,7 @@ class Scraper:
             if decision.move is Move.STOP:
                 raise self._stop(url, decision, attempt)
 
-            self._apply(decision, diagnosis, key, url, attempt, abort)
+            self._apply(decision, diagnosis, key, url, attempt, lease, abort)
             attempt.number += 1
 
     def _attempt(
@@ -446,6 +448,7 @@ class Scraper:
         key: str,
         url: str,
         attempt: Attempt,
+        lease: ExitLease,
         abort: AbortSignal,
     ) -> None:
         """Carry out everything but ``PROCEED`` and ``STOP``."""
@@ -463,14 +466,24 @@ class Scraper:
             self._sleep(decision.wait or widened, abort)
             return
 
-        if decision.move is Move.ROTATE:
-            self.exits.rotate(key, decision.layer)
+        if decision.move in (Move.ROTATE, Move.RELOCATE):
+            self.exits.rotate(key, decision.layer, blamed=lease)
             attempt.rotations += 1
             with self._lock:
                 # The identity and anything bound to it belong to the old address.
                 # Dropping them here is what makes the next attempt a clean visitor
-                # rather than the previous one wearing a new address.
-                self._identities.pop(key, None)
+                # rather than the previous one wearing a new address. Only the old
+                # address's: another request may have moved the origin already, and
+                # the identity held by now can carry a clearance earned on the new one.
+                held = self._identities.get(key)
+                if held is not None and held.exit_id == lease.exit_id:
+                    del self._identities[key]
+            if decision.move is Move.RELOCATE:
+                # The layer was found binding on the address just left. Kept, it would
+                # start every later request at the browser, on an address that may
+                # never be challenged.
+                self.memory.forget_binding(url)
+                attempt.tier = decision.tier
             return
 
         if decision.move is Move.ESCALATE:
@@ -689,16 +702,19 @@ class Scraper:
             signal=signal,
         )
 
-    def _context(self, key: str, profile: OriginProfile, attempt: Attempt, url: str) -> Context:
+    def _context(
+        self, key: str, profile: OriginProfile, attempt: Attempt, url: str, lease: ExitLease
+    ) -> Context:
         return Context(
             tier=attempt.tier,
             attempt=attempt.number,
-            exit_reach=self.exits.reach(),
+            exit_reach=self.exits.reach(key),
             consecutive_failures=profile.consecutive_failures,
             rotations=attempt.rotations,
             warmed=not needs_warmup(url, profile.warmed_at, self.config.pacing),
             interval=self.pacer.interval_for(key),
-            can_rotate=self.exits.rotatable,
+            can_rotate=self.exits.can_rotate(key),
+            can_improve=self.exits.can_improve(key, lease),
         )
 
     def _warmup(self, url: str, abort: Optional[AbortSignal] = None) -> None:
@@ -992,10 +1008,12 @@ class Scraper:
                 f"  clearance     : {max(0.0, clearance.expires_at - time.time()):.0f}s left"
             )
         ladder = " ".join(
-            f"{cap.name}({cap.cost})" for cap in self.planner.ladder(self.exits.reach())
+            f"{cap.name}({cap.cost})" for cap in self.planner.ladder(self.exits.reach(key))
         )
         lines.append(f"  ladder        : {ladder}")
-        lines.append(f"  exits         : {self.exits.best_kind.value}")
+        # What this origin leaves by, not the best on offer: an origin held on Tor read
+        # as "direct" here, which hid the reason it was being refused.
+        lines.append(f"  exits         : {self.exits.kind_for(key).value}")
         guard = self._guards.get(key)
         if guard is not None:
             lines.append(f"  topic guard   : {guard.samples} pages learned")

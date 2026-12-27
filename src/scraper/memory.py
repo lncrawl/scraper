@@ -280,6 +280,16 @@ class Memory:
                 profile.interval = max(profile.interval, interval)
             self._maybe_flush()
 
+    def forget_binding(self, url: str) -> None:
+        """Drop the binding layer alone, once it no longer describes the origin.
+
+        For a conclusion that was about the address a request left by. The ledger, the
+        pacing and the clearance stay, since those are still true.
+        """
+        with self._lock:
+            self.profile(url).binding = None
+            self._maybe_flush()
+
     def mark_warmed(self, url: str) -> None:
         with self._lock:
             self.profile(url).warmed_at = time.time()

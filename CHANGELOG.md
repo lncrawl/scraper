@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1] - 2026-12-27
+
+### Fixed
+
+- **A challenge met on Tor or a datacenter proxy moves to a better address when one is free**, such as a direct connection. It used to stop there, or start a browser, on every page: one install failed 4193 of 4271 requests to a site that way. Another address of the same kind is still not tried, as most sites that challenge one Tor exit challenge them all.
+- **An address one site refuses stays available to the others.** It was rested for every site, so a single refusal of the direct connection sent whichever sites came next to Tor, where they were held. An exit that does not work at all is still rested for everyone.
+- **Two requests refused at the same moment move a site once.** The second one blamed the address the first had just moved to.
+- **A clearance is solved again after a site moves to another address.** The old one was sent from the new address, and refused, until it expired.
+- **`explain()` names the address the site is held on**, not the best one configured.
+
 ## [1.11.0] - 2026-12-27
 
 ### Changed

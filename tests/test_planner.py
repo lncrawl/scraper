@@ -159,6 +159,47 @@ class TestRotationNeedsSomewhereBetter:
         assert decision.move is Move.STOP
 
 
+class TestAChallengeMovesToABetterAddress:
+    """A challenge met on Tor is often about Tor, and one request finds out."""
+
+    @staticmethod
+    def react(planner: Planner, layer: Layer = Layer.MANAGED_CHALLENGE, **context):
+        settings = {"tier": "direct", "exit_reach": RESIDENTIAL, "can_improve": True}
+        return planner.react(
+            Diagnosis(Action.SOLVE, layer, "challenge"), Context(**{**settings, **context})
+        )
+
+    def test_it_goes_before_giving_up_and_before_a_browser(self):
+        assert self.react(direct_only()).move is Move.RELOCATE
+        assert self.react(full_planner()).move is Move.RELOCATE
+
+    def test_it_starts_over_on_the_cheap_tier(self):
+        # What put the browser in charge was the old address.
+        decision = self.react(full_planner(), tier="clearance")
+        assert decision.move is Move.RELOCATE
+        assert decision.tier == "direct"
+
+    def test_without_a_better_kind_nothing_changes(self):
+        assert self.react(direct_only(), can_improve=False).move is Move.STOP
+        assert self.react(full_planner(), can_improve=False).move is Move.ESCALATE
+
+    def test_it_spends_the_rotation_budget(self):
+        planner = full_planner(max_rotations=1)
+        assert self.react(planner, rotations=1).move is Move.ESCALATE
+        assert self.react(full_planner(allow_rotation=False)).move is Move.ESCALATE
+
+    @pytest.mark.parametrize("layer", [Layer.UNDER_ATTACK, Layer.CDP, Layer.BROWSER_JS])
+    def test_a_layer_that_ignores_the_address_is_left_to_the_ladder(self, layer: Layer):
+        assert self.react(full_planner(), layer).move is Move.ESCALATE
+
+    def test_a_throttle_still_holds_the_address(self):
+        decision = full_planner().react(
+            Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited"),
+            Context(tier="direct", can_improve=True),
+        )
+        assert decision.move is Move.BACKOFF
+
+
 class TestEscalationGoesSomewhereUseful:
     def test_a_challenge_escalates_to_the_solver(self):
         decision = full_planner().react(

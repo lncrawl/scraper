@@ -29,7 +29,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, FrozenSet, List, Optional
+from typing import Dict, FrozenSet, List, Optional, Tuple
 
 from .layers import Layer, expand
 from .utils.url_tools import extract_host
@@ -138,10 +138,12 @@ class ExitStatus:
     Args:
         name: The spec's label, or its host. Deliberately not the URL — a proxy URL
             carries its credential, and this is written for a status page.
-        retired: Whether it was blamed for a failure and is being rested.
+        retired: Whether it stopped working and is being rested for every origin.
         returns_in: Seconds until a retired exit is usable again. ``0`` when it is
             available now.
         origins: How many origins currently hold a lease on it.
+        refused_by: How many origins refused it lately. Those stay off it for a while;
+            everyone else still uses it.
     """
 
     name: str
@@ -149,6 +151,7 @@ class ExitStatus:
     retired: bool = False
     returns_in: float = 0.0
     origins: int = 0
+    refused_by: int = 0
 
 
 @dataclass
@@ -229,7 +232,8 @@ class ExitPool:
         self._retire_for = retire_for
         self._lock = threading.Lock()
         self._leases: Dict[str, ExitLease] = {}
-        self._retired: Dict[str, float] = {}
+        # (origin, exit name) to when it was rested. An empty origin rests it for all.
+        self._retired: Dict[Tuple[str, str], float] = {}
         self._slots: Dict[str, threading.BoundedSemaphore] = {}
 
     @property
@@ -238,7 +242,11 @@ class ExitPool:
 
     @property
     def rotatable(self) -> bool:
-        """Whether there is anywhere else to go.
+        """Whether there is anywhere else to go. See :meth:`can_rotate`."""
+        return self.can_rotate()
+
+    def can_rotate(self, origin: str = "") -> bool:
+        """Whether there is anywhere else to go for *origin*.
 
         A single plain proxy, or no proxy at all, has no alternative: "rotating" lands
         on the same address, and doing that twice before giving up wastes requests on a
@@ -247,22 +255,43 @@ class ExitPool:
         addresses.
         """
         with self._lock:
-            usable = [spec for spec in self._specs if spec.name not in self._retired]
+            usable = self._usable_locked(origin)
         if any(isinstance(spec, TorPoolSpec) for spec in usable):
             return True
         return len(usable) > 1
 
+    def can_improve(self, origin: str, lease: ExitLease) -> bool:
+        """Whether *origin* could leave by a better kind of address than *lease*'s.
+
+        Asked about the lease a request was sent on rather than the one held now: a
+        second request in flight may already have moved the origin, and it is the
+        address that was refused that has to be improved on.
+        """
+        with self._lock:
+            usable = self._usable_locked(origin)
+        return any(spec.kind.rank > lease.kind.rank for spec in usable)
+
     @property
     def best_kind(self) -> ExitKind:
         """The best address kind on offer, which caps what layer 1 can be told."""
-        available = [spec.kind for spec in self._specs if spec.name not in self._retired]
-        return max(available, key=lambda kind: kind.rank) if available else ExitKind.DIRECT
+        return self._best_kind()
 
-    def reach(self) -> FrozenSet[Layer]:
-        """Layers the currently available addresses can pass."""
+    def kind_for(self, origin: str) -> ExitKind:
+        """The kind *origin* leaves by: what it holds, or what it would be given."""
+        with self._lock:
+            held = self._leases.get(origin)
+        return held.kind if held is not None else self._best_kind(origin)
+
+    def reach(self, origin: str = "") -> FrozenSet[Layer]:
+        """Layers the addresses available to *origin* can pass."""
         if not self.configured:
             return frozenset()
-        return expand(self.best_kind.reach)
+        return expand(self._best_kind(origin).reach)
+
+    def _best_kind(self, origin: str = "") -> ExitKind:
+        with self._lock:
+            available = [spec.kind for spec in self._usable_locked(origin)]
+        return max(available, key=lambda kind: kind.rank) if available else ExitKind.DIRECT
 
     def status(self) -> List[ExitStatus]:
         """Every configured exit, best kind first, with what it is doing.
@@ -278,9 +307,14 @@ class ExitPool:
             for lease in self._leases.values():
                 held[lease.spec.name] = held.get(lease.spec.name, 0) + 1
 
+            refused: Dict[str, int] = {}
+            for origin, name in self._retired:
+                if origin:
+                    refused[name] = refused.get(name, 0) + 1
+
             out: List[ExitStatus] = []
             for spec in self._specs:
-                retired_at = self._retired.get(spec.name)
+                retired_at = self._retired.get(("", spec.name))
                 out.append(
                     ExitStatus(
                         name=spec.name,
@@ -290,6 +324,7 @@ class ExitPool:
                         if retired_at is None
                         else max(0.0, self._retire_for - (now - retired_at)),
                         origins=held.get(spec.name, 0),
+                        refused_by=refused.get(spec.name, 0),
                     )
                 )
             return out
@@ -357,15 +392,33 @@ class ExitPool:
             return None
         return _at_port(spec.url, port)
 
-    def rotate(self, origin: str, layer: Optional[Layer] = None) -> ExitLease:
+    def rotate(
+        self,
+        origin: str,
+        layer: Optional[Layer] = None,
+        *,
+        blamed: Optional[ExitLease] = None,
+    ) -> ExitLease:
         """Move *origin* to a different address, reporting why first.
 
         The report goes out before the move because it is what lets a pool retire
         the instance for every other caller. Skipping it means the next consumer
         leases the exit that just failed.
+
+        How far the address is rested follows from what refused it. A *layer* is one
+        site's verdict, so only that site stays off it: resting it for everyone took
+        the direct connection away from every other site, which then settled on
+        whatever was left. No layer means the exit itself did not work, and that is
+        true for anyone.
+
+        Args:
+            blamed: The lease the failed request used. When the origin has moved on
+                since, another request already did this and nothing is blamed twice.
         """
         with self._lock:
             old = self._leases.get(origin)
+        if old is not None and blamed is not None and old is not blamed:
+            return old
         if old is not None:
             self.report(old, layer)
             if isinstance(old.spec, TorPoolSpec) and self._rotate_pool(old):
@@ -376,7 +429,8 @@ class ExitPool:
                 return self._replace(origin, old.spec)
             with self._lock:
                 if len(self._specs) > 1:
-                    self._retired[old.spec.name] = time.monotonic()
+                    scope = "" if layer is None else origin
+                    self._retired[(scope, old.spec.name)] = time.monotonic()
         return self._replace(origin, None)
 
     def report(self, lease: ExitLease, layer: Optional[Layer]) -> None:
@@ -457,36 +511,46 @@ class ExitPool:
             return lease
 
     def _new_lease_locked(self, origin: str, avoid: Optional[ExitSpec] = None) -> ExitLease:
-        spec = self._pick_locked(avoid)
+        spec = self._pick_locked(origin, avoid)
         key = f"s-{uuid.uuid4().hex[:12]}"
         exit_id = f"{spec.name}#{key}" if spec.url else f"direct#{origin}"
         return ExitLease(spec=spec, session_key=key, exit_id=exit_id)
 
-    def _pick_locked(self, avoid: Optional[ExitSpec]) -> ExitSpec:
-        candidates = [
-            spec
-            for spec in self._specs
-            if spec.name not in self._retired and (avoid is None or spec is not avoid)
-        ]
-        if not candidates:
-            candidates = [spec for spec in self._specs if spec.name not in self._retired]
-        if not candidates:
-            # Every exit is retired. Falling back to direct would silently drop
-            # the whole reputation strategy, so the caller is told instead.
-            if self._specs:
-                oldest = min(self._retired, key=lambda name: self._retired[name])
-                self._retired.pop(oldest, None)
-                candidates = [spec for spec in self._specs if spec.name == oldest]
-            else:
-                return ExitSpec()
-        return candidates[0]
+    def _pick_locked(self, origin: str, avoid: Optional[ExitSpec]) -> ExitSpec:
+        if not self._specs:
+            return ExitSpec()
+        usable = self._usable_locked(origin)
+        candidates = [spec for spec in usable if avoid is None or spec is not avoid] or usable
+        if candidates:
+            return candidates[0]
+        # Every exit is retired. Falling back to direct would silently drop the whole
+        # reputation strategy, so the one that has rested the longest comes back.
+        oldest = min(self._specs, key=lambda spec: self._rested_at_locked(origin, spec) or 0.0)
+        for scope in ("", origin):
+            self._retired.pop((scope, oldest.name), None)
+        return oldest
+
+    def _usable_locked(self, origin: str = "") -> List[ExitSpec]:
+        """Every exit *origin* may leave by, best kind first."""
+        return [spec for spec in self._specs if self._rested_at_locked(origin, spec) is None]
+
+    def _rested_at_locked(self, origin: str, spec: ExitSpec) -> Optional[float]:
+        """When *spec* was last taken away from *origin*, or ``None`` if it is usable.
+
+        Read against the clock rather than trusting that :meth:`_restore_locked` has
+        run, which only a lease does.
+        """
+        rested = [self._retired.get((scope, spec.name)) for scope in {"", origin}]
+        now = time.monotonic()
+        live = [at for at in rested if at is not None and now - at < self._retire_for]
+        return max(live) if live else None
 
     def _restore_locked(self) -> None:
         if not self._retired:
             return
         now = time.monotonic()
-        for name in [n for n, at in self._retired.items() if now - at >= self._retire_for]:
-            del self._retired[name]
+        for key in [k for k, at in self._retired.items() if now - at >= self._retire_for]:
+            del self._retired[key]
 
     def _rotate_pool(self, lease: ExitLease) -> bool:
         spec = lease.spec

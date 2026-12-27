@@ -572,6 +572,22 @@ class TestClearanceTier:
 
         assert len(seen) == 1
 
+    def test_an_origin_that_moved_is_solved_again_on_its_new_address(self):
+        # The clearance held here was checked against its own identity only, which it
+        # always matches. After a move it was replayed from an address that never earned
+        # it, and the challenge kept coming back until it expired.
+        seen: List[Dict[str, Any]] = []
+        tier = clearance_tier(
+            stub_solver({"cf_clearance": "abc"}, seen=seen), FakeTransport([make_response()])
+        )
+
+        tier.send(call_for(identity=Identity(exit_id="tor#s-aaa")))
+        moved = call_for(identity=Identity(exit_id="direct#example.com"))
+        tier.send(moved)
+
+        assert len(seen) == 2
+        assert moved.identity.exit_id == "direct#example.com"
+
     def test_a_clearance_earned_under_another_identity_is_re_solved(self):
         seen: List[Dict[str, Any]] = []
         tier = clearance_tier(
