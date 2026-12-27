@@ -283,8 +283,10 @@ class CdpSolver(BrowserSolver):
             caller that already knows where the browser is should say so.
         headless: ``True`` by default. Headless clears
             exactly what headed clears, and most deployments have no display to put a
-            window on. Pass ``False`` to get one, which also buys the interactive
-            budget.
+            window on. Pass ``False`` for ``mode="auto"``, which also buys the
+            interactive budget.
+        mode: When a window may open, for :meth:`solve` and :meth:`render` alike. One of
+            :data:`~scraper.browser.BROWSER_MODES`, and it wins over *headless*.
         args: Extra command-line flags, appended after the defaults.
         settle: Seconds to let a page run before first reading it.
     """
@@ -302,7 +304,6 @@ class CdpSolver(BrowserSolver):
         settle: float = 3.0,
     ) -> None:
         self._executable = executable
-        self._headless = headless
         self._extra = list(args or [])
         self._settle = settle
         self._lock = threading.Lock()
@@ -364,19 +365,7 @@ class CdpSolver(BrowserSolver):
             browser.attach()
             browser.navigate(url, timeout=timeout)
             if show:
-                # A warning, because an application that shows no logs still prints those,
-                # and a window nobody was told about gets closed instead of answered.
-                logger.warning(
-                    "A browser window has opened for %s — solve the challenge in it. "
-                    "Waiting up to %.0fs.",
-                    url,
-                    timeout,
-                )
-                # Ask the browser to raise itself first — the only route with any chance
-                # on Wayland — then the platform, which wins where the window manager
-                # refuses a focus change the browser requested for itself.
-                browser.bring_to_front()
-                raise_window(self._executable, browser.pid)
+                self._announce(browser, url, timeout)
             page = ""
             while time.monotonic() < deadline:
                 time.sleep(self._settle)
@@ -407,26 +396,93 @@ class CdpSolver(BrowserSolver):
         timeout: float = 60.0,
     ) -> str:
         with browser_slot(self.engine), self._lock:
-            with self._browser(proxy, profile_dir) as browser:
-                deadline = time.monotonic() + timeout  # the whole call, as in solve
-                browser.attach()
-                browser.navigate(url, timeout=timeout)
-                if wait_for is None:
-                    # With no selector to poll for, the only thing standing in for
-                    # "the page has run" is time. With one, the wait ends on evidence
-                    # and this delay would be dead time.
-                    time.sleep(self._settle)
-                while True:
-                    content = browser.content()
-                    if not is_still_challenged(content):
-                        if wait_for is None or browser.has(wait_for):
-                            return content
-                    if time.monotonic() >= deadline:
-                        break
-                    time.sleep(_RENDER_POLL)
+            deadline = time.monotonic() + timeout
+            hidden = self.mode != "headed" or not self.interactive
+            # `auto` starts hidden, as in solve, and only a challenge is worth a window. A page
+            # that never shows *wait_for* has nothing in it for a person to answer.
+            patience = unattended_budget(timeout) if hidden and self.interactive else None
+            html = self._render(
+                url,
+                wait_for,
+                proxy,
+                profile_dir,
+                headless=hidden,
+                timeout=timeout,
+                patience=patience,
+            )
+            if html is None and patience is not None:
+                remaining = max(1.0, deadline - time.monotonic())
+                html = self._render(
+                    url, wait_for, proxy, profile_dir, headless=False, timeout=remaining
+                )
 
+        if html is None:
+            raise RenderError(
+                f"{url} did not render after {timeout:.0f}s: it was still a challenge"
+            )
+        return html
+
+    def _render(
+        self,
+        url: str,
+        wait_for: Optional[str],
+        proxy: Optional[str],
+        profile_dir: Optional[Path],
+        *,
+        headless: bool,
+        timeout: float,
+        patience: Optional[float] = None,
+    ) -> Optional[str]:
+        """The page once it is ready, or ``None`` while the challenge itself is still up.
+
+        Args:
+            patience: Seconds a challenge gets before it is left to a person. A page that is
+                merely slow keeps the whole *timeout*.
+        """
+        with self._browser(proxy, profile_dir, headless=headless) as browser:
+            started = time.monotonic()  # *timeout* bounds the whole call, as in solve
+            browser.attach()
+            browser.navigate(url, timeout=timeout)
+            if wait_for is None:
+                # With no selector to poll for, the only thing standing in for
+                # "the page has run" is time. With one, the wait ends on evidence
+                # and this delay would be dead time.
+                time.sleep(self._settle)
+            announced = headless
+            while True:
+                content = browser.content()
+                if not is_still_challenged(content):
+                    if wait_for is None or browser.has(wait_for):
+                        return content
+                blocked = is_interstitial(content)
+                elapsed = time.monotonic() - started
+                if blocked and not announced:
+                    # Only now. A window for every page of a book must not take the focus.
+                    self._announce(browser, url, timeout - elapsed)
+                    announced = True
+                if elapsed >= (patience if blocked and patience is not None else timeout):
+                    break
+                time.sleep(_RENDER_POLL)
+
+        if blocked:
+            return None
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
         raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}")
+
+    def _announce(self, browser: ChromeBackend, url: str, timeout: float) -> None:
+        """Put the window in front of somebody, and say what it is for."""
+        # A warning, because an application that shows no logs still prints those, and a
+        # window nobody was told about gets closed instead of answered.
+        logger.warning(
+            "A browser window has opened for %s — solve the challenge in it. Waiting up to %.0fs.",
+            url,
+            timeout,
+        )
+        # Ask the browser to raise itself first — the only route with any chance on
+        # Wayland — then the platform, which wins where the window manager refuses a focus
+        # change the browser requested for itself.
+        browser.bring_to_front()
+        raise_window(self._executable, browser.pid)
 
     def close(self) -> None:
         """Nothing outlives a call, so there is nothing here to release."""
@@ -437,7 +493,8 @@ class CdpSolver(BrowserSolver):
         self,
         proxy: Optional[str],
         profile_dir: Optional[Path],
-        headless: Optional[bool] = None,
+        *,
+        headless: bool,
     ) -> "_Session":
         executable = self._resolve_executable()
         # Settled before any browser starts, the User-Agent probe included. A proxy
@@ -446,9 +503,13 @@ class CdpSolver(BrowserSolver):
         usable = chrome_proxy(proxy or "")
         return _Session(
             executable=executable,
-            headless=self._headless if headless is None else headless,
+            headless=headless,
             profile_dir=profile_dir,
-            flags=launch_flags(usable, user_agent=self._honest_user_agent(), extra=self._extra),
+            flags=launch_flags(
+                usable,
+                user_agent=self._honest_user_agent() if headless else "",
+                extra=self._extra,
+            ),
         )
 
     def _resolve_executable(self) -> str:
@@ -461,7 +522,7 @@ class CdpSolver(BrowserSolver):
         raise SolveError("no Chromium-family browser is installed; pass executable= to CdpSolver")
 
     def _honest_user_agent(self) -> str:
-        """The User-Agent to launch headless under, or ``""`` when headed.
+        """The User-Agent to launch headless under.
 
         Read from the browser rather than composed, because the string is specific to
         this build and platform, and set as a launch flag — so it has to be known
@@ -471,8 +532,6 @@ class CdpSolver(BrowserSolver):
         Cheap, at least: ``Browser.getVersion`` answers without a page, a session or
         a navigation.
         """
-        if not self._headless:
-            return ""
         if self._user_agent is None:
             reported = ""
             try:

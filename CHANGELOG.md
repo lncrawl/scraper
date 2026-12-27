@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.4] - 2026-12-27
+
+### Fixed
+
+- **`render()` follows the solver's `mode`.** It read the older `headless` boolean instead, so `mode="headed"` rendered out of sight and `headless=False` opened a window for every page. `auto` starts hidden and opens a window only for a challenge, since a page that is slow has nothing in it to answer.
+- **The hidden attempt of `CdpSolver(headless=False)` no longer says `HeadlessChrome`.** The User-Agent was decided by the same boolean, so the attempt that `auto` starts with gave itself away.
+
 ## [1.10.3] - 2026-12-25
 
 ### Fixed

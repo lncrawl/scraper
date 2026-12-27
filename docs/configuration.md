@@ -39,7 +39,8 @@ setting for a server or a container; `headed` always does; `auto` starts hidden 
 window only once the unattended attempt has failed, which takes it 45 seconds at most. The
 window is worth the person it brings, since some hosts want a click, so it is announced with
 a warning naming the site. Both solvers accept the older `headless=` boolean, where `False` now means
-`auto`.
+`auto`. The mode holds for `render()` too, where `auto` opens a window for a challenge and never for a
+page that is only slow.
 
 One browser of each engine runs at a time, since exceeding what the platform allows fails in
 a way that looks like the site refusing the request rather than a local limit. Firefox and

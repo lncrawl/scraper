@@ -442,6 +442,33 @@ class TestRendering:
                 "https://site.test/", wait_for="#nope", profile_dir=tmp_path, timeout=0.05
             )
 
+    @pytest.mark.parametrize(
+        "asked,shown",
+        [({"mode": "headed"}, True), ({"mode": "auto"}, False), ({"headless": False}, False)],
+    )
+    def test_a_render_follows_the_mode(
+        self, asked: Dict[str, Any], shown: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # `render` read the older boolean and not the mode: headed was hidden, and the
+        # boolean that means `auto` opened a window every time.
+        captured = install_bidi(monkeypatch, scripted([CLEARED_PAGE]))
+        BidiSolver(executable="/usr/bin/firefox", settle=0.0, **asked).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert ("--headless" not in captured["argv"]) is shown
+
+    def test_an_auto_render_opens_a_window_for_a_challenge(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        monkeypatch.setattr("scraper.bidi.unattended_budget", lambda _: 0.0)
+        captured = install_bidi(monkeypatch, scripted([CHALLENGE, CLEARED_PAGE]))
+        html = BidiSolver(executable="/usr/bin/firefox", mode="auto", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+        shown = ["--headless" not in process.argv for process in captured["processes"]]
+        assert shown == [False, True]
+
 
 class TestWhatItDeclares:
     def test_the_clearance_binds_to_firefox(self):

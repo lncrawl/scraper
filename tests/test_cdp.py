@@ -23,6 +23,7 @@ import pytest
 
 from scraper.browser import (
     BrowserSolver,
+    RenderError,
     chrome_proxy,
     clearance_deadline,
     honest_user_agent,
@@ -146,6 +147,11 @@ def install_cdp(
     monkeypatch.setattr("scraper.cdp.subprocess.Popen", popen)
     monkeypatch.setattr("scraper.wire.connect", connect)
     return captured
+
+
+def hidden(captured: Dict[str, Any]) -> List[bool]:
+    """Whether each browser that was started, in order, was hidden."""
+    return ["--headless=new" in process.argv for process in captured["processes"]]
 
 
 def scripted(
@@ -515,7 +521,7 @@ class TestSolve:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         captured = install_cdp(monkeypatch, scripted([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", headless=False, settle=0.0).solve(
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
             "https://site.test/", profile_dir=tmp_path
         )
         reads = [
@@ -583,6 +589,78 @@ class TestRender:
         )
         assert "app" in html
 
+    def test_a_headed_render_shows_its_window_and_leaves_the_focus_alone(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        # Found live. `render` read the older boolean, so `mode="headed"` rendered hidden and
+        # nobody could see why a page stayed empty. It is one window for every chapter of a
+        # book, so without a challenge it neither warns nor comes to the front.
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        with caplog.at_level("WARNING"):
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
+                "https://site.test/", wait_for="h1", profile_dir=tmp_path
+            )
+        assert hidden(captured) == [False]
+        assert "Page.bringToFront" not in captured["sockets"][0].methods()
+        assert not caplog.records
+
+    @pytest.mark.parametrize("asked", [{"mode": "auto"}, {"headless": False}])
+    def test_an_auto_render_starts_hidden(
+        self, asked: Dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The other half of the same fault: `headless=False` means `auto`, and rendered in a
+        # window every time.
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, **asked).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert all(hidden(captured))
+
+    def test_an_auto_render_opens_a_window_for_a_challenge(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        monkeypatch.setattr("scraper.cdp.unattended_budget", lambda _: 0.0)
+        captured = install_cdp(monkeypatch, scripted([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        with caplog.at_level("WARNING"):
+            html = CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0).render(
+                "https://site.test/", wait_for="h1", profile_dir=tmp_path
+            )
+        assert "Chapter 12" in html
+        assert hidden(captured) == [True, True, False], "the probe, the attempt, the window"
+        assert caplog.text.count("browser window has opened for https://site.test/") == 1
+
+    def test_a_page_without_its_selector_is_no_reason_for_a_window(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # There is nothing in it to answer, and a site that changed its layout would open one
+        # for every chapter.
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        captured = install_cdp(monkeypatch, scripted([SHELL], selector=False))
+        with pytest.raises(RenderError, match="never appeared"):
+            CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0).render(
+                "https://site.test/", wait_for="#chapter", profile_dir=tmp_path, timeout=0.05
+            )
+        assert all(hidden(captured))
+
+    @pytest.mark.parametrize("mode,display", [("headless", True), ("headed", False)])
+    def test_a_challenge_nobody_can_answer_stays_hidden_and_says_so(
+        self, mode: str, display: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        monkeypatch.setattr("scraper.cdp.has_display", lambda: display)
+        captured = install_cdp(monkeypatch, scripted([CHALLENGE]))
+        with pytest.raises(RenderError, match="still a challenge"):
+            CdpSolver(executable="/usr/bin/chrome", mode=mode, settle=0.0).render(
+                "https://site.test/", wait_for="h1", profile_dir=tmp_path, timeout=0.05
+            )
+        assert all(hidden(captured))
+
 
 class TestTheHonestUserAgent:
     def test_headless_launches_under_a_corrected_user_agent(
@@ -610,11 +688,23 @@ class TestTheHonestUserAgent:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", headless=False, settle=0.0).solve(
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
             "https://site.test/", profile_dir=tmp_path
         )
         assert len(captured["processes"]) == 1
         assert not any(a.startswith("--user-agent=") for a in captured["argv"])
+
+    def test_the_hidden_half_of_auto_is_corrected_too(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # `headless=False` means `auto`, which starts hidden. The User-Agent was still
+        # decided by the boolean, so that attempt announced itself as HeadlessChrome.
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE], user_agent=HEADLESS_UA))
+        CdpSolver(executable="/usr/bin/chrome", headless=False, settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "--headless=new" in captured["argv"]
+        assert f"--user-agent={HEADED_UA}" in captured["argv"]
 
 
 class TestWhatTheSolverDeclares:
