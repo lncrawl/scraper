@@ -89,11 +89,14 @@ has to enable them because it cannot know what its caller will ask for next. Thi
 `Runtime.enable` nor `Page.enable` is ever sent. Going through a higher-level abstraction —
 including Chrome's own WebDriver BiDi, implemented over CDP internally — gives that away.
 
-A solver declares three things about itself. `impersonation` is the profile its clearance
+A solver declares four things about itself. `impersonation` is the profile its clearance
 binds to, which `ScraperConfig.profile()` then applies to every request; `interactive` says
 a person can reach the window, which buys `interactive_solve_timeout` instead of the
 unattended `solve_timeout`; `engine` names the browser binary it drives, which is what
-concurrency is bounded per.
+concurrency is bounded per; `cancellable` says that `solve` and `render` take a `signal` and
+raise `Aborted` soon after it is set. The bundled solvers do. It is off by default, so a solver
+that does not know the argument is never given it, and a cancelled retrieval then ends when
+that solver does.
 
 **One browser per engine at a time**, because the limit is a property of the binary and its
 profile rather than of this library: past it Firefox refuses `session.new` and Chrome exits,

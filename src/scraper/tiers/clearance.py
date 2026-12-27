@@ -23,7 +23,7 @@ import logging
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, Optional, Tuple
 
 import requests
 
@@ -31,6 +31,7 @@ from ..browser import BrowserSolver, profile_dir_for
 from ..exceptions import TierUnavailable
 from ..identity import Clearance, Identity
 from ..utils.address import require_public
+from ..utils.signals import AbortSignal, holding
 from ..utils.url_tools import extract_base
 from .base import Call, Tier
 from .direct import DirectTier
@@ -117,6 +118,7 @@ class ClearanceTier(Tier):
             call.identity,
             proxies=call.proxies,
             browser_proxy=call.browser_proxy,
+            signal=call.signal,
         )
         call.clearance = clearance
         # The identity changed, because the browser's User-Agent is now part of it.
@@ -132,18 +134,22 @@ class ClearanceTier(Tier):
         *,
         proxies: Optional[dict] = None,
         browser_proxy: Optional[Callable[[], Optional[str]]] = None,
+        signal: Optional[AbortSignal] = None,
     ) -> Tuple[Clearance, Identity]:
         """Run the browser and return the clearance with the identity it belongs to.
 
         Serialised per tier: two browsers racing for one profile directory corrupt
         it, and the profile is what carries accumulated history forward.
+
+        *signal* ends the wait for that turn, and the solve itself where the solver is
+        :attr:`~scraper.BrowserSolver.cancellable`.
         """
         origin = extract_base(url)
         proxy = self._browser_address(url, proxies, browser_proxy)
         if self.public_only:
             require_public(url, resolve=not proxy)
 
-        with self._lock:
+        with holding(self._lock, signal):
             # Another thread may have solved this origin while this one waited, and
             # a solve is expensive enough that checking is worth the branch.
             held = self._held.get(origin)
@@ -160,11 +166,15 @@ class ClearanceTier(Tier):
             # attempt has failed — so announcing it from out here would have been a guess,
             # and usually a wrong one. The solver says so at the moment it opens one.
             interactive = bool(getattr(self.solver, "interactive", False))
+            extra: Dict[str, Any] = {}
+            if getattr(self.solver, "cancellable", False):
+                extra["signal"] = signal
             result = self.solver.solve(
                 url,
                 proxy=proxy,
                 profile_dir=profile_dir_for(self._profile_root, identity.exit_id),
                 timeout=(self._interactive_solve_timeout if interactive else self._solve_timeout),
+                **extra,
             )
             if not result.cleared:
                 raise TierUnavailable(

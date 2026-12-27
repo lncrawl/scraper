@@ -12,6 +12,7 @@ hosts with `navigator.webdriver` hidden, none without.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -20,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional
 import pytest
 
 from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
-from scraper.exceptions import TierUnavailable
+from scraper.exceptions import Aborted, TierUnavailable
 from scraper.wire import ProtocolError
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
@@ -420,6 +421,48 @@ class TestDrivingFirefox:
                 "https://site.test/", profile_dir=tmp_path
             )
         assert captured["processes"][0].returncode == 0
+
+
+class TestBeingCancelled:
+    """A challenge holds the browser for minutes, and the caller may be long gone."""
+
+    @pytest.mark.parametrize("mode", ["headless", "headed", "auto"])
+    @pytest.mark.parametrize("reading", ["solve", "render"])
+    def test_a_challenge_nobody_waits_for_any_more_is_left(
+        self, reading: str, mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        cancelled = threading.Event()
+        answer = scripted([CHALLENGE])
+
+        def handler(message: Dict[str, Any]) -> Any:
+            if "outerHTML" in str(message["params"]):
+                cancelled.set()
+            return answer(message)
+
+        captured = install_bidi(monkeypatch, handler)
+        solver = BidiSolver(executable="/usr/bin/firefox", mode=mode, settle=0.0)
+        started = time.monotonic()
+        with pytest.raises(Aborted):
+            getattr(solver, reading)(
+                "https://site.test/", profile_dir=tmp_path, timeout=30.0, signal=cancelled
+            )
+        assert time.monotonic() - started < 5.0
+        # One browser, and it was closed: `auto` must not take the abort for a failed
+        # attempt and open a window next.
+        assert [process.returncode for process in captured["processes"]] == [0]
+        assert captured["sockets"][0].methods()[-1] == "browser.close"
+
+    def test_a_cancelled_call_starts_no_browser(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        cancelled = threading.Event()
+        cancelled.set()
+        captured = install_bidi(monkeypatch, scripted([CLEARED_PAGE]))
+        with pytest.raises(Aborted):
+            BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+                "https://site.test/", profile_dir=tmp_path, signal=cancelled
+            )
+        assert "processes" not in captured
 
 
 class TestRendering:

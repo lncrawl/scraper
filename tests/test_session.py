@@ -1690,6 +1690,23 @@ class TestRenderingWhatHttpCannotReach:
                 scraper.render(URL, signal=cancelled)
             assert time.monotonic() - started < 1.0
 
+    def test_a_render_in_progress_can_be_cancelled(self):
+        """The pacing honoured the signal and the browser never heard of it."""
+        job = threading.Event()
+
+        class Stoppable(RenderingSolver):
+            cancellable = True
+
+            def render(self, url: str, *, signal: Any = None, **_: Any) -> str:
+                job.set()
+                if signal.is_set():
+                    raise Aborted("aborted by signal")
+                return self.html
+
+        with scraper_for(FakeTransport(), browser=Stoppable()) as scraper:
+            with pytest.raises(Aborted):
+                scraper.render(URL, signal=job)
+
     def test_a_url_recorded_as_a_decoy_is_not_rendered_either(self):
         with scraper_for(FakeTransport(), browser=RenderingSolver(), on_decoy="raise") as scraper:
             scraper.knows(URL).note_decoy(URL)

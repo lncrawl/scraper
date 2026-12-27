@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -33,7 +34,7 @@ from scraper.browser import (
     launch_flags,
 )
 from scraper.cdp import CdpSolver
-from scraper.exceptions import MissingDependency, TierUnavailable
+from scraper.exceptions import Aborted, MissingDependency, TierUnavailable
 from scraper.wire import PipeSocket, ProtocolError, WsClient
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
@@ -365,6 +366,42 @@ class TestWsClient:
         client = WsClient("ws://127.0.0.1:9333/x")
         with pytest.raises(ProtocolError, match="did not answer"):
             client.send("Page.navigate", timeout=0.05)
+
+    def test_a_wait_can_be_cancelled(self, monkeypatch: pytest.MonkeyPatch):
+        # Firefox answers a navigation once the page is complete, which a challenge page
+        # may never be, so this one wait can be the whole budget of a solve.
+        cancelled = threading.Event()
+        install_cdp(monkeypatch, lambda _: cancelled.set())
+        client = WsClient("ws://127.0.0.1:9333/x")
+        started = time.monotonic()
+        with pytest.raises(Aborted):
+            client.send("Page.navigate", timeout=30.0, signal=cancelled)
+        assert time.monotonic() - started < 2.0
+
+    def test_a_slow_answer_is_still_an_answer_under_a_signal(self, monkeypatch: pytest.MonkeyPatch):
+        # The wait is cut into slices to look at the signal. A slice that ends with
+        # nothing is not the browser failing to answer.
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        client = WsClient("ws://127.0.0.1:9333/x")
+        sock: FakeSocket = captured["sockets"][0]
+        original, slices = sock.recv, []
+
+        def slow(timeout: Optional[float] = None) -> str:
+            slices.append(timeout)
+            if len(slices) < 3:
+                raise TimeoutError("nothing yet")
+            return original(timeout)
+
+        monkeypatch.setattr(sock, "recv", slow)
+        reply = client.send("Browser.getVersion", timeout=30.0, signal=threading.Event())
+        assert reply == {"userAgent": HEADED_UA}
+        assert max(slices) < 1.0
+
+    def test_a_signal_does_not_replace_the_deadline(self, monkeypatch: pytest.MonkeyPatch):
+        install_cdp(monkeypatch, lambda _: None)
+        client = WsClient("ws://127.0.0.1:9333/x")
+        with pytest.raises(ProtocolError, match="did not answer"):
+            client.send("Page.navigate", timeout=0.05, signal=threading.Event())
 
 
 class TestThePipe:
@@ -790,6 +827,47 @@ class TestRender:
                 "https://site.test/", wait_for="h1", profile_dir=tmp_path, timeout=0.05
             )
         assert all(hidden(captured))
+
+
+class TestBeingCancelled:
+    """A challenge holds the browser for minutes, and the caller may be long gone."""
+
+    @pytest.mark.parametrize("mode", ["headless", "headed", "auto"])
+    @pytest.mark.parametrize("reading", ["solve", "render"])
+    def test_a_challenge_nobody_waits_for_any_more_is_left(
+        self, reading: str, mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        cancelled = threading.Event()
+        answer = scripted([CHALLENGE])
+
+        def handler(message: Dict[str, Any]) -> Any:
+            if "outerHTML" in str(message["params"]):
+                cancelled.set()
+            return answer(message)
+
+        captured = install_cdp(monkeypatch, handler)
+        solver = CdpSolver(executable="/usr/bin/chrome", mode=mode, settle=0.0)
+        started = time.monotonic()
+        with pytest.raises(Aborted):
+            getattr(solver, reading)(
+                "https://site.test/", profile_dir=tmp_path, timeout=30.0, signal=cancelled
+            )
+        assert time.monotonic() - started < 5.0
+        # Every browser that was started was closed, and no page was read after the
+        # cancel: `auto` must not take the abort for a failed attempt and open a window.
+        assert all(process.returncode == 0 for process in captured["processes"])
+        read = [str(m["params"]) for sock in captured["sockets"] for m in sock.sent]
+        assert sum("outerHTML" in params for params in read) == 1
+
+    def test_a_cancelled_call_starts_no_browser(self, monkeypatch: pytest.MonkeyPatch):
+        cancelled = threading.Event()
+        cancelled.set()
+        captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        with pytest.raises(Aborted):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+                "https://site.test/", signal=cancelled
+            )
+        assert "processes" not in captured
 
 
 class TestTheHonestUserAgent:

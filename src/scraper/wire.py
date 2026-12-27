@@ -26,6 +26,7 @@ from typing import Any, Dict, Optional
 
 from .browser import SolveError
 from .exceptions import MissingDependency
+from .utils.signals import POLL, AbortSignal, check
 
 logger = logging.getLogger(__name__)
 
@@ -155,11 +156,15 @@ class WsClient:
         *,
         session: str = "",
         timeout: float = 30.0,
+        signal: Optional[AbortSignal] = None,
     ) -> Dict[str, Any]:
         """Issue *method* and return its ``result``.
 
         *session* is CDP's flattened session id, sent as ``sessionId``. BiDi carries
         its session on the connection instead and leaves this empty.
+
+        *signal* stops the wait for the answer, not the command: the browser goes on with
+        it, and a late reply is skipped like any other that nobody is waiting for.
         """
         self._next_id += 1
         request_id = self._next_id
@@ -176,9 +181,12 @@ class WsClient:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ProtocolError(f"{method} did not answer within {timeout:.0f}s")
+            check(signal)
             try:
-                raw = self._sock.recv(timeout=remaining)
+                raw = self._sock.recv(timeout=remaining if signal is None else min(POLL, remaining))
             except TimeoutError as exc:
+                if signal is not None:
+                    continue  # one slice of the wait, and the deadline above is what ends it
                 raise ProtocolError(f"{method} did not answer within {timeout:.0f}s") from exc
             except Exception as exc:  # noqa: BLE001 - a dropped socket is a solve failure
                 raise ProtocolError(f"the browser stopped answering during {method}") from exc

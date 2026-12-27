@@ -207,10 +207,12 @@ job.set()  # stops that retrieval, nothing else
 ```
 
 Anything with `is_set()` works. It is *combined* with the scraper's own signal rather than
-replacing it, so `abort()` keeps its meaning. The signal reaches the two places a cancelled
+replacing it, so `abort()` keeps its meaning. The signal reaches the three places a cancelled
 retrieval actually spends its time — the pacing wait, whose tail is measured in tens of seconds,
-and the download loop, which checks between chunks — as well as the pre-send check, so a
-cancelled request never reaches the network at all.
+the download loop, which checks between chunks, and the browser, both the queue for it and the
+challenge it is working on — as well as the pre-send check, so a cancelled request never reaches
+the network at all. A solver of your own hears of it when it declares itself `cancellable`; see
+[tiers](tiers.md).
 
 Without this the only lever was the shared attribute, so cancelling one job cancelled every job
 on the origin — which pushed consumers into a scraper per thread, losing exactly the per-origin

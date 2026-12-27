@@ -338,6 +338,50 @@ class TestBrowserSlots:
             release.set()
             keeper.join()
 
+    def test_a_cancelled_caller_leaves_the_queue_for_a_browser(self):
+        """Found live: a cancelled search of every source kept all five workers of an
+        application for minutes. One had the browser. The other four were waiting for it,
+        and each then opened a window of its own for a job that was long gone."""
+        import threading
+        import time
+
+        from scraper.browser import browser_slot
+        from scraper.exceptions import Aborted
+
+        cancelled = threading.Event()
+        outcome = []
+
+        def wait_for_a_turn():
+            try:
+                with browser_slot("firefox", signal=cancelled):
+                    outcome.append("launched")
+            except Aborted:
+                outcome.append("aborted")
+
+        with browser_slot("firefox"):
+            waiter = threading.Thread(target=wait_for_a_turn)
+            waiter.start()
+            time.sleep(0.05)
+            assert outcome == [], "it queues for as long as nobody cancels it"
+            cancelled.set()
+            waiter.join(2.0)
+            assert outcome == ["aborted"], "it must not take the other solve to end"
+
+        # And the place in the queue is given back, or the next solve waits for ever.
+        with browser_slot("firefox", timeout=0.05):
+            pass
+
+    def test_a_signal_does_not_replace_the_timeout(self):
+        import threading
+
+        from scraper.browser import browser_slot
+        from scraper.exceptions import TierUnavailable
+
+        with browser_slot("firefox"):
+            with pytest.raises(TierUnavailable):
+                with browser_slot("firefox", timeout=0.05, signal=threading.Event()):
+                    pass
+
     def test_the_bundled_solvers_name_the_browser_they_drive(self):
         from scraper.bidi import BidiSolver
         from scraper.cdp import CdpSolver
@@ -633,7 +677,7 @@ class TestBrowserModes:
         )
         attempts = []
 
-        def attempt(*_args, headless, timeout, show=False):
+        def attempt(*_args, headless, timeout, show=False, signal=None):
             attempts.append((headless, timeout))
             return SolveResult(cookies={} if headless else {"cf_clearance": "x"}, user_agent="UA")
 

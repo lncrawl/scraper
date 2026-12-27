@@ -63,6 +63,7 @@ from .browser import (
 )
 from .browsers import pick_chromium
 from .diagnosis import is_interstitial, is_still_challenged
+from .utils.signals import AbortSignal, holding, pause
 from .wire import PipeSocket, ProtocolError, WsClient
 
 logger = logging.getLogger(__name__)
@@ -255,9 +256,9 @@ class ChromeBackend:
         if not self._session:
             raise ProtocolError("the browser did not open a session on the page")
 
-    def navigate(self, url: str, *, timeout: float) -> None:
+    def navigate(self, url: str, *, timeout: float, signal: Optional[AbortSignal] = None) -> None:
         result = self._rpc.send(
-            "Page.navigate", {"url": url}, session=self._session, timeout=timeout
+            "Page.navigate", {"url": url}, session=self._session, timeout=timeout, signal=signal
         )
         # Page.navigate answers with the failure in the result rather than as a
         # protocol error, so a DNS miss or a refused connection is silent unless read.
@@ -349,6 +350,7 @@ class CdpSolver(BrowserSolver):
 
     name = "cdp"
     engine = "chromium"
+    cancellable = True
 
     def __init__(
         self,
@@ -374,15 +376,24 @@ class CdpSolver(BrowserSolver):
         proxy: Optional[str] = None,
         profile_dir: Optional[Path] = None,
         timeout: float = 60.0,
+        signal: Optional[AbortSignal] = None,
     ) -> SolveResult:
         # One browser at a time per solver: two sharing a profile directory corrupt
         # it, and that profile is what carries the accumulated history a solve rests on.
-        with browser_slot(self.engine), self._lock:
+        with browser_slot(self.engine, signal=signal), holding(self._lock, signal):
             if self.mode == "headless" or not self.interactive:
-                return self._attempt(url, proxy, profile_dir, headless=True, timeout=timeout)
+                return self._attempt(
+                    url, proxy, profile_dir, headless=True, timeout=timeout, signal=signal
+                )
             if self.mode == "headed":
                 return self._attempt(
-                    url, proxy, profile_dir, headless=False, timeout=timeout, show=True
+                    url,
+                    proxy,
+                    profile_dir,
+                    headless=False,
+                    timeout=timeout,
+                    show=True,
+                    signal=signal,
                 )
 
             # auto: unattended first. Over 46 challenged hosts a corrected headless
@@ -392,7 +403,12 @@ class CdpSolver(BrowserSolver):
             deadline = time.monotonic() + timeout
             try:
                 result = self._attempt(
-                    url, proxy, profile_dir, headless=True, timeout=unattended_budget(timeout)
+                    url,
+                    proxy,
+                    profile_dir,
+                    headless=True,
+                    timeout=unattended_budget(timeout),
+                    signal=signal,
                 )
                 if result.cleared:
                     return result
@@ -401,7 +417,13 @@ class CdpSolver(BrowserSolver):
 
             remaining = max(1.0, deadline - time.monotonic())
             return self._attempt(
-                url, proxy, profile_dir, headless=False, timeout=remaining, show=True
+                url,
+                proxy,
+                profile_dir,
+                headless=False,
+                timeout=remaining,
+                show=True,
+                signal=signal,
             )
 
     def _attempt(
@@ -413,18 +435,19 @@ class CdpSolver(BrowserSolver):
         headless: bool,
         timeout: float,
         show: bool = False,
+        signal: Optional[AbortSignal] = None,
     ) -> SolveResult:
         with self._browser(proxy, profile_dir, headless=headless) as browser:
             # Started before the navigation, so *timeout* bounds the whole call. Two
             # budgets in sequence would let a slow load double what the caller asked for.
             deadline = time.monotonic() + timeout
             browser.attach()
-            browser.navigate(url, timeout=timeout)
+            browser.navigate(url, timeout=timeout, signal=signal)
             if show:
                 self._announce(browser, url, timeout)
             page = ""
             while time.monotonic() < deadline:
-                time.sleep(self._settle)
+                pause(self._settle, signal)
                 page = browser.content()
                 if not is_still_challenged(page):
                     break
@@ -450,8 +473,9 @@ class CdpSolver(BrowserSolver):
         proxy: Optional[str] = None,
         profile_dir: Optional[Path] = None,
         timeout: float = 60.0,
+        signal: Optional[AbortSignal] = None,
     ) -> str:
-        with browser_slot(self.engine), self._lock:
+        with browser_slot(self.engine, signal=signal), holding(self._lock, signal):
             deadline = time.monotonic() + timeout
             hidden = self.mode != "headed" or not self.interactive
             # `auto` starts hidden, as in solve, and only a challenge is worth a window. A page
@@ -465,11 +489,18 @@ class CdpSolver(BrowserSolver):
                 headless=hidden,
                 timeout=timeout,
                 patience=patience,
+                signal=signal,
             )
             if html is None and patience is not None:
                 remaining = max(1.0, deadline - time.monotonic())
                 html = self._render(
-                    url, wait_for, proxy, profile_dir, headless=False, timeout=remaining
+                    url,
+                    wait_for,
+                    proxy,
+                    profile_dir,
+                    headless=False,
+                    timeout=remaining,
+                    signal=signal,
                 )
 
         if html is None:
@@ -488,6 +519,7 @@ class CdpSolver(BrowserSolver):
         headless: bool,
         timeout: float,
         patience: Optional[float] = None,
+        signal: Optional[AbortSignal] = None,
     ) -> Optional[str]:
         """The page once it is ready, or ``None`` while the challenge itself is still up.
 
@@ -498,12 +530,12 @@ class CdpSolver(BrowserSolver):
         with self._browser(proxy, profile_dir, headless=headless) as browser:
             started = time.monotonic()  # *timeout* bounds the whole call, as in solve
             browser.attach()
-            browser.navigate(url, timeout=timeout)
+            browser.navigate(url, timeout=timeout, signal=signal)
             if wait_for is None:
                 # With no selector to poll for, the only thing standing in for
                 # "the page has run" is time. With one, the wait ends on evidence
                 # and this delay would be dead time.
-                time.sleep(self._settle)
+                pause(self._settle, signal)
             announced = headless
             while True:
                 content = browser.content()
@@ -518,7 +550,7 @@ class CdpSolver(BrowserSolver):
                     announced = True
                 if elapsed >= (patience if blocked and patience is not None else timeout):
                     break
-                time.sleep(_RENDER_POLL)
+                pause(_RENDER_POLL, signal)
 
         if blocked:
             return None

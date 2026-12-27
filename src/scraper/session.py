@@ -997,6 +997,9 @@ class Scraper:
             # Only the address asked for. A browser follows its own redirects, and
             # nothing here sees them.
             require_public(url, resolve=not proxy)
+        extra: Dict[str, Any] = {}
+        if getattr(solver, "cancellable", False):
+            extra["signal"] = abort
         with self._paced(key, abort):
             html = solver.render(
                 url,
@@ -1004,6 +1007,7 @@ class Scraper:
                 proxy=proxy,
                 profile_dir=profile_dir_for(self.config.profile_root, identity.exit_id),
                 timeout=timeout if timeout is not None else self.config.solve_timeout,
+                **extra,
             )
 
         # Nothing is written to `tier` or the success counters. A page the browser

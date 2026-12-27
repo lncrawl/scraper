@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.1] - 2026-12-27
+
+### Fixed
+
+- **A cancelled retrieval lets go of the browser.** Neither a solve, a render nor the queue for the browser looked at the signal, so a cancelled caller waited its turn and then opened a window of its own, for up to five minutes. A few of them could hold every worker of an application.
+
+### Added
+
+- **`BrowserSolver.cancellable`**, for a solver whose `solve` and `render` take a `signal`. The bundled ones do. Off by default, so a solver of your own is called as before.
+
 ## [1.12.0] - 2026-12-27
 
 ### Security

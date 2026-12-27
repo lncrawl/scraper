@@ -10,7 +10,19 @@ So anything with ``is_set()`` counts as a signal, and several combine. The scrap
 own signal is always one of them: ``abort()`` must keep stopping everything.
 """
 
-from typing import Optional, Protocol, Tuple
+from __future__ import annotations
+
+import threading
+import time
+from contextlib import contextmanager
+from typing import Iterator, Optional, Protocol, Tuple, Union
+
+from ..exceptions import Aborted
+
+POLL = 0.25
+"""How often a wait looks at its signal, in seconds.
+
+Polled because a signal is anything with ``is_set()``, and that is all it can be asked."""
 
 
 class AbortSignal(Protocol):
@@ -46,3 +58,59 @@ def combine(*signals: Optional[AbortSignal]) -> AbortSignal:
     if len(present) == 1:
         return present[0]
     return AnySignal(*present)
+
+
+def check(signal: Optional[AbortSignal]) -> None:
+    """Raise :class:`~scraper.Aborted` when *signal* is set."""
+    if signal is not None and signal.is_set():
+        raise Aborted("aborted by signal")
+
+
+def pause(seconds: float, signal: Optional[AbortSignal] = None) -> None:
+    """Sleep for *seconds*, or until *signal* is set."""
+    if signal is None:
+        time.sleep(seconds)
+        return
+    deadline = time.monotonic() + seconds
+    while True:
+        check(signal)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(POLL, remaining))
+
+
+def acquire(
+    lock: Union[threading.Lock, threading.Semaphore],
+    timeout: Optional[float] = None,
+    signal: Optional[AbortSignal] = None,
+) -> bool:
+    """Take *lock*, and say whether it came free within *timeout*.
+
+    A plain ``acquire()`` cannot be cancelled. What is queued for here is a browser, which
+    one challenge can hold for minutes, so a cancelled caller used to wait its turn and
+    then start a browser of its own for an answer nobody wanted.
+    """
+    if signal is None:
+        return lock.acquire(timeout=timeout) if timeout else lock.acquire()
+    deadline = time.monotonic() + timeout if timeout else None
+    while True:
+        check(signal)
+        step = POLL if deadline is None else min(POLL, max(0.0, deadline - time.monotonic()))
+        if lock.acquire(timeout=step):
+            if signal.is_set():
+                lock.release()
+                raise Aborted("aborted by signal")
+            return True
+        if deadline is not None and time.monotonic() >= deadline:
+            return False
+
+
+@contextmanager
+def holding(lock: threading.Lock, signal: Optional[AbortSignal] = None) -> Iterator[None]:
+    """``with lock``, except that the wait for it ends when *signal* is set."""
+    acquire(lock, signal=signal)
+    try:
+        yield
+    finally:
+        lock.release()

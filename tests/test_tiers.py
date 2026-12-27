@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -12,8 +13,8 @@ import pytest
 import requests
 
 from scraper import Scraper
-from scraper.browser import CallableSolver, SolveResult
-from scraper.exceptions import ConfigError, TierUnavailable
+from scraper.browser import BrowserSolver, CallableSolver, SolveResult
+from scraper.exceptions import Aborted, ConfigError, TierUnavailable
 from scraper.identity import Clearance, Identity
 from scraper.layers import Layer
 from scraper.tiers import ArchiveTier, Call, DirectTier, ManagedTier, Tier, http_provider
@@ -441,7 +442,7 @@ def stub_solver(
     return CallableSolver(solve, name="stub")
 
 
-def clearance_tier(solver: CallableSolver, transport: FakeTransport, **kwargs: Any):
+def clearance_tier(solver: BrowserSolver, transport: FakeTransport, **kwargs: Any):
     return ClearanceTier(solver, DirectTier(transport), **kwargs)
 
 
@@ -483,6 +484,51 @@ class TestHowLongASolveGets:
         with caplog.at_level(logging.INFO):
             tier.send(call_for())
         assert not any("browser window has opened" in r.getMessage() for r in caplog.records)
+
+
+class TestCancellingASolve:
+    def test_the_signal_reaches_a_solver_that_takes_one(self):
+        seen: List[Any] = []
+
+        class Stoppable(BrowserSolver):
+            cancellable = True
+
+            def solve(self, url: str, *, signal: Any = None, **_: Any) -> SolveResult:
+                seen.append(signal)
+                return SolveResult(cookies={"cf_clearance": "x"}, user_agent="Mozilla/5.0")
+
+        job = threading.Event()
+        tier = clearance_tier(Stoppable(), FakeTransport([make_response()]))
+        tier.send(call_for(signal=job))
+        assert seen == [job]
+
+    def test_a_solver_written_before_there_was_a_signal_still_works(self):
+        # The stub takes the four arguments a solver used to be called with, no more.
+        tier = clearance_tier(stub_solver({"cf_clearance": "x"}), FakeTransport([make_response()]))
+        assert tier.send(call_for(signal=threading.Event())).status_code == 200
+
+    def test_waiting_for_another_threads_solve_can_be_cancelled(self):
+        solving, finish = threading.Event(), threading.Event()
+
+        def solve(url: str, **_: Any) -> SolveResult:
+            solving.set()
+            finish.wait(5.0)
+            return SolveResult(cookies={"cf_clearance": "x"}, user_agent="Mozilla/5.0")
+
+        tier = clearance_tier(CallableSolver(solve), FakeTransport([make_response()]))
+        first = threading.Thread(target=lambda: tier.send(call_for()))
+        first.start()
+        solving.wait(2.0)
+        try:
+            job = threading.Event()
+            threading.Timer(0.05, job.set).start()
+            started = time.monotonic()
+            with pytest.raises(Aborted):
+                tier.send(call_for(signal=job))
+            assert time.monotonic() - started < 2.0
+        finally:
+            finish.set()
+            first.join()
 
 
 class TestClearanceTier:

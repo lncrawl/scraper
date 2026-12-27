@@ -82,6 +82,7 @@ from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optiona
 
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
+from .utils.signals import AbortSignal, acquire
 
 logger = logging.getLogger(__name__)
 
@@ -576,16 +577,20 @@ def _slots_for(engine: str) -> threading.BoundedSemaphore:
 
 
 @contextmanager
-def browser_slot(engine: str, timeout: Optional[float] = None) -> Iterator[None]:
+def browser_slot(
+    engine: str,
+    timeout: Optional[float] = None,
+    signal: Optional[AbortSignal] = None,
+) -> Iterator[None]:
     """Hold one of *engine*'s browser slots for the duration of the block.
 
     Waits rather than failing, because the caller asked for a solve and queueing is a
     better answer than an error that reads like a block. *timeout* bounds that wait for
-    callers who would rather give up than hold a worker.
+    callers who would rather give up than hold a worker, and *signal* ends it for one that
+    was cancelled.
     """
     semaphore = _slots_for(engine)
-    acquired = semaphore.acquire(timeout=timeout) if timeout else semaphore.acquire()
-    if not acquired:
+    if not acquire(semaphore, timeout, signal):
         raise TierUnavailable(
             engine,
             f"no {engine} slot came free within {timeout:.0f}s; another solve is holding it",
@@ -624,6 +629,16 @@ class BrowserSolver:
     and its profile directory — two Firefox sessions collide where a Firefox and a Chrome
     do not. A solver driving something else, or a remote service driving nothing local,
     should name itself so it is not queued behind a browser it never launches.
+    """
+
+    cancellable = False
+    """Whether :meth:`solve` and :meth:`render` take a ``signal`` and stop when it is set.
+
+    Declared rather than assumed, because a solver written before there was one would fail
+    on an argument it does not know. True means both accept ``signal=``, anything with
+    ``is_set()`` or ``None``, and raise :class:`~scraper.Aborted` soon after it is set.
+    Without it a cancelled retrieval ends only when the solver does, which for a window
+    waiting on a person is :attr:`ScraperConfig.interactive_solve_timeout`.
     """
 
     impersonation = "chrome"
