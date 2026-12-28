@@ -284,8 +284,12 @@ def main() -> None:
             time.sleep(GAP)
         out["arms"].append("v1-ladder")
 
-    # The pages kept here are block pages more often than not, and a block page prints
-    # the address it refused.
+    # The page was only needed to grade the arm
+    for row in rows:
+        for result in row["arms"].values():
+            result.pop("peek", None)
+
+    # An error or a header can still carry the address the site saw.
     privacy.learn()
     (HERE / "compare.json").write_text(privacy.scrub(json.dumps(out, indent=1)))
     summarise(out)
