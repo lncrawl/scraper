@@ -54,19 +54,22 @@ declaring one automatically declares all of them.
 
 That makes them look like a single check, and they do not behave like one.
 [`livetest/header_control.py`](https://github.com/lncrawl/scraper/blob/main/livetest/header_control.py)
-varied the connection (layers 2 to 4) and the headers (layer 5) separately, over 210 live sites:
+varied the connection (layers 2 to 4) and the headers (layer 5) separately, over 207 live sites:
 
 | Connection | Headers | Sites that served the page |
 | ---------- | ------------------------- | --- |
-| Python     | Python                    | 102 |
-| browser    | Python                    | 102 |
-| Python     | browser `User-Agent` only | 151 |
-| Python     | all of the browser's      | 147 |
-| browser    | all of the browser's      | 158 |
+| Python     | Python                    | 125 |
+| browser    | Python                    | 125 |
+| Python     | browser `User-Agent` only | 157 |
+| Python     | `my-app/1.0` as the name  | 168 |
+| Python     | all of the browser's      | 155 |
+| browser    | all of the browser's      | 165 |
 
-A browser's connection under Python's headers gained nothing. The `User-Agent` alone gained 53
-sites and lost 4. With all of the browser's headers in place, its connection gained 12 more and
-lost one. Section 5 of the
+A browser's connection under Python's headers gained nothing. The browser's `User-Agent` alone
+gained 37 sites and lost 5. With all of the browser's headers in place, its connection gained 12
+more and lost 2. A made-up application name did as well as the whole profile, so what these sites
+refuse is mostly the default name of the library. An earlier run from another address gave the
+same picture with a larger effect. Section 5 of the
 [white paper](https://lncrawl.github.io/scraper/whitepaper/Cloudflare_Bypass.pdf) has the method
 and its limits.
 

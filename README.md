@@ -135,8 +135,8 @@ library's job: `find_firefox()` and `find_chromium()` look inside macOS applicat
 the Windows program directories, and distribution and flatpak paths.
 
 Impersonation is **not** an extra, because the library is built on it: one impersonating client
-answers layers 2–5 in a single call. Of 210 live sites, 102 served an ordinary Python client and
-158 served a browser profile.
+answers layers 2–5 in a single call. Of 207 live sites, 125 served an ordinary Python client and
+165 served a browser profile.
 
 ## Adding reach
 

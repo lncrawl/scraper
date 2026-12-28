@@ -347,10 +347,10 @@ TRANSPORT_LAYERS: FrozenSet[Layer] = frozenset(
 )
 """Layers 2-5, which one impersonating client answers in a single call.
 
-They are grouped by that remedy, and they do not pass or fail together. Over 210 live
+They are grouped by that remedy, and they do not pass or fail together. Over 207 live
 sites a browser's connection (layers 2-4) under Python's headers gained nothing. A
-browser's ``User-Agent`` alone took the sites served from 102 to 151. With all of a
-browser's headers in place, its connection gained 12 more and lost one. See
+browser's ``User-Agent`` alone took the sites served from 125 to 157. With all of a
+browser's headers in place, its connection gained 12 more and lost two. See
 ``livetest/header_control.py``.
 """
 

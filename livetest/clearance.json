@@ -11,7 +11,7 @@
   "proves": "solve-once-and-reuse: the expensive tier runs once and the clearance is replayed on the identity that earned it, so later pages cost one HTTP request.",
   "target": "https://centralnovel.com/",
   "verdict": "pass",
-  "seconds": 19.44,
+  "seconds": 18.25,
   "steps": [
    {
     "what": "direct tier against https://www.webnovel.com/",
@@ -34,18 +34,23 @@
     "ok": null
    },
    {
+    "what": "addresses to try",
+    "value": "direct, then up to four exits of the tor-pool",
+    "ok": null
+   },
+   {
     "what": "ladder",
     "value": "direct(10) -> clearance(100)",
     "ok": null
    },
    {
     "what": "the challenged host was retrieved",
-    "value": "HTTP 200, 208812 bytes",
+    "value": "HTTP 200, 208797 bytes",
     "ok": true
    },
    {
-    "what": "the browser ran exactly once",
-    "value": "1 solve(s)",
+    "what": "the browser ran once for each address it needed",
+    "value": "direct",
     "ok": true
    },
    {
@@ -70,27 +75,27 @@
    },
    {
     "what": "valid for",
-    "value": "31535999s",
+    "value": "31535997s",
     "ok": null
    },
    {
     "what": "reuse #1 served without a new solve",
-    "value": "HTTP 200, 1 solve(s) total",
+    "value": "HTTP 200, 0 new solve(s)",
     "ok": true
    },
    {
     "what": "reuse #2 served without a new solve",
-    "value": "HTTP 200, 1 solve(s) total",
+    "value": "HTTP 200, 0 new solve(s)",
     "ok": true
    },
    {
     "what": "reuse #3 served without a new solve",
-    "value": "HTTP 200, 1 solve(s) total",
+    "value": "HTTP 200, 0 new solve(s)",
     "ok": true
    },
    {
     "what": "explain()",
-    "value": "centralnovel.com\n  binding layer : L9 Managed challenge page (reads a hybrid property, solve)\n  tier          : clearance\n  pacing        : 1.5s mean interval\n  requests      : 4 ok / 4 failed\n  clearance     : 31535994s left\n  ladder        : direct(10) clearance(100)\n  exits         : direct",
+    "value": "centralnovel.com\n  binding layer : L9 Managed challenge page (reads a hybrid property, solve)\n  tier          : clearance\n  pacing        : 1.5s mean interval\n  requests      : 20 ok / 9 failed\n  clearance     : 31535993s left\n  ladder        : direct(10) clearance(100)\n  exits         : direct",
     "ok": null
    }
   ],

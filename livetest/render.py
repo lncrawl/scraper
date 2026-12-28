@@ -34,6 +34,7 @@ import where  # noqa: E402
 
 from scraper import PacingPolicy, Scraper, ScraperConfig  # noqa: E402
 from scraper.browser import RenderError  # noqa: E402
+from scraper.browsers import pick_chromium  # noqa: E402
 from scraper.cdp import CdpSolver  # noqa: E402
 from scraper.exceptions import ScraperError  # noqa: E402
 from scraper.transport import ImpersonateTransport  # noqa: E402
@@ -64,6 +65,9 @@ MIN_GAIN = 5.0
 A generous multiple on purpose. A small gain is what a cookie banner or a lazily
 inserted advert produces, and treating that as "rendered" would put a source on the
 expensive path for nothing."""
+
+TRIES = 3
+"""Renders without a selector before the page counts as one that never fills in."""
 
 WORKDIR = HERE / "state" / "render"
 
@@ -104,7 +108,8 @@ def main() -> None:
     target = ""
     selector: Optional[str] = None
     baseline = ""
-    for url, wait_for in CANDIDATES:
+    no_browser = "" if pick_chromium() else "no Chromium-family browser is installed"
+    for url, wait_for in [] if no_browser else CANDIDATES:
         try:
             text = http_text(url)
         except Exception as exc:  # noqa: BLE001 - an unreachable candidate is not a finding
@@ -119,13 +124,13 @@ def main() -> None:
     if not target:
         result = _result(
             "inconclusive",
-            "no candidate was serving an empty shell on this run",
+            no_browser or "no candidate was serving an empty shell on this run",
             ", ".join(url for url, _ in CANDIDATES),
             out,
             started,
         )
         (HERE / "render.json").write_text(json.dumps([result], indent=1))
-        print("inconclusive: every candidate served content without a browser")
+        print(f"inconclusive: {result['error']}")
         return
 
     config = ScraperConfig(
@@ -141,13 +146,19 @@ def main() -> None:
     with Scraper(config=config) as scraper:
         note(out, "target chosen", f"{target} (content selector {selector or 'none known'})")
         try:
-            html = scraper.render(target)
-            rendered = visible_text(html)
-            note(out, "rendered visible text", f"{len(rendered)} chars")
+            enough = max(600, len(baseline) * MIN_GAIN)
+            rendered = ""
+            # Without a selector the wait is a guess, and a site that is slow for once still
+            # shows its shell at the end of it. One that shows it every time was not rendered.
+            for _ in range(TRIES):
+                rendered = visible_text(scraper.render(target))
+                note(out, f"visible text after {SETTLE:.0f}s", f"{len(rendered)} chars")
+                if len(rendered) >= enough:
+                    break
             check(
                 out,
                 f"the browser produced at least {MIN_GAIN:.0f}x the transport's text",
-                len(rendered) >= max(600, len(baseline) * MIN_GAIN),
+                len(rendered) >= enough,
                 f"{len(baseline)} -> {len(rendered)} chars",
             )
 
@@ -163,8 +174,15 @@ def main() -> None:
                 # What a selector buys: the wait ends on evidence rather than on a
                 # settle interval chosen for pages that gave no selector at all.
                 began = time.monotonic()
-                waited = visible_text(scraper.render(target, wait_for=selector))
+                page = scraper.render_soup(target, wait_for=selector)
                 elapsed = time.monotonic() - began
+                waited = visible_text(str(page))
+                check(
+                    out,
+                    "what was waited for is in the page that came back",
+                    len(page.select(selector)) > 0,
+                    f"{len(page.select(selector))} x {selector}",
+                )
                 check(
                     out,
                     "a satisfied selector ends the wait early, on evidence",

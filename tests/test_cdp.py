@@ -949,6 +949,29 @@ class TestRender:
         )
         assert "Chapter 12" in html
 
+    def test_a_page_that_fills_in_while_it_is_read_is_not_returned_empty(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Found live: the selector was there and the page that came back did not have it.
+        asked: List[str] = []
+
+        def content(self) -> str:
+            asked.append("content")
+            return SHELL if len(asked) == 1 else CLEARED_PAGE
+
+        def has(self, selector: str) -> bool:
+            asked.append("has")
+            return len(asked) > 1
+
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        monkeypatch.setattr("scraper.cdp.ChromeBackend.content", content)
+        monkeypatch.setattr("scraper.cdp.ChromeBackend.has", has)
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+
     def test_a_render_says_where_the_browser_ended(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):

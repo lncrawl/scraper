@@ -33,13 +33,10 @@ classifiers = [
 ]
 
 dependencies = [
-    # The impersonation profiles ship inside curl_cffi, so this floor is how old a browser a
-    # user can be made to look like. 0.13 is the last release for Python 3.9.
     "curl_cffi>=0.17.1",
     "requests[socks]>=2.28",
     "beautifulsoup4>=4.14.3",
-    # Only here for its floor. beautifulsoup4 accepts any version, and before 4.0 a small page
-    # of nested elements keeps a selector busy for minutes. It is also what needs 3.11.5.
+
     "soupsieve>=4.0.0",
     "lxml>=6.0.0",
 ]
@@ -95,19 +92,23 @@ docs = "mkdocs serve"
 docs-build = "mkdocs build --strict"
 
 # Live verification against real Cloudflare deployments. Not part of `test` — it needs
-# the network, and the tor-pool tasks need a local pool. See livetest/README.md.
+# the network, and some of it needs a local tor-pool or a real Chrome. What is missing is
+# reported and not run. See livetest/README.md.
 live-targets = "python livetest/targets.py"
 live-probe = "python livetest/probe.py"
 live-tor = "python livetest/tor_probe.py 45"
 live = "python livetest/scenarios.py"
 live-report = "python livetest/report.py"
 live-clearance = "python livetest/clearance.py"
-live-all = [
+live-render = "python livetest/render.py"
+live-all = { ignore_fail = "return_non_zero", sequence = [
     { ref = "live-probe" },
     { ref = "live-tor" },
     { ref = "live" },
+    { ref = "live-clearance" },
+    { ref = "live-render" },
     { ref = "live-report" },
-]
+] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -377,16 +377,28 @@ class _PoolHandler(BaseHTTPRequestHandler):
     instances: List[int] = []
     """Where the next sessions are put, in order. Instance 2 once it runs out."""
     pinned: Optional[Dict[str, int]] = None
-    """Sessions by key, to answer as a pool that forgets nothing. ``None`` knows them all."""
+    """Sessions by key, to answer 404 for any other. ``None`` knows them all."""
+    others: Optional[Dict[int, int]] = None
+    """Sessions of other callers by instance. Set, new ones go where a real pool puts them: to
+    the instance with the fewest, except the one the session is on. A tie goes to the lowest
+    number, where the real one draws."""
     closed: Set[int] = set()
     """Ports it names and nothing listens on."""
 
     @classmethod
     def put(cls, path: str) -> int:
         """Answer a rotation the way the pool does: the session is on an instance after it."""
-        instance = cls.instances.pop(0) if cls.instances else 2
+        key = path.split("/")[3]
+        if cls.others is not None and cls.pinned is not None:
+            load = dict(cls.others)
+            for held in cls.pinned.values():
+                load[held] += 1
+            load.pop(cls.pinned.get(key, -1), None)
+            instance = min(load, key=lambda number: (load[number], number))
+        else:
+            instance = cls.instances.pop(0) if cls.instances else 2
         if cls.pinned is not None:
-            cls.pinned[path.split("/")[3]] = instance
+            cls.pinned[key] = instance
         return instance
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
@@ -431,6 +443,7 @@ class _PoolHandler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         type(self).calls.append((f"DELETE {self.path}", {}))
         type(self).auth.append(self.headers.get("authorization") or "")
+        (type(self).pinned or {}).pop(self.path.split("/")[3], None)
         self.send_response(204)
         self.send_header("content-length", "0")
         self.end_headers()
@@ -452,6 +465,7 @@ def pool_api(monkeypatch: pytest.MonkeyPatch):
     _PoolHandler.session_port = 19602
     _PoolHandler.instances = []
     _PoolHandler.pinned = None
+    _PoolHandler.others = None
     server = HTTPServer(("127.0.0.1", 0), _PoolHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -558,6 +572,34 @@ class TestTorPool:
         assert handler.pinned[first.session_key] == 1
         second = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
         assert handler.pinned[second.session_key] == 3
+
+    def test_two_that_refused_are_not_offered_in_turn_for_ever(self, pool_api):
+        """Found live: the site went back to exits that had refused it, with seven untried.
+
+        The instances it had left had the fewest sessions, so the pool offered nothing else.
+        """
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 0, 2: 1, 3: 1}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        used = [0]
+        for _ in range(3):
+            moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+            used.append(handler.pinned[moved.session_key])
+            # Whatever was opened to find it is closed again, and so is the one it left.
+            assert set(handler.pinned) == {moved.session_key}
+        assert used == [0, 1, 2, 3]
+
+    def test_all_of_them_refused_still_serves(self, pool_api):
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 0, 2: 1}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        for _ in range(4):
+            moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+            assert set(handler.pinned) == {moved.session_key}
 
     def test_another_site_still_gets_that_instance(self, pool_api):
         api_url, handler = pool_api

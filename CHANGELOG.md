@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 
-- **A rotation in a tor-pool no longer ends on the exit it left.** The session that was moved was not the one used afterwards, and the pool could put the new one straight back. The new one is now assigned before it is used, off the instances that refused the site, and the old one is given up.
+- **A rotation in a tor-pool no longer ends on the exit it left.** The session that was moved was not the one used afterwards, and the pool could put the new one straight back. The new one is now assigned before it is used, off every instance that refused the site, and the old one is given up. The pool offers its emptiest instances first, which are often the ones just left, so those are kept occupied until another is found.
 - **A browser can go first through a tor-pool.** On a site already known to need one, a new process was told there was no address for the browser, because the pool gives a session its exit only with the first request. The session is now assigned when the browser needs it.
 - **A page that a browser could not load through a proxy counts as a dead exit**, and the next one is tried. It used to leave `get()` as a `ProtocolError`.
 - **The check page of Anubis is read as a challenge.** It arrives with a 200 and has none of Cloudflare's markers, so it was returned as the page. It is recognised by the challenge in it and not by its title, which is translated and which an article about Anubis can share.
@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on 
 - **The window for a person and `sign_in()` know a pass of Anubis**, also where the operator renamed its cookie. For other products the window still cannot tell, because they set the same cookies with a refusal.
 - **Cloudflare error 1010 is read as a refusal of the headers (layer 5), not of browser automation (layer 7).** Cloudflare documents it as a ban on the browser's signature and names Browser Integrity Check, which reads the headers and the `User-Agent`. The old reading advised a browser solver and, where one was configured, started every later run on that site with it. The address is still not rotated, and a repeated 1010 is not taken for Bot Management.
 - **A failure at the Wayback Machine is no longer taken for the site's answer.** With `archive=True`, its 503 used up every attempt without the live site being asked, its 429 was remembered as the site's rate limit, and its 404 was returned as the page. Each now moves on to the live site.
+- **`render()` with `wait_for` no longer returns a page without the element it waited for.** The page was read first and the selector looked for afterwards, so one that filled in between the two came back empty, without an error. This affected Chrome and Firefox.
 - **A folder named after a browser is no longer taken for one.** On Linux and macOS, a `google-chrome` directory on the `PATH` was returned by `find_chrome()`, and starting it failed even with a real browser further along.
 
 ## [1.16.0] - 2026-12-28

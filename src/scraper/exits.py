@@ -30,7 +30,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, FrozenSet, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
 from .layers import Layer, expand
 from .utils.url_tools import extract_host
@@ -40,9 +40,9 @@ logger = logging.getLogger(__name__)
 POOL_API_TIMEOUT = 5.0
 """Pool bookkeeping is never the critical path, so it gets a short leash."""
 
-_ASSIGN_TRIES = 10
-"""How often to ask a pool for an instance that suits the site. The pool picks at random, and
-with half of them unsuitable four tries were too few in one live run out of five."""
+_ASSIGN_TRIES = 15
+"""How often to ask a pool for an instance that suits the site. Enough to get past four that do
+not, each with two sessions fewer than the rest, in 99 of 100 simulated moves on a pool of ten."""
 
 _PORT_TIMEOUT = 1.0
 """Seconds to see whether anything listens on a port the pool named."""
@@ -501,14 +501,8 @@ class ExitPool:
     def _drop(self, lease: ExitLease) -> None:
         """Tell a pool we are finished with a session. Best-effort, like `report`."""
         self._forget_slot(lease)
-        spec = lease.spec
-        if not isinstance(spec, TorPoolSpec):
-            return
-        self._pool_request(
-            spec,
-            f"/api/sessions/{urllib.parse.quote(lease.session_key, safe='')}",
-            method="DELETE",
-        )
+        if isinstance(lease.spec, TorPoolSpec):
+            self._close(lease.spec, lease.session_key)
 
     def _forget_slot(self, lease: ExitLease) -> None:
         """Drop the concurrency gate of an address that cannot come back.
@@ -624,25 +618,48 @@ class ExitPool:
         And on one a browser can reach, where the pool names a port for that. Preferred, not
         promised. A pool where every instance has refused still has to serve, and one that
         answers with the same instance twice has no other.
+
+        The pool offers the instance with the fewest sessions, other than the one *key* is
+        on. Those this origin has just left are that, so two of them were offered in turn for
+        as long as it was asked. One offered again is therefore kept occupied by a session
+        that nothing uses, until the search is over.
         """
-        path = f"/api/sessions/{urllib.parse.quote(key, safe='')}/rotate"
         last: Optional[int] = None
-        for _ in range(_ASSIGN_TRIES):
-            body = self._pool_request(spec, path)
-            if body is None:
-                return False
-            instance = body.get("instance")
-            logger.debug("tor-pool put %s on instance %s", key, instance)
-            with self._lock:
-                rested = self._rested_at_locked(origin, _instance_name(spec, instance))
-            if instance == last:
-                break
-            last = instance
-            if rested is None:
-                port = _port_of(self._session(spec, key))
-                if not port or _listening(spec.url, port):
+        offered: Set[Optional[int]] = set()
+        stand_ins: List[str] = []
+        try:
+            for _ in range(_ASSIGN_TRIES):
+                body = self._place(spec, key)
+                if body is None:
+                    return False
+                instance = body.get("instance")
+                with self._lock:
+                    rested = self._rested_at_locked(origin, _instance_name(spec, instance))
+                if instance == last:
                     break
+                last = instance
+                if rested is None:
+                    port = _port_of(self._session(spec, key))
+                    if not port or _listening(spec.url, port):
+                        break
+                if instance in offered:
+                    stand_ins.append(_session_key())
+                    self._place(spec, stand_ins[-1])
+                offered.add(instance)
+        finally:
+            for stand_in in stand_ins:
+                self._close(spec, stand_in)
         return True
+
+    def _place(self, spec: TorPoolSpec, key: str) -> Optional[dict]:
+        """Have the pool put session *key* on an instance, another one if it has one."""
+        body = self._pool_request(spec, f"/api/sessions/{urllib.parse.quote(key, safe='')}/rotate")
+        logger.debug("tor-pool put %s on instance %s", key, (body or {}).get("instance"))
+        return body
+
+    def _close(self, spec: TorPoolSpec, key: str) -> None:
+        path = f"/api/sessions/{urllib.parse.quote(key, safe='')}"
+        self._pool_request(spec, path, method="DELETE")
 
     def _pool_request(
         self,

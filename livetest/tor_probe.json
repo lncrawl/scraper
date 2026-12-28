@@ -240,14 +240,6 @@
   "detail": ""
  },
  {
-  "url": "https://blume-verse.com/",
-  "status": 503,
-  "action": "retry",
-  "layer": null,
-  "layer_name": null,
-  "detail": "origin unavailable"
- },
- {
   "url": "https://www.botitranslation.com/",
   "status": 200,
   "action": "accept",
@@ -353,6 +345,14 @@
  },
  {
   "url": "https://demontranslations.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://divinedaolibrary.com/",
   "status": 200,
   "action": "accept",
   "layer": null,

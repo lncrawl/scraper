@@ -17,12 +17,14 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
 import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urlsplit
 
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE.parents[0] / "src"))
@@ -45,6 +47,9 @@ from scraper import (  # noqa: E402
     diagnose,
     safe_links,
 )
+from scraper.browser import SolveResult  # noqa: E402
+from scraper.browsers import pick_chromium  # noqa: E402
+from scraper.cdp import CdpSolver  # noqa: E402
 from scraper.exceptions import Exhausted, Impassable  # noqa: E402
 from scraper.layers import Layer  # noqa: E402
 from scraper.transport import (  # noqa: E402
@@ -52,6 +57,7 @@ from scraper.transport import (  # noqa: E402
     PlainTransport,
     stale_profile_warning,
 )
+from scraper.wire import PageNotLoaded  # noqa: E402
 
 # -- infrastructure ------------------------------------------------------------------
 
@@ -70,10 +76,22 @@ CLEAN_CF = "https://novelfull.net/"
 CHALLENGE = ""
 TURNSTILE = ""
 SCORED = ""
-IDENTITY_GATE = ""
-# Bans this machine's ASN outright (Cloudflare 1005), which is the only naturally
-# occurring layer-1 block in the whole corpus.
+# A page behind a password, on a server whose job is to answer that way. Not looked up: the two
+# sites that the probe once found answering 401 served everybody later the same day, so they
+# were hardly asking for a login.
+SIGN_IN = f"{ECHO}/basic-auth/user/password"
+# Bans whole networks (Cloudflare 1005), and has banned this machine's on some days. The only
+# naturally occurring layer-1 block in the corpus: on 2026-12-29 none of its 234 Cloudflare
+# hosts banned a Tor exit, this one included.
 ASN_BANNED = "https://www.readwn.com/"
+# Sites that challenge Tor and that a browser got into from a Tor exit on 2026-12-28. Pinned,
+# because the probe records who is challenged and not who can be passed.
+PASSABLE_OVER_TOR = (
+    "https://centralnovel.com/",
+    "https://skydemonorder.com/",
+    "https://docln.net/",
+    "https://sakuranovel.id/",
+)
 
 WORKDIR = HERE / "state"
 
@@ -144,7 +162,6 @@ def transport_wins(limit: int = 2) -> List[str]:
 CHALLENGE = pick(layer=9) or "https://www.webnovel.com/"
 TURNSTILE = pick(layer=10) or ""
 SCORED = pick(layer=12) or ""
-IDENTITY_GATE = pick(layer=19) or ""
 
 
 def serving(limit: int) -> List[str]:
@@ -549,36 +566,39 @@ def s07(result: Result) -> None:
 
 @scenario(
     "S08",
-    "An identity-provider gate raises immediately and is never retried",
+    "A sign-in gate raises immediately and is never retried",
     ["L19"],
     "The layer reads a secret. Retrying is an infinite loop against a wall, so a single "
     "request is spent and the message names the only legitimate route.",
-    IDENTITY_GATE,
+    SIGN_IN,
 )
 def s08(result: Result) -> None:
-    if not IDENTITY_GATE:
-        # Honest over convenient. No host in the corpus is presenting an
-        # identity-provider gate today, and substituting a hardcoded one would test
-        # whatever that host happens to do now rather than the layer.
-        result.verdict = "inconclusive"
-        result.error = "no host in the last probe is behind an identity-provider gate"
-        return
-    seen: List[str] = []
+    answers: List[int] = []
 
     class Counting(ImpersonateTransport):
         def send(self, method: str, url: str, **kwargs: Any):
-            seen.append(url)
-            return super().send(method, url, **kwargs)
+            response = super().send(method, url, **kwargs)
+            answers.append(response.status_code)
+            return response
 
-    transport = Counting()
-    with Scraper(config=live_config(transport=transport, remember=False)) as scraper:
+    raised: Optional[Exception] = None
+    with Scraper(config=live_config(transport=Counting(), remember=False)) as scraper:
         try:
-            scraper.get(IDENTITY_GATE)
-            result.check("an authenticated-only host must not appear to succeed", False)
-        except Impassable as exc:
-            result.check("raised as impassable", exc.layer is Layer.ACCESS, str(exc.layer))
-            result.check("the message names the legitimate route", "account" in str(exc), str(exc))
-            result.check("exactly one request was spent", len(seen) == 1, f"{len(seen)} request(s)")
+            scraper.get(SIGN_IN)
+        except (Exhausted, Impassable) as exc:
+            raised = exc
+
+    if 401 not in answers:
+        result.verdict = "inconclusive"
+        result.error = f"the server never asked for a login, it answered {answers or 'nothing'}"
+        return
+    result.check(
+        "raised as impassable",
+        isinstance(raised, Impassable) and raised.layer is Layer.ACCESS,
+        repr(raised) if raised else "returned as a page",
+    )
+    result.check("the message names the legitimate route", "account" in str(raised), str(raised))
+    result.check("exactly one request was spent", answers == [401], f"answers: {answers}")
 
 
 @scenario(
@@ -671,11 +691,16 @@ def s10(result: Result) -> None:
 # == tor-pool ========================================================================
 
 
-def pool_config(**overrides: Any) -> ScraperConfig:
-    return live_config(
-        exits=[TorPoolSpec(url=pool.SOCKS, api_url=POOL_API, token=pool.token())],
-        **overrides,
+def pool_config(report_failures: bool = True, **overrides: Any) -> ScraperConfig:
+    """Everything through the pool.
+
+    *report_failures* is for a scenario that leaves an exit which did nothing wrong. The pool
+    takes one that is reported out of service, for everybody who uses it.
+    """
+    spec = TorPoolSpec(
+        url=pool.SOCKS, api_url=POOL_API, token=pool.token(), report_failures=report_failures
     )
+    return live_config(exits=[spec], **overrides)
 
 
 @scenario(
@@ -726,32 +751,301 @@ def s12(result: Result) -> None:
     "Rotating moves the session to a different exit",
     ["L1"],
     "Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the "
-    "address behind it — and therefore the identity — is not.",
+    "address behind it — and therefore the identity — is not. The site is not sent back to "
+    "an exit it has left either.",
     TOR_CHECK,
     requires=pool.ready,
 )
 def s13(result: Result) -> None:
-    with Scraper(config=pool_config(remember=False)) as scraper:
+    moves = min(3, len(pool.instances()) - 1)
+    if moves < 1:
+        result.verdict = "inconclusive"
+        result.error = "the pool has one instance, so there is no other exit to move to"
+        return
+    # Only the moves made here, or a request that meets a dying exit would make one too.
+    config = pool_config(report_failures=False, remember=False, max_rotations=0)
+    with Scraper(config=config) as scraper:
+        addresses: List[str] = []
+
+        def fetch() -> None:
+            try:
+                answer = scraper.get_json(TOR_CHECK)
+            except Exhausted as exc:
+                addresses.append(f"no answer ({exc.layer.name if exc.layer else 'no layer'})")
+                return
+            addresses.append(answer["IP"])
+            result.check("egress is Tor", answer["IsTor"] is True, answer["IP"])
+
         key = scraper.memory.key(TOR_CHECK)
-        before_ip = scraper.get_json(TOR_CHECK)["IP"]
         before = scraper.exits.lease(key)
-
-        after = scraper.exits.rotate(key, Layer.IP_REPUTATION)
+        fetch()
+        first = pool.session(before.session_key).get("instance")
+        used = [] if first is None else [first]
+        for move in range(1, moves + 1):
+            after = scraper.exits.rotate(key, Layer.IP_REPUTATION)
+            result.check(
+                f"move {move}: same endpoint, new session and exit identifier",
+                before.spec.url == after.spec.url
+                and before.session_key != after.session_key
+                and before.exit_id != after.exit_id,
+                f"{before.exit_id} -> {after.exit_id}",
+            )
+            # Asked before anything is sent. This scenario used to compare only what the
+            # library says about itself, and passed while the session that was moved was not
+            # the one used afterwards. The pool then put that one wherever it liked, the exit
+            # just left included.
+            placed = pool.session(after.session_key).get("instance")
+            result.check(
+                f"move {move}: the pool has placed the session before its first request",
+                placed is not None,
+                f"instance {placed}",
+            )
+            used.append(placed)
+            fetch()
+            now = pool.session(after.session_key).get("instance")
+            if now != placed and pool.withdrawn(placed):
+                result.note(f"move {move}: withdrawn by the pool meanwhile", f"instance {placed}")
+            else:
+                result.check(f"move {move}: and the session is still there", now == placed, now)
+            before = after
         result.check(
-            "the endpoint URL is unchanged", before.spec.url == after.spec.url, after.spec.url
+            "no instance was used twice",
+            None not in used and len(set(used)) == len(used),
+            " -> ".join(map(str, used)),
+        )
+        # Evidence, not the assertion: without PIN_EXIT_RELAY one instance has several.
+        result.note("exit IPs", " -> ".join(addresses))
+        if result.verdict == "pass" and all(a.startswith("no answer") for a in addresses):
+            result.verdict = "inconclusive"
+            result.error = "none of the exits answered"
+
+
+def browser_through_pool() -> str:
+    """The precondition for sending a browser through the pool."""
+    if not pick_chromium():
+        return "no Chromium-family browser is installed"
+    return pool.ready_for_browser()
+
+
+@scenario(
+    "S32",
+    "A browser can be the first to use a tor-pool session",
+    ["L1"],
+    "A pool gives a session its exit with the first request, and a browser cannot name a "
+    "session. The exit is assigned before the browser starts, and the requests that follow "
+    "leave by the same one, without which no clearance would be worth anything.",
+    TOR_CHECK,
+    requires=browser_through_pool,
+)
+def s32(result: Result) -> None:
+    # Before anything is written down: a browser that ignored its proxy would report it.
+    privacy.learn()
+    solver = CdpSolver(settle=1.0)
+    real = solver.render
+    left_by: List[str] = []
+
+    def render(url: str, **kwargs: Any) -> Any:
+        left_by.append(str(kwargs.get("proxy") or "direct"))
+        return real(url, **kwargs)
+
+    solver.render = render  # type: ignore[method-assign]
+
+    # Nothing may move, or an exit that dies in between would look like the fault this is for.
+    config = pool_config(browser=solver, remember=False, max_rotations=0)
+    with Scraper(config=config) as scraper:
+        lease = scraper.exits.lease(scraper.memory.key(TOR_CHECK))
+        result.check("the pool has not seen the session yet", pool.session(lease.session_key) == {})
+        try:
+            page = scraper.render(TOR_CHECK, timeout=45.0)
+        except PageNotLoaded as exc:
+            # An exit that is down is not the library's doing. A port nobody listens on is.
+            port = urlsplit(left_by[-1]).port or 0
+            result.check("the port the browser was given is open", pool.listening(port), port)
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = f"this Tor exit did not load the page: {exc}"
+            return
+
+        found = re.search(r'\{[^{}]*"IsTor"[^{}]*\}', page)
+        seen = json.loads(found.group(0)) if found else {}
+        result.check("the browser left by a Tor exit", seen.get("IsTor") is True, seen or page)
+
+        now = pool.session(lease.session_key)
+        result.check(
+            "the session is on the instance the browser left by",
+            urlsplit(left_by[-1]).port == now.get("session_port"),
+            f"browser by {left_by[-1]}, session on {now.get('session_port')}",
+        )
+        if result.verdict != "pass":
+            return
+        try:
+            answer = scraper.get_json(TOR_CHECK)
+        except Exhausted as exc:
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = f"this Tor exit stopped answering after the browser: {exc}"
+            return
+        result.check("the requests after it leave by Tor too", answer["IsTor"] is True, answer)
+        after = pool.session(lease.session_key)
+        if after.get("instance") != now["instance"] and pool.withdrawn(now["instance"]):
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = "the pool took the exit out of service during the run"
+            return
+        result.check(
+            "and by the same instance",
+            after.get("requests", 0) > 0 and after.get("instance") == now.get("instance"),
+            f"instance {after.get('instance')}, {after.get('requests', 0)} request(s) counted",
+        )
+        pinned = any(
+            row["id"] == now.get("instance") and row.get("pinned_exit") for row in pool.instances()
+        )
+        same = f"{seen.get('IP')} and {answer['IP']}"
+        if pinned:
+            result.check("and the same exit address", seen.get("IP") == answer["IP"], same)
+        else:
+            result.note("exit addresses, which may differ without PIN_EXIT_RELAY", same)
+
+
+def challenged_over_tor() -> str:
+    """The first of `PASSABLE_OVER_TOR` that challenges a Tor exit right now, or `""`."""
+    config = pool_config(report_failures=False, remember=False, max_attempts=1)
+    with Scraper(config=config) as scraper:
+        for url in PASSABLE_OVER_TOR:
+            try:
+                scraper.get(url)
+            except Exhausted as exc:
+                if exc.layer in (Layer.MANAGED_CHALLENGE, Layer.TURNSTILE):
+                    return url
+    return ""
+
+
+@scenario(
+    "S33",
+    "A browser refused on one Tor exit is sent to the next and earns a clearance there",
+    ["L1", "L9"],
+    "The move that S27 makes only where the direct connection is refused, so on most networks "
+    "never. The first exit is taken as refused without starting a browser, or a lucky one "
+    "would leave the move untested. Everything after it is real: another exit, a browser that "
+    "passes there, and pages served from that exit without a second browser.",
+    "looked up over Tor",
+    requires=browser_through_pool,
+)
+def s33(result: Result) -> None:
+    ports = pool.browser_ports()
+    if len(ports) < 2:
+        result.verdict = "inconclusive"
+        result.error = "a browser can reach one exit of the pool, so there is no next one"
+        return
+    target = challenged_over_tor()
+    if not target:
+        result.verdict = "inconclusive"
+        result.error = "none of the sites it knows is challenging Tor right now"
+        return
+    result.target = target
+
+    solver = CdpSolver(settle=4.0)
+    real = solver.solve
+    tried: List[str] = []
+    passed: List[str] = []
+
+    def solve(url: str, **kwargs: Any) -> SolveResult:
+        tried.append(str(kwargs.get("proxy") or "direct"))
+        if len(tried) == 1:
+            return SolveResult(cookies={}, user_agent="")
+        outcome = real(url, **kwargs)
+        if "cf_clearance" in outcome.cookies:
+            passed.append(tried[-1])
+        return outcome
+
+    solver.solve = solve  # type: ignore[method-assign]
+
+    # About one exit in three lets a browser in, so there are five to try after the first. One
+    # that does so takes about 17s, and waiting longer for the others only costs time.
+    config = pool_config(
+        report_failures=False,
+        browser=solver,
+        remember=False,
+        max_attempts=7,
+        max_rotations=5,
+        solve_timeout=30.0,
+    )
+    with Scraper(config=config) as scraper:
+        refused = ""
+        try:
+            first = scraper.get(target)
+        except Exhausted as exc:
+            refused = str(exc)
+        if not refused and not tried:
+            result.verdict = "inconclusive"
+            result.error = "the exit this run was given is not challenged, so no browser was needed"
+            return
+
+        if not refused and len(tried) == 1:
+            result.verdict = "inconclusive"
+            result.error = "the exit it moved to is not challenged, so no browser was needed there"
+            return
+
+        result.check(
+            "another exit was tried after the first was refused",
+            len(set(tried)) > 1,
+            " -> ".join(tried),
         )
         result.check(
-            "the exit identifier changed",
-            before.exit_id != after.exit_id,
-            f"{before.exit_id} -> {after.exit_id}",
+            "no exit was tried twice while there were others",
+            len(set(tried)) >= min(len(tried), len(ports)),
+            f"{len(tried)} tries on {len(set(tried))} exits, {len(ports)} open",
         )
-        result.check("the session key changed", before.session_key != after.session_key)
+        if refused:
+            result.note("stopped", refused)
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = "every exit that was tried refused the browser"
+            return
 
-        after_ip = scraper.get_json(TOR_CHECK)["IP"]
-        result.note("exit IP before/after", f"{before_ip} -> {after_ip}")
-        # Pools of a handful of instances can legitimately land on the same exit again,
-        # so the identifier changing is the assertion and the IP is evidence.
-        result.check("egress is still Tor", scraper.get_json(TOR_CHECK)["IsTor"] is True)
+        if not passed:
+            result.note("served", f"HTTP {first.status_code} by an exit that is not challenged")
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = "the last exit is not challenged, so no clearance was earned"
+            return
+
+        earned = len(tried)
+        tier = scraper.knows(target).tier
+        result.check(
+            "the challenged page was retrieved with the clearance",
+            first.status_code == 200 and tier == "clearance",
+            f"HTTP {first.status_code}, {len(first.content)} bytes, by {tier or 'no tier'}",
+        )
+        key = scraper.memory.key(target)
+        lease = scraper.exits.lease(key)
+        held = pool.session(lease.session_key)
+        if not held and pool.withdrawn(ports.get(urlsplit(tried[-1]).port or 0)):
+            if result.verdict == "pass":
+                result.verdict = "inconclusive"
+                result.error = "the pool took the exit out of service during the run"
+            return
+        result.check(
+            "requests stay on the exit that earned the clearance",
+            urlsplit(tried[-1]).port == held.get("session_port"),
+            f"browser by {tried[-1]}, session on {held.get('session_port')}",
+        )
+        for index in range(2):
+            try:
+                again = scraper.get(target)
+            except Exhausted as exc:
+                again, refused = None, str(exc)
+            if again is None or scraper.exits.lease(key).session_key != lease.session_key:
+                result.note(f"reuse #{index + 1}", refused or "moved to another exit")
+                if result.verdict == "pass":
+                    result.verdict = "inconclusive"
+                    result.error = "the exit stopped serving after the browser had passed on it"
+                return
+            result.check(
+                f"reuse #{index + 1} served without a new browser",
+                again.status_code == 200 and len(tried) == earned,
+                f"HTTP {again.status_code}, {len(tried) - earned} new",
+            )
 
 
 @scenario(
@@ -1315,7 +1609,10 @@ def s28(result: Result) -> None:
     )
     if verdict.layer is not Layer.IP_REPUTATION:
         result.verdict = "inconclusive"
-        result.error = f"the host is not banning this network right now: {verdict}"
+        result.error = (
+            f"the host does not ban this network ({verdict}), and no other is known to ban one - "
+            "try over a VPN, see livetest/README.md"
+        )
         result.note("observed", str(verdict))
         return
 

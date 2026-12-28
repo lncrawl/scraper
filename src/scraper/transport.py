@@ -637,8 +637,8 @@ class PlainTransport(Transport):
 
     Provided for unprotected hosts, localhost, and tests. It is not a fallback for
     a protected site: it names itself ``python-requests``, its ClientHello reads as
-    Python and it speaks HTTP/1.1. Of 210 live sites, 102 served a client like this one
-    and 158 served a browser profile.
+    Python and it speaks HTTP/1.1. Of 207 live sites, 125 served a client like this one
+    and 165 served a browser profile.
     """
 
     name = "plain"

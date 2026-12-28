@@ -4,7 +4,7 @@
 two things at once: how they connect, and what their headers say, because `requests`
 announces itself as `python-requests` and a browser profile brings a browser's
 `User-Agent`, client hints and `Accept` values. This separates the two. Every host gets
-five requests, one for each arm:
+seven requests, one for each arm. The first five are the experiment:
 
     PP   Python connection (requests: OpenSSL, HTTP/1.1), Python headers
     PU   the same, with only the `User-Agent` changed to the browser's
@@ -12,17 +12,26 @@ five requests, one for each arm:
     BP   browser connection (curl_cffi), Python headers
     BB   browser connection, browser headers: the profile as it is normally used
 
-The five go out in a random order with a pause between them, so that being refused once
-cannot favour one arm. The first-contact headers of `probe.py` are on all of them. A host
-counts as live when at least one arm got something other than silence, a parked domain or
-an empty page, which is a rule that looks at all arms alike.
+The other two ask what it is about Python's headers that is refused:
 
-    uv run --with brotli --with zstandard python livetest/header_control.py [limit]
-    uv run python livetest/header_control.py --report      # no network
-    uv run python livetest/header_control.py --wire        # what each arm sends, locally
+    PS   `requests` as it comes, without the first-contact headers the others carry
+    PN   as PP, with a `User-Agent` that names neither a library nor a browser
 
-The two extra packages let `requests` decode what the browser's `Accept-Encoding` invites.
-Writes livetest/header_control.json.
+The seven go out in a random order with a pause between them, so that being refused once
+cannot favour one arm. The first-contact headers of `probe.py` are on all but PS. A host
+counts as live when at least one of the five got something other than silence, a parked
+domain or an empty page, which is a rule that looks at all of them alike.
+
+    uv run --with brotli --with backports.zstd python livetest/header_control.py [limit]
+    uv run python livetest/header_control.py --report [file]   # no network
+    uv run python livetest/header_control.py --wire            # what each arm sends, locally
+
+The two extra packages let `requests` decode what the browser's `Accept-Encoding` invites,
+and the run does not start until it has seen every arm decode both. The first recording,
+header_control_first.json, was made without that check, and its PB arm could not read the
+pages that came back as zstd.
+
+Writes livetest/header_control.json. With a limit it only prints.
 """
 
 from __future__ import annotations
@@ -55,6 +64,8 @@ from scraper.pacing import Trail  # noqa: E402
 urllib3.disable_warnings()
 
 OUT = HERE / "header_control.json"
+# The first recording, which also holds the list of hosts.
+FIRST = HERE / "header_control_first.json"
 PROFILE = "chrome"
 TIMEOUT = 15.0
 WORKERS = 60
@@ -62,6 +73,10 @@ PAUSE = 1.5
 PEEK = 48 * 1024
 SEED = 20261229
 ARMS = ("PP", "PU", "PB", "BP", "BB")
+SIDE = ("PS", "PN")
+NAMED = "my-app/1.0"
+# "ok", compressed both ways that a browser accepts and stock `requests` does not.
+PACKED = {"br": bytes.fromhex("8b00806f6b03"), "zstd": bytes.fromhex("28b52ffd20021100006f6b")}
 PARKED = re.compile(
     r"[?&]ch=1&(?:amp;)?js=|parklogic|/lander\b|//ww\d+\.|domain registration has expired"
     r"|domain (?:name )?is for sale|buy this domain",
@@ -77,16 +92,20 @@ LOCKS: Dict[str, threading.Lock] = collections.defaultdict(threading.Lock)
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
-    """Records the headers it is sent. Used to read a profile's headers off the wire."""
+    """Records the headers it is sent, and answers "ok" in the encoding the path names."""
 
     seen: List[List[Tuple[str, str]]] = []
 
     def do_GET(self) -> None:
         Echo.seen.append(list(self.headers.items()))
+        encoding = self.path.strip("/")
+        body = PACKED.get(encoding, b"ok")
         self.send_response(200)
-        self.send_header("Content-Length", "2")
+        if encoding in PACKED:
+            self.send_header("Content-Encoding", encoding)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"ok")
+        self.wfile.write(body)
 
     def log_message(self, *args: Any) -> None:
         pass
@@ -108,7 +127,20 @@ def default_headers() -> Dict[str, List[Tuple[str, str]]]:
     # The echo server speaks plain HTTP, where curl offers h2c. No HTTPS request carries that.
     skip = {"host", "connection", "upgrade", "http2-settings"}
     plain, browser = ([(k, v) for k, v in h if k.lower() not in skip] for h in Echo.seen)
+    # The extra packages make `requests` offer what they decode. As installed, it does not.
+    plain = [(k, "gzip, deflate" if k == "Accept-Encoding" else v) for k, v in plain]
     return {"P": plain, "B": browser}
+
+
+def check_decoding(own: Dict[str, List[Tuple[str, str]]]) -> None:
+    """Stop unless every arm reads a compressed page, which would otherwise pass for served."""
+    server, url = echo_server()
+    for arm in ARMS + SIDE:
+        for encoding in PACKED:
+            body = send(arm, url + encoding, own, {}).content
+            if body != b"ok":
+                sys.exit(f"{arm} cannot decode {encoding}: run this with the packages named above")
+    server.shutdown()
 
 
 def merged(own: List[Tuple[str, str]], nav: Dict[str, str]) -> Dict[str, str]:
@@ -119,12 +151,15 @@ def merged(own: List[Tuple[str, str]], nav: Dict[str, str]) -> Dict[str, str]:
     return out
 
 
+def agent(arm: str, own: Dict[str, List[Tuple[str, str]]]) -> str:
+    if arm == "PN":
+        return NAMED
+    return dict(own["B" if arm[1] in "UB" else "P"])["User-Agent"]
+
+
 def send(arm: str, url: str, own: Dict[str, List[Tuple[str, str]]], nav: Dict[str, str]) -> Any:
-    if arm == "PU":
-        agent = dict(own["B"])["User-Agent"]
-        headers = {**merged(own["P"], nav), "User-Agent": agent}
-    else:
-        headers = merged(own[arm[1]], nav)
+    headers = merged(own["B" if arm[1] == "B" else "P"], {} if arm == "PS" else nav)
+    headers["User-Agent"] = agent(arm, own)
     if arm[0] == "P":
         with requests.Session() as session:
             session.headers.clear()
@@ -142,7 +177,7 @@ def kind(status: int, action: str, url: str, body: str, title: str, words: int) 
         return "parked"
     if action == "solve" or (small and INTERSTITIAL.search(title)):
         return "challenge"
-    if status == 200 and len(body) < 2048 and not title and not words:
+    if status == 200 and len(body) < 2048 and not title and words < 5:
         return "blank"
     if status == 200:
         return "served" if action == "accept" else "other"
@@ -161,7 +196,7 @@ def one(arm: str, url: str, own: Dict[str, List[Tuple[str, str]]]) -> Dict[str, 
             headers=headers,
             body=body,
             url=url,
-            user_agent=dict(own["P" if arm in ("PP", "BP") else "B"])["User-Agent"],
+            user_agent=agent(arm, own),
         )
         found = TITLE.search(body)
         title = " ".join(found[1].split())[:80] if found else ""
@@ -188,7 +223,7 @@ def host(entry: Tuple[int, str], own: Dict[str, List[Tuple[str, str]]]) -> Dict[
 
 
 def ask(index: int, url: str, own: Dict[str, List[Tuple[str, str]]]) -> Dict[str, Any]:
-    order = list(ARMS)
+    order = list(ARMS + SIDE)
     random.Random(SEED + index).shuffle(order)
     out: Dict[str, Any] = {"url": url, "order": order}
     for position, arm in enumerate(order):
@@ -227,11 +262,14 @@ def report(data: Dict[str, Any]) -> None:
     }
     for name, group in groups.items():
         print(f"\n{name}: {len(group)}")
-        for arm in ARMS:
+        arms = ARMS + tuple(arm for arm in SIDE if arm in rows[0])
+        for arm in arms:
             kinds = collections.Counter(r[arm]["kind"] for r in group)
             print(f"  {arm}  {100 * kinds['served'] / max(1, len(group)):.0f}%  {dict(kinds)}")
-        pairs = "BB-PP PB-PP BP-PP BB-PB BB-BP PU-PP PB-PU".split()
+        pairs = "BB-PP PB-PP BP-PP BB-PB BB-BP PU-PP PB-PU PP-PS PN-PP PU-PN".split()
         for a, b in (pair.split("-") for pair in pairs):
+            if a not in arms or b not in arms:
+                continue
             only_a = sum(served(r[a]) and not served(r[b]) for r in group)
             only_b = sum(served(r[b]) and not served(r[a]) for r in group)
             print(
@@ -242,20 +280,22 @@ def report(data: Dict[str, Any]) -> None:
 def main() -> None:
     args = sys.argv[1:]
     if "--report" in args:
-        report(json.loads(OUT.read_text(encoding="utf-8")))
+        named = [pathlib.Path(a) for a in args if a != "--report"]
+        report(json.loads((named or [OUT])[0].read_text(encoding="utf-8")))
         return
     own = default_headers()
     if "--wire" in args:
         server, url = echo_server()
-        for arm in ARMS:
+        for arm in ARMS + SIDE:
             Echo.seen.clear()
             send(arm, url, own, Trail().headers("https://example.org/"))
             print(arm, *(f"    {k}: {v[:90]}" for k, v in Echo.seen[0]), sep="\n")
         server.shutdown()
         return
-    # The hosts `probe.py` recorded, so that the two can be compared. The committed run used
-    # the 315 that `probe.json` listed in August 2026, before the host list was rebuilt.
-    urls = [r["url"] for r in json.loads((HERE / "probe.json").read_text(encoding="utf-8"))]
+    check_decoding(own)
+    # The hosts of the first recording, so that the two can be compared. They are the ones
+    # `probe.json` listed before the host list was rebuilt.
+    urls = [r["url"] for r in json.loads(FIRST.read_text(encoding="utf-8"))["rows"]]
     urls = urls[: int(args[0])] if args else urls
     started = time.monotonic()
     with futures.ThreadPoolExecutor(WORKERS) as pool:
@@ -268,7 +308,8 @@ def main() -> None:
         "headers": {k: dict(v) for k, v in own.items()},
         "rows": rows,
     }
-    OUT.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    if not args:
+        OUT.write_text(json.dumps(data, indent=1), encoding="utf-8")
     print(f"{time.monotonic() - started:.0f}s")
     report(data)
 

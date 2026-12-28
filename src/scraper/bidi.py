@@ -529,10 +529,12 @@ class BidiSolver(BrowserSolver):
                 pause(self._settle, signal)
             announced = headless
             while True:
+                # Asked before the page is read. The other way round, a page that fills in
+                # between the two is returned as it was while it was still empty.
+                there = wait_for is None or browser.has(wait_for)
                 content = browser.content()
-                if not is_still_challenged(content):
-                    if wait_for is None or browser.has(wait_for):
-                        return RenderedPage(content, browser.location())
+                if there and not is_still_challenged(content):
+                    return RenderedPage(content, browser.location())
                 blocked = is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:

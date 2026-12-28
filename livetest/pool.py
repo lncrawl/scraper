@@ -24,7 +24,10 @@ appeared to refuse Tor. An explicit `TORPOOL_TOKEN` still wins, for a real deplo
 from __future__ import annotations
 
 import os
-from typing import Dict
+import socket
+import uuid
+from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 import requests
 
@@ -96,10 +99,74 @@ def jwt() -> str:
     return str(reply.json()["token"])
 
 
-def get(path: str) -> object:
+def _call(method: str, path: str) -> requests.Response:
     credential = jwt()
     headers = {"Authorization": f"Bearer {credential}"} if credential else {}
-    return requests.get(f"{API}{path}", headers=headers, timeout=10).json()
+    return requests.request(method, f"{API}{path}", headers=headers, timeout=10)
+
+
+def get(path: str) -> object:
+    return _call("GET", path).json()
+
+
+def session(key: str) -> Dict[str, Any]:
+    """What the pool knows about one session, or `{}` when it has never seen it.
+
+    Read from the pool rather than from the library, which is what is being tested.
+    """
+    reply = _call("GET", f"/api/sessions/{key}")
+    if reply.status_code == 404:
+        return {}
+    reply.raise_for_status()
+    return dict(reply.json())
+
+
+def _rows() -> List[Dict[str, Any]]:
+    return list(_call("GET", "/api/instances").json())
+
+
+def instances() -> List[Dict[str, Any]]:
+    """The instances that can take traffic now."""
+    return [row for row in _rows() if row.get("ready")]
+
+
+def withdrawn(instance: Any) -> bool:
+    """Whether the pool has lately taken *instance* out of service for a failure.
+
+    It takes the sessions off it as well, at any moment and on any caller's report, so one
+    that is missing there is not the library's doing.
+    """
+    states = {row["id"]: (row.get("health") or {}).get("state") for row in _rows()}
+    return states.get(instance) in ("quarantined", "remediating", "probation")
+
+
+def listening(port: int) -> bool:
+    """Whether anything answers on *port* of the pool's host."""
+    try:
+        with socket.create_connection((urlsplit(SOCKS).hostname or "", port), timeout=1.0):
+            return True
+    except OSError:
+        return False
+
+
+def browser_ports() -> Dict[int, int]:
+    """The ports a browser can use from here, each with its instance. Empty when none is open.
+
+    The pool says which port a session is on and not where they start, so a session is
+    made for the question and dropped again. Its name is new each time, or two scripts
+    running at once would drop each other's.
+    """
+    key = f"livetest-{uuid.uuid4().hex[:12]}"
+    try:
+        _call("POST", f"/api/sessions/{key}/rotate")
+        found = session(key)
+    finally:
+        _call("DELETE", f"/api/sessions/{key}")
+    if not found.get("session_port"):
+        return {}
+    base = int(found["session_port"]) - int(found["instance"])
+    found_ports = {base + row["id"]: row["id"] for row in instances()}
+    return {port: instance for port, instance in found_ports.items() if listening(port)}
 
 
 def token() -> str:
@@ -142,6 +209,19 @@ def ready() -> str:
         token()
     except Exception as exc:  # noqa: BLE001 - the reason is the payload
         return f"tor-pool credential unavailable: {exc}"
+    return ""
+
+
+def ready_for_browser() -> str:
+    """`""` when a browser on this machine can leave by the pool, otherwise the reason."""
+    blocked = ready()
+    if blocked:
+        return blocked
+    if not browser_ports():
+        return (
+            f"tor-pool at {API} has no port a browser can use from here - set "
+            "SESSION_PORT_BASE and publish one port per instance, see livetest/README.md"
+        )
     return ""
 
 

@@ -32,6 +32,7 @@ from scraper import (  # noqa: E402
     ScraperConfig,
     TorPoolSpec,
 )
+from scraper.browsers import pick_chromium  # noqa: E402
 from scraper.cdp import CdpSolver  # noqa: E402
 from scraper.diagnosis import diagnose  # noqa: E402
 from scraper.exceptions import Exhausted, Impassable  # noqa: E402
@@ -97,8 +98,13 @@ def main() -> None:
     error = ""
 
     target = ""
-    for url in CANDIDATES:
-        state = confirm_direct_is_blocked(url)
+    no_browser = "" if pick_chromium() else "no Chromium-family browser is installed"
+    for url in [] if no_browser else CANDIDATES:
+        try:
+            state = confirm_direct_is_blocked(url)
+        except Exception as exc:  # noqa: BLE001 - an unreachable candidate is not a finding
+            note(out, f"{url} is unreachable", type(exc).__name__)
+            continue
         note(out, f"direct tier against {url}", state)
         if state["action"] == "solve":
             target = url
@@ -116,10 +122,10 @@ def main() -> None:
             "verdict": "inconclusive",
             "seconds": round(time.monotonic() - started, 2),
             "steps": out,
-            "error": "no candidate host was challenging the direct tier on this run",
+            "error": no_browser or "no candidate host was challenging the direct tier on this run",
         }
         (HERE / "clearance.json").write_text(json.dumps([result], indent=1))
-        print("inconclusive: nothing was challenging right now")
+        print(f"inconclusive: {result['error']}")
         return
 
     solver = CdpSolver(settle=4.0)

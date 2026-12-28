@@ -142,8 +142,8 @@ AREAS = [
     ("Transport — layers 2–5", ["S01", "S02", "S03"]),
     ("Diagnosis", ["S05", "S06", "S07", "S08", "S09", "S24", "S25", "S31"]),
     ("Behaviour — layer 8", ["S04", "S10", "S16", "S20", "S21"]),
-    ("Addresses and tor-pool — layer 1", ["S11", "S12", "S13", "S14", "S15", "S26", "S28"]),
-    ("The ladder", ["S17", "S23", "S27"]),
+    ("Addresses and tor-pool — layer 1", ["S11", "S12", "S13", "S14", "S15", "S26", "S28", "S32"]),
+    ("The ladder", ["S17", "S23", "S27", "S33"]),
     ("Rendering — when the HTML is not the content", ["S30"]),
     ("Identity and content safety", ["S18", "S19", "S22"]),
 ]
@@ -473,10 +473,11 @@ assertions and the values observed.</p>
 <pre>uv run poe live-probe    # classify every host in targets.json (~2 min)
 uv run poe live-tor      # classify Cloudflare hosts through tor-pool
 uv run poe live          # run every scenario
+uv run poe live-clearance # S27, needs a real Chrome
+uv run poe live-render   # S30, needs a real Chrome
 uv run poe live-report   # rebuild this page
 
-# the clearance tier needs a real Chrome
-uv run python livetest/clearance.py</pre>
+uv run poe live-all      # all of these in order</pre>
 <p>Requirements and the politeness rules are in
 <code>livetest/README.md</code>. Targets are looked up from the probe rather than
 hardcoded, because site configuration moves: one host in this corpus switched from

@@ -77,7 +77,7 @@ Three concrete behaviours fall straight out of it.
 fingerprinting and the request headers all read emitted artifacts, and a client built to
 reproduce one browser's network stack answers all of them in a single call. So
 `scraper.layers.expand` closes any reach set over the group. They are still separate checks,
-and they do not pass or fail together: over 210 live sites the `User-Agent` alone made most of
+and they do not pass or fail together: over 207 live sites the `User-Agent` alone made most of
 the difference, and the connection counted only once the headers were right. The numbers are in
 [layers.md](layers.md#layers-2-to-5-one-tool-several-checks).
 

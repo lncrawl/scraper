@@ -18,10 +18,16 @@ republishes it whenever a rebuilt `report.html` lands on `main`.
 uv run poe live-targets    # rebuild the host list from lncrawl's published sources
 uv run poe live-probe      # classify all ~430 hosts, two clients each (~2 min)
 uv run poe live-tor        # classify Cloudflare hosts through tor-pool (~2 min)
-uv run poe live            # every scenario (~2 min)
+uv run poe live            # every scenario in scenarios.py (3 to 5 min)
+uv run poe live-clearance  # a real browser solves a challenge, S27 (~1 min)
+uv run poe live-render     # a real browser builds a page, S30 (~1 min)
 uv run poe live-report     # rebuild report.html
-uv run poe live-all        # probe + tor + scenarios + report
+uv run poe live-all        # all of the above except live-targets (10 to 15 min)
 ```
+
+`live-all` leaves out `headless.py` and `solvers.py`, which take about 35 minutes together. It goes
+on past a step that fails and says so at the end. Without a tor-pool that step is `live-tor`, which
+keeps its last recording, and the scenarios that need the pool are `inconclusive`.
 
 One scenario at a time, which is what you want while iterating:
 
@@ -29,7 +35,7 @@ One scenario at a time, which is what you want while iterating:
 uv run python livetest/scenarios.py S05 S14
 ```
 
-The browser tier runs separately, under its own interpreter — see below.
+S27 and S30 are scripts of their own and take no scenario names.
 
 ## What each file is
 
@@ -39,12 +45,13 @@ The browser tier runs separately, under its own interpreter — see below.
 | `where.py` | Prints the country the sites see this machine in and the clock it runs on, and warns when the two do not go together. The scripts whose results depend on the address say it first. Never written to a file. |
 | `targets.py` | Lists the sites of [lncrawl/sources](https://github.com/lncrawl/sources), from its published archive or from a checkout named by `LNCRAWL_SOURCES`. Leaves out sites that are turned off, and all but five blogs each on WordPress.com and Blogspot. |
 | `probe.py` | Hits every host with a plain **and** an impersonated client, and records the library's own diagnosis of each response. The pairing is the measurement. |
-| `header_control.py` | Separates what `probe.py` changes together. Every host gets five requests: a Python or a browser connection, each with Python's or a browser's headers, and a Python connection with only the `User-Agent` replaced. `--report` re-reads the recorded run offline, and `--wire` prints what each request sends without leaving the machine. |
-| `header_control.json` | Its recorded run, and the main experiment in the [white paper](../whitepaper/README.md). It covers the 315 hosts `probe.json` listed in August 2026, before the host list was rebuilt, so running the script again measures a different list and overwrites this one. |
+| `header_control.py` | Separates what `probe.py` changes together. Every host gets seven requests: a Python or a browser connection, each with Python's or a browser's headers, a Python connection with only the `User-Agent` replaced, by a browser's or by a made-up one, and `requests` as it comes. `--report` re-reads the recorded run offline, and `--wire` prints what each request sends without leaving the machine. |
+| `header_control.json` | Its recorded run, and the main experiment in the [white paper](../whitepaper/README.md). It covers the 315 hosts `probe.json` listed in August 2026, before the host list was rebuilt. Running the script again uses the same hosts and overwrites this file. |
+| `header_control_first.json` | The first run, from another address and with five requests per host. The script takes its list of hosts from here, and the paper compares the two runs. |
 | `tor_probe.py` | The same classification through the local tor-pool, on one sticky session. |
 | `scenarios.py` | The scenarios. Each declares the layers it exercises and what a pass proves. |
-| `clearance.py` | The browser tier. Separate because it needs a different Python and a real Chrome. |
-| `render.py` | `render_soup()` against a real single-page application. Same requirements as `clearance.py`. |
+| `clearance.py` | S27, the browser tier. Goes direct first, and through the tor-pool if the browser is refused there. Needs a real Chrome. |
+| `render.py` | S30, `render_soup()` against a real single-page application. Needs a real Chrome. |
 | `headless.py` | Headed vs headless over a corpus of hosts that actually challenge. Holds the runs that retired the WebGL and virtual-display advice; `--report` re-reads them offline. |
 | `solvers.py` | Solvers against the same hosts, alternating. The merge gate for a new backend: one quietly worse at clearing is invisible from a green unit run. One-armed until a second lands. |
 | `bidi-gate.json` | Data only, no script. Whether a WebDriver BiDi Firefox clears — run by hand before any Firefox backend existed, so the question was answered before the code was written. Its six-host sample overstates one finding; `bidi-corpus.json` supersedes it. |
@@ -69,7 +76,11 @@ Setting the browser's time zone to match did not help, so it is the address that
 S27 goes on to the tor-pool when that happens, and passes there if one of up to four exits lets
 the browser in. About one in three did.
 
-**tor-pool** on `127.0.0.1` for the exit scenarios (S11–S16, S29). They report
+S28 is the exception. It needs a network that `readwn.com` bans, and a home connection is usually
+not one, nor were ten Tor exits. It is `inconclusive` there, and can be recorded over a VPN by
+itself: `uv run python livetest/scenarios.py S28`.
+
+**tor-pool** on `127.0.0.1` for the exit scenarios (S11–S16, S29, S32, S33). They report
 `inconclusive` with the reason when it is absent, and never run without it. Its API is looked
 for on port 8080, which the command below publishes, and on 8183, where lightnovel-crawler's
 compose file puts it. Set `TORPOOL_API` for anywhere else.
@@ -81,6 +92,8 @@ docker run -d --name tor-pool -p 127.0.0.1:8080:8080 -p 127.0.0.1:9250:9250 \
 ```
 
 The ports from 19600 are for a browser, one per instance. Publish as many as the pool is large.
+S32 and S33 send a browser through them and are `inconclusive` when none can be reached. S33 needs
+two or more, and does better with ten: about one exit in three lets a browser in.
 
 That is all the setup there is. `AUTH_DISABLED=true` turns off every credential check —
 both ports are on `127.0.0.1`, so a token to talk to a container on this machine is
@@ -107,14 +120,14 @@ open pool accepts the wrong token and the scenario would report the inverse of w
 measures. It reports `inconclusive` with that reason instead; run it with
 `AUTH_DISABLED=false`.
 
-**A real Chrome**, for `clearance.py`, `render.py`, `headless.py` and `solvers.py` —
+**A real Chrome**, for S32 and S33, `clearance.py`, `render.py`, `headless.py` and `solvers.py` —
 and a real Firefox for `solvers.py`'s second arm.
 No separate interpreter any more — the solver runs on every Python this package
 supports, which is why it replaced the driver library that did not:
 
 ```bash
-uv run python livetest/clearance.py
-uv run python livetest/render.py
+uv run poe live-clearance
+uv run poe live-render
 uv run python livetest/headless.py       # ~25 min; --report is offline
 uv run python livetest/solvers.py        # ~10 min
 ```
