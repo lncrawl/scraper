@@ -139,7 +139,11 @@ and its profile: a Firefox session cap says nothing about Chrome. So a Firefox s
 Chrome solve may run at the same time, and two Firefox solves may not.
 """
 
-_SOLVED_COOKIES = ("cf_clearance", "__cf_bm", "cf_chl_rc_ni")
+CLEARANCE_COOKIE = "cf_clearance"
+"""The cookie that says a visitor was let through. The others below come with it, and one of
+them comes with the challenge page as well."""
+
+_SOLVED_COOKIES = (CLEARANCE_COOKIE, "__cf_bm", "cf_chl_rc_ni")
 
 HEADLESS_TOKEN = "HeadlessChrome/"
 """The substring a headless Chrome puts in its own User-Agent.
@@ -491,6 +495,21 @@ class BrowserCookie(NamedTuple):
     expires: float
 
 
+def cookie_reaches(domain: str, hosts: Iterable[str]) -> bool:
+    """Whether a browser sends a cookie of *domain* to one of *hosts*."""
+    domain = domain.lower().lstrip(".")
+    return any(host == domain or host.endswith("." + domain) for host in map(str.lower, hosts))
+
+
+def www_or_not(url: str) -> Tuple[str, ...]:
+    """The host of *url*, and the same one with ``www.`` added or taken off.
+
+    A check commonly moves a visitor from the one to the other and lets them in there.
+    """
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return (host, host[4:] if host.startswith("www.") else f"www.{host}") if host else ()
+
+
 def site_cookies(
     cookies: Iterable[BrowserCookie], hosts: Iterable[str]
 ) -> Tuple[Dict[str, str], float]:
@@ -504,16 +523,23 @@ def site_cookies(
 
     A cookie without a domain is kept, since nothing says it belongs elsewhere.
     """
-    wanted = [host.lower() for host in hosts if host]
+    wanted = [host for host in hosts if host]
     own = []
     for cookie in cookies:
         domain = cookie.domain.lower().lstrip(".")
-        if not domain or any(h == domain or h.endswith("." + domain) for h in wanted):
+        if not domain or cookie_reaches(domain, wanted):
             own.append((len(domain), cookie))
     # The narrowest domain last, so that it wins where a parent has the same name.
     own.sort(key=lambda item: item[0])
     jar = {cookie.name: cookie.value for _, cookie in own}
     return jar, clearance_deadline({cookie.name: cookie.expires for _, cookie in own})
+
+
+def clearance_only(cookies: Dict[str, str]) -> Dict[str, str]:
+    """*cookies* without anything that says who the visitor is, or empty without a clearance."""
+    if CLEARANCE_COOKIE not in cookies:
+        return {}
+    return {name: value for name, value in cookies.items() if name in _SOLVED_COOKIES}
 
 
 def cookie_hosts(url: str, landed: str) -> Tuple[str, ...]:

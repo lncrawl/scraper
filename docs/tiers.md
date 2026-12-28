@@ -71,6 +71,16 @@ The failure this structure makes impossible is the usual way the pattern is impl
 wrong: solving on one exit and fetching from another produces a clearance rejected on first
 use, which reads as "the solver does not work" and leads to re-solving forever.
 
+**The site decides how long a clearance lasts**, whatever date its cookie carries. One that is
+refused after it has worked is dropped and earned again. One that never worked is kept for a
+quarter of an hour, because another from the same browser would be refused as well, and every
+page would cost a solve. A clearance is saved with what is known about the origin, and the next
+process uses it again from the same address.
+
+**One browser answers for every request that is waiting on a site**, in all scrapers of one
+`SharedState`. They use what it earned. If it earned nothing they fail with it, so somebody who
+closed the window is not shown the next one for each of them.
+
 One solver is bundled: `scraper.CdpSolver`, which drives Chrome over the DevTools protocol
 directly and needs nothing outside the standard library, so it works on **every Python this
 package supports**. It talks to the browser over a pipe that only the two processes hold, not
@@ -114,6 +124,12 @@ Two defaults are deliberate and worth not changing:
   challenge the solver could not. `mode="auto"` spends the first part of the budget hidden
   and opens a window only if that fails; `mode="headless"` never opens one, which is right
   for a server; `mode="headed"` always does.
+- **A person's window is not driven.** With the debugging pipe attached, a check on a live site
+  started over each time a person passed it. In an ordinary window the same person was through in
+  12 seconds, and the requests that followed were let in. So the solver starts one with a profile
+  of its own and leaves it alone. It learns of the pass from the network log Chrome writes, which
+  no page can see, and closes the window then. `render()` still drives the window it shows, since
+  what it wants is the page in it, and so does `BidiSolver`.
 - **WebRTC kept behind the proxy.** A STUN request reaches the network directly and reports
   the host's real address even when every HTTP request goes through the proxy, which unbinds
   the identity by leaking past it, silently. The flag that stops it is
@@ -235,9 +251,8 @@ A window opens on the page, somebody signs in and closes it, and the site's cook
 Which of them is the login is yours to know, and a window closed without signing in returns
 cookies too, so check for the one you need.
 
-- **Nothing is attached to the window.** With the debugging pipe that the solvers use, a
-  Cloudflare verification started over each time a person passed it. The cookies are read
-  after the window has closed, by a hidden browser that asks the site for nothing.
+- **Nothing is attached to the window**, for the reason given above. The cookies are read after
+  it has closed, by a hidden browser that asks the site for nothing.
 - **It runs in a profile of its own**, deleted before the call returns. Your own browser profile
   is neither read nor changed.
 - **Pass `done=` when you have a button to put it on**, an event to set when the person has
@@ -249,6 +264,9 @@ cookies too, so check for the one you need.
 - **Some sites keep the login in local storage**, most often as a token inside JSON. Pass
   `local_storage=True` and read it from `cookies.local_storage`. It is the storage of the address
   you gave, and another subdomain has its own.
+- **A site that checks its visitors lets the person in, and not your requests.** The proof comes back
+  as `cookies.clearance`. Give it to `scraper.keep_clearance(url, cookies.clearance)` and they are
+  let in too, if they leave by the same address. It holds nothing of the login.
 - **What ends with the window is lost**, which is a session cookie or session storage. A site that
   signs people in with one needs its login copied by hand.
 

@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-12-28
+
+### Added
+
+- **`Scraper.keep_clearance()` uses a clearance that a browser earned elsewhere.** `sign_in()` now brings one back as `clearance` when the site checked the visitor first, without anything of the login, so the site does not ask again right after somebody signed in.
+
+### Changed
+
+- **The window that `CdpSolver` opens for a person is an ordinary browser.** With the solver attached, Cloudflare's check started over each time it was passed, so on such a site nobody could get through. The window now closes by itself once the check is passed. This covers `mode="auto"` after the hidden attempt has failed, and `mode="headed"`. A window that `render()` shows is still driven, and so are those of `BidiSolver`.
+- **Scrapers that share a state share one browser per site.** Each used to start its own in turn, so somebody who had just passed the check of a site was shown it again for every request that was waiting. If the browser gets nowhere, those requests fail with it, and the next one that is made starts a new browser.
+
+### Fixed
+
+- **A clearance that has ended is replaced.** It was sent until the date on its cookie, which can be a year ahead, and no browser was asked for another one. One that never worked is still not asked for again on every request.
+- **A clearance is used again after a restart.** Each new process refused the one it had saved, because it no longer knew the browser it was earned with.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

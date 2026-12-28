@@ -161,7 +161,7 @@ each other, arriving in bursts, one of them always cold.
 `scraper.SharedState` is the fix. What it shares is deliberately more than a rate limit: the
 address, the identity, the accumulated history, the learned interval, the referrer chain and
 the decoy list are all properties of the *zone*, and splitting any one of them re-creates the
-contradiction.
+contradiction. So is the clearance: one browser earns it for all of them.
 
 ```python
 from scraper import Scraper, ScraperConfig, SharedState

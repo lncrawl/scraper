@@ -28,6 +28,7 @@ from .identity import Identity
 from .links import TopicGuard
 from .memory import Memory
 from .pacing import Pacer, Trail
+from .solves import Solves
 
 
 @dataclass
@@ -44,6 +45,7 @@ class SharedState:
     trail: Trail = field(default_factory=Trail)
     identities: Dict[str, Identity] = field(default_factory=dict)
     guards: Dict[str, TopicGuard] = field(default_factory=dict)
+    solves: Solves = field(default_factory=Solves)
     lock: threading.RLock = field(default_factory=threading.RLock)
 
     @classmethod

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
 
-from scraper import signin
-from scraper.browser import BrowserCookie
+from scraper import signin, window
+from scraper.browser import WEBRTC_FLAG, BrowserCookie
 from scraper.exceptions import Aborted, NotAWebAddress, TierUnavailable
 from scraper.signin import sign_in
 from scraper.wire import ProtocolError
@@ -68,10 +69,10 @@ def stage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
     }
 
     def popen(argv: List[str], **_: Any) -> Window:
-        window = Window(argv, seen["looks"])
-        window.stubborn = seen["stubborn"]
-        seen["windows"].append(window)
-        return window
+        opened = Window(argv, seen["looks"])
+        opened.stubborn = seen["stubborn"]
+        seen["windows"].append(opened)
+        return opened
 
     class Reader:
         def __init__(self, executable: str, **options: Any) -> None:
@@ -88,6 +89,9 @@ def stage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
             seen["storage_of"] = url
             return {"oidc.user": '{"access_token": "secret"}'}
 
+        def version(self) -> Dict[str, Any]:
+            return {"userAgent": "Mozilla/5.0 HeadlessChrome/159.0.0.0"}
+
         def close(self) -> None:
             seen["readers"][-1]["closed"] = True
 
@@ -103,14 +107,14 @@ def stage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Dict[str, Any]:
         seen["asked_with"] = argv
         return True
 
-    monkeypatch.setattr(signin.subprocess, "Popen", popen)
+    monkeypatch.setattr(window.subprocess, "Popen", popen)
     monkeypatch.setattr(signin, "ChromeBackend", Reader)
-    monkeypatch.setattr(signin.tempfile, "mkdtemp", mkdtemp)
-    monkeypatch.setattr(signin, "run_quietly", ask)
+    monkeypatch.setattr(window.tempfile, "mkdtemp", mkdtemp)
+    monkeypatch.setattr(window, "run_quietly", ask)
     monkeypatch.setattr(signin, "has_display", lambda: True)
-    monkeypatch.setattr(signin, "raise_window", lambda *a: seen["raised"].append(a))
-    monkeypatch.setattr(signin, "_POLL", 0.0)
-    monkeypatch.setattr(signin, "_DISCARD_WAIT", 0.0)
+    monkeypatch.setattr(window, "raise_window", lambda *a: seen["raised"].append(a))
+    monkeypatch.setattr(window, "_POLL", 0.0)
+    monkeypatch.setattr(window, "_DISCARD_WAIT", 0.0)
     return seen
 
 
@@ -139,12 +143,12 @@ class TestTheWindow:
         assert flag in stage["windows"][0].argv
         assert flag in stage["readers"][0]["flags"]
         # Without it a page can learn the address the proxy is there to hide.
-        assert signin.WEBRTC_FLAG in stage["windows"][0].argv
+        assert WEBRTC_FLAG in stage["windows"][0].argv
 
     def test_it_is_brought_to_the_front_once(
         self, stage: Dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ):
-        monkeypatch.setattr(signin, "_RAISE_AFTER", 0.0)
+        monkeypatch.setattr(window, "_RAISE_AFTER", 0.0)
         stage["looks"] = 5
         sign_in("https://site.test/", executable=CHROME)
         assert stage["raised"] == [(CHROME, 4242)]
@@ -182,7 +186,7 @@ class TestWhenItIsOver:
         self, stage: Dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ):
         # `/F`, like `terminate` there, loses the cookies the browser had not written yet.
-        monkeypatch.setattr(signin.sys, "platform", "win32")
+        monkeypatch.setattr(window.sys, "platform", "win32")
         stage["looks"] = None
         sign_in("https://site.test/", executable=CHROME, timeout=0.0)
         assert stage["asked_with"][0].endswith("taskkill.exe")
@@ -233,6 +237,29 @@ class TestTheCookies:
         assert reader["closed"]
 
 
+class TestTheClearance:
+    """What a site that checks its visitors gave the person before they signed in."""
+
+    def test_it_comes_back_without_the_login(self, stage: Dict[str, Any]):
+        # It goes on to serve every request to the site, and those can be somebody else's.
+        ends = time.time() + 3600
+        stage["cookies"] = [
+            BrowserCookie(".site.test", "token", "secret", 0.0),
+            BrowserCookie(".site.test", "cf_clearance", "passed", ends),
+        ]
+        clearance = sign_in("https://www.site.test/", executable=CHROME).clearance
+        assert clearance is not None
+        assert clearance.cookies == {"cf_clearance": "passed"}
+        assert clearance.expires_at == ends
+        # The browser that reads it is hidden, and the one that earned it was not.
+        assert clearance.user_agent == "Mozilla/5.0 Chrome/159.0.0.0"
+
+    def test_a_site_that_checked_nobody_gave_none(self, stage: Dict[str, Any]):
+        # This one arrives with the challenge page, so it says nothing about passing it.
+        stage["cookies"].append(BrowserCookie(".site.test", "__cf_bm", "x", 0.0))
+        assert sign_in("https://site.test/", executable=CHROME).clearance is None
+
+
 class TestTheLocalStorage:
     def test_it_comes_back_beside_the_cookies(self, stage: Dict[str, Any]):
         found = sign_in("https://www.site.test/login", executable=CHROME, local_storage=True)
@@ -263,7 +290,7 @@ class TestTheProfile:
         self, stage: Dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ):
         """On Windows the browser's helpers hold files for a moment after it has closed."""
-        delete = signin.shutil.rmtree
+        delete = window.shutil.rmtree
         tries: List[Path] = []
 
         def busy_twice(path: Path, ignore_errors: bool = False) -> None:
@@ -271,7 +298,7 @@ class TestTheProfile:
             if len(tries) > 2:
                 delete(path, ignore_errors=ignore_errors)
 
-        monkeypatch.setattr(signin.shutil, "rmtree", busy_twice)
+        monkeypatch.setattr(window.shutil, "rmtree", busy_twice)
         sign_in("https://site.test/", executable=CHROME)
         assert len(tries) == 3
         assert not stage["profile"].exists()
@@ -282,7 +309,7 @@ class TestTheProfile:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ):
-        monkeypatch.setattr(signin.shutil, "rmtree", lambda *a, **k: None)
+        monkeypatch.setattr(window.shutil, "rmtree", lambda *a, **k: None)
         sign_in("https://site.test/", executable=CHROME)
         assert str(stage["profile"]) in caplog.text
 

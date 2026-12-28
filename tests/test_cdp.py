@@ -542,7 +542,7 @@ class TestLaunch:
         monkeypatch.setattr("scraper.cdp._START_WAIT", 0.1)
         install_cdp(monkeypatch, lambda _: None)
         with pytest.raises(ProtocolError, match="debugging pipe"):
-            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
                 "https://site.test/", profile_dir=tmp_path
             )
 
@@ -554,7 +554,7 @@ class TestLaunch:
         monkeypatch.setattr("scraper.cdp._START_WAIT", 0.1)
         install_cdp(monkeypatch, lambda _: None, exited=21)
         with pytest.raises(ProtocolError, match=r"exited immediately \(status 21\)"):
-            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
                 "https://site.test/", profile_dir=tmp_path
             )
 
@@ -586,7 +586,7 @@ class TestLaunch:
 
     def test_headed_does_not(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
             "https://site.test/", profile_dir=tmp_path
         )
         assert not any("headless" in a for a in captured["argv"])
@@ -722,12 +722,12 @@ class TestSolve:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         captured = install_cdp(monkeypatch, scripted([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
             "https://site.test/", profile_dir=tmp_path
         )
         reads = [
             m
-            for m in captured["sockets"][0].sent
+            for m in captured["sockets"][-1].sent
             if m["method"] == "Runtime.evaluate" and "outerHTML" in m["params"]["expression"]
         ]
         assert len(reads) == 3
@@ -937,11 +937,113 @@ class TestRender:
         assert all(hidden(captured))
 
 
+class TestAskingAPerson:
+    """The window of a solve. It is not driven, and what it earned is read afterwards."""
+
+    @staticmethod
+    def _stage(monkeypatch: pytest.MonkeyPatch, pages: List[str], stored: List[Dict[str, Any]]):
+        """*pages* are for the hidden attempt, *stored* is what each browser then holds."""
+        asked: List[Dict[str, Any]] = []
+
+        def wait(browser: str, url: str, profile: Path, **options: Any) -> None:
+            asked.append({"browser": browser, "url": url, "profile": profile, **options})
+            assert profile.is_dir()
+
+        monkeypatch.setattr("scraper.cdp.wait_for_person", wait)
+        monkeypatch.setattr("scraper.cdp.unattended_budget", lambda _: 0.0)
+        return asked, install_cdp(
+            monkeypatch, scripted(pages, cookies=stored, user_agent=HEADLESS_UA)
+        )
+
+    PASSED = {"name": "cf_clearance", "value": "by-hand", "domain": ".site.test", "expires": 0}
+
+    @pytest.mark.parametrize("mode", ["headed", "auto"])
+    def test_what_the_person_earned_comes_back(
+        self, mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live. A person passed the check in a window that was being driven, and it
+        started over each time. In one that nothing is attached to, it took 12 seconds."""
+        asked, captured = self._stage(monkeypatch, [CHALLENGE], [self.PASSED])
+        result = CdpSolver(executable="/usr/bin/chrome", mode=mode, settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path, timeout=100.0
+        )
+        assert result.cleared and result.cookies["cf_clearance"] == "by-hand"
+        assert result.user_agent == HEADED_UA, "as the window sent it, not the hidden reader"
+        assert len(asked) == 1
+        assert asked[0]["url"] == "https://site.test/novel"
+        assert asked[0]["until_passed"]
+        assert asked[0]["timeout"] > 90.0
+        # Every browser that a pipe is attached to is a hidden one, and none was sent to the
+        # site after the window: it would be challenged, and may lose what was just given.
+        assert all(hidden(captured))
+        assert "Page.navigate" not in captured["sockets"][-1].methods()
+
+    def test_the_window_has_a_profile_of_its_own(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # A clearance the site no longer takes stays in the one kept for the address, and
+        # would be read as the one the person just earned.
+        asked, captured = self._stage(monkeypatch, [CHALLENGE], [self.PASSED])
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        profile = asked[0]["profile"]
+        assert profile != tmp_path
+        assert f"--user-data-dir={profile}" in captured["argv"]
+        assert not profile.exists()
+
+    @pytest.mark.parametrize(
+        "stored",
+        [
+            [],
+            # Sent with the challenge page itself, to everybody.
+            [{"name": "__cf_bm", "value": "x", "domain": ".site.test", "expires": 0}],
+            # The widget in the check comes from another site, which may keep one too.
+            [{**PASSED, "domain": ".challenges.test"}],
+        ],
+    )
+    def test_a_window_closed_before_the_check_was_passed_earned_nothing(
+        self, stored: List[Dict[str, Any]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        self._stage(monkeypatch, [CHALLENGE], stored)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert not result.cleared
+
+    def test_a_clearance_of_the_host_the_visitor_was_moved_to_counts(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        moved = {**self.PASSED, "domain": "www.site.test"}
+        self._stage(monkeypatch, [CHALLENGE], [moved])
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared
+
+    def test_the_window_leaves_by_the_address_of_the_requests(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        asked, _ = self._stage(monkeypatch, [CHALLENGE], [self.PASSED])
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, proxy="socks5h://127.0.0.1:9050"
+        )
+        assert asked[0]["proxy"] == "socks5://127.0.0.1:9050"
+
+
 class TestBeingCancelled:
     """A challenge holds the browser for minutes, and the caller may be long gone."""
 
-    @pytest.mark.parametrize("mode", ["headless", "headed", "auto"])
-    @pytest.mark.parametrize("reading", ["solve", "render"])
+    @pytest.mark.parametrize(
+        "reading,mode",
+        [
+            ("solve", "headless"),
+            ("solve", "auto"),
+            ("render", "headless"),
+            ("render", "headed"),
+            ("render", "auto"),
+        ],
+    )
     def test_a_challenge_nobody_waits_for_any_more_is_left(
         self, reading: str, mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -1000,11 +1102,11 @@ class TestTheHonestUserAgent:
 
         assert len(captured["processes"]) == 3, "one probe launch, then one browser per solve"
 
-    def test_a_headed_solve_reads_nothing_and_sets_nothing(
+    def test_a_headed_render_reads_nothing_and_sets_nothing(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
         captured = install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
             "https://site.test/", profile_dir=tmp_path
         )
         assert len(captured["processes"]) == 1
@@ -1083,15 +1185,17 @@ class TestSayingWhyTheWindowOpened:
     attempt fails, and usually never does — so saying it from there was a guess.
     """
 
-    def test_a_headed_solve_announces_the_window(
+    def test_a_challenge_in_a_render_announces_the_window(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog
     ):
         import logging
 
-        install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
-        # At the level an application that configures no logging still prints.
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        install_cdp(monkeypatch, scripted([CHALLENGE, CLEARED_PAGE]))
+        # At the level an application that configures no logging still prints. The window of a
+        # solve is announced where it is opened; see test_window.
         with caplog.at_level(logging.WARNING):
-            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).render(
                 "https://site.test/", profile_dir=tmp_path
             )
         assert any("browser window has opened" in r.getMessage() for r in caplog.records), (

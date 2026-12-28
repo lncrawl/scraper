@@ -46,6 +46,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .browser import (
+    CLEARANCE_COOKIE,
     BrowserCookie,
     BrowserSolver,
     RenderedPage,
@@ -62,10 +63,12 @@ from .browser import (
     resolve_mode,
     site_cookies,
     unattended_budget,
+    www_or_not,
 )
 from .browsers import pick_chromium
 from .diagnosis import is_interstitial, is_still_challenged
 from .utils.signals import AbortSignal, holding, pause
+from .window import own_profile, wait_for_person
 from .wire import PipeSocket, ProtocolError, WsClient
 
 logger = logging.getLogger(__name__)
@@ -434,17 +437,12 @@ class CdpSolver(BrowserSolver):
         # it, and that profile is what carries the accumulated history a solve rests on.
         with browser_slot(self.engine, signal=signal), holding(self._lock, signal):
             if self.mode == "headless" or not self.interactive:
-                return self._attempt(
-                    url, proxy, profile_dir, headless=True, timeout=timeout, signal=signal
-                )
+                return self._attempt(url, proxy, profile_dir, timeout=timeout, signal=signal)
             if self.mode == "headed":
-                return self._attempt(
+                return self._ask_person(
                     url,
                     proxy,
-                    profile_dir,
-                    headless=False,
                     timeout=timeout,
-                    show=True,
                     signal=signal,
                 )
 
@@ -458,7 +456,6 @@ class CdpSolver(BrowserSolver):
                     url,
                     proxy,
                     profile_dir,
-                    headless=True,
                     timeout=unattended_budget(timeout),
                     signal=signal,
                 )
@@ -468,15 +465,53 @@ class CdpSolver(BrowserSolver):
                 pass
 
             remaining = max(1.0, deadline - time.monotonic())
-            return self._attempt(
+            return self._ask_person(url, proxy, timeout=remaining, signal=signal)
+
+    def _ask_person(
+        self,
+        url: str,
+        proxy: Optional[str],
+        *,
+        timeout: float,
+        signal: Optional[AbortSignal] = None,
+    ) -> SolveResult:
+        """Have a person pass the challenge, in a window that nothing is attached to.
+
+        Found live: a person passed a challenge in a window that this solver was driving, and
+        it started over, every time. :mod:`scraper.window` has the rest.
+
+        Not in the profile kept for the address. A clearance that the site stopped accepting
+        stays in there, and nothing would tell it from a new one.
+        """
+        executable = self._resolve_executable()
+        address = chrome_proxy(proxy or "")
+        with own_profile() as profile:
+            wait_for_person(
+                executable,
                 url,
-                proxy,
-                profile_dir,
-                headless=False,
-                timeout=remaining,
-                show=True,
+                profile,
+                task="Pass the check in it, and it closes by itself.",
+                proxy=address,
+                timeout=timeout,
+                until_passed=True,
                 signal=signal,
             )
+            browser = ChromeBackend(
+                executable,
+                headless=True,
+                profile_dir=profile,
+                flags=launch_flags(address or None),
+            )
+            try:
+                stored = browser.stored_cookies()
+                user_agent = honest_user_agent(str(browser.version().get("userAgent") or ""))
+            finally:
+                browser.close()
+
+        cookies, expires_at = site_cookies(stored, www_or_not(url))
+        if CLEARANCE_COOKIE not in cookies or not user_agent:
+            cookies = {}
+        return SolveResult(cookies=cookies, user_agent=user_agent, expires_at=expires_at)
 
     def _attempt(
         self,
@@ -484,19 +519,15 @@ class CdpSolver(BrowserSolver):
         proxy: Optional[str],
         profile_dir: Optional[Path],
         *,
-        headless: bool,
         timeout: float,
-        show: bool = False,
         signal: Optional[AbortSignal] = None,
     ) -> SolveResult:
-        with self._browser(proxy, profile_dir, headless=headless) as browser:
+        with self._browser(proxy, profile_dir, headless=True) as browser:
             # Started before the navigation, so *timeout* bounds the whole call. Two
             # budgets in sequence would let a slow load double what the caller asked for.
             deadline = time.monotonic() + timeout
             browser.attach()
             browser.navigate(url, timeout=timeout, signal=signal)
-            if show:
-                self._announce(browser, url, timeout)
             page = ""
             while time.monotonic() < deadline:
                 pause(self._settle, signal)

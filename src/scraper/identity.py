@@ -184,6 +184,9 @@ class Clearance:
         expires_at: UNIX seconds. Operators configure the passage duration, so
             this is what the browser reported or a conservative default — never
             an assumption that outlives the cookie.
+        accepted: Whether the site has answered a request that carried it. It tells
+            one that has run out from one that never worked, which look the same
+            when they are refused.
     """
 
     origin: str
@@ -192,6 +195,7 @@ class Clearance:
     user_agent: str = ""
     issued_at: float = field(default_factory=time.time)
     expires_at: float = 0.0
+    accepted: bool = False
 
     @property
     def expired(self) -> bool:
@@ -206,6 +210,14 @@ class Clearance:
         loop re-solves forever on a fresh exit each time.
         """
         return not self.expired and identity.token() == self.identity_token
+
+    def is_same_as(self, other: Optional["Clearance"]) -> bool:
+        """Whether both came out of one solve, whatever was noted about them since."""
+        return (
+            other is not None
+            and self.issued_at == other.issued_at
+            and self.cookies == other.cookies
+        )
 
     def why_not(self, identity: Identity) -> str:
         """A one-line reason :meth:`usable_by` said no, for logs."""

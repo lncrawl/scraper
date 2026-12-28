@@ -38,7 +38,8 @@ Firefox, ESR and LibreWolf included. Pass `executable=` to name one, and use
 setting for a server or a container; `headed` always does; `auto` starts hidden and opens a
 window only once the unattended attempt has failed, which takes it 45 seconds at most. The
 window is worth the person it brings, since some hosts want a click, so it is announced with
-a warning naming the site. Both solvers accept the older `headless=` boolean, where `False` now means
+a warning naming the site. With `CdpSolver` it closes by itself once the check is passed. Both
+solvers accept the older `headless=` boolean, where `False` now means
 `auto`. The mode holds for `render()` too, where `auto` opens a window for a challenge and never for a
 page that is only slow.
 

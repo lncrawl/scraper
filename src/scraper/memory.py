@@ -152,6 +152,7 @@ class OriginProfile:
                 user_agent=str(raw.get("user_agent") or ""),
                 issued_at=float(raw.get("issued_at") or 0.0),
                 expires_at=float(raw.get("expires_at") or 0.0),
+                accepted=bool(raw.get("accepted")),
             )
         except (TypeError, ValueError):
             return None

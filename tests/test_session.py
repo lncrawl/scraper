@@ -309,6 +309,123 @@ class TestSolveOnceReuseMany:
                 scraper.get(URL)
 
 
+class DatedSolver(RecordingSolver):
+    """A solver whose clearance says it is good for a year, as one from Cloudflare does."""
+
+    def solve(self, url: str, **kwargs: Any) -> SolveResult:
+        found = super().solve(url, **kwargs)
+        return found._replace(expires_at=time.time() + 365 * 86400)
+
+
+class TestHowLongAClearanceIsKept:
+    """The cookie carries a date and the site does not feel bound by it."""
+
+    @staticmethod
+    def _site(accepts: List[str]) -> FakeTransport:
+        def handler(method: str, url: str, kwargs: Any) -> Any:
+            shown = (kwargs.get("cookies") or {}).get("cf_clearance")
+            if shown in accepts:
+                return make_response(body=PAGE, url=url)
+            return make_response(403, CHALLENGE_BODY, url=url)
+
+        return FakeTransport(handler=handler)
+
+    def test_one_that_has_ended_is_replaced(self):
+        # It used to be sent until the date on it, and the browser was not asked for another
+        # as long as this one looked good. For a site that dates them a year ahead, that was
+        # every request until the process ended.
+        accepts = ["cleared-1"]
+        solver = DatedSolver()
+        with scraper_for(self._site(accepts), browser=solver) as scraper:
+            assert scraper.get(URL).status_code == 200
+            accepts[:] = ["cleared-2"]
+            assert scraper.get(URL).status_code == 200
+            assert scraper.get(URL).status_code == 200
+        assert len(solver.calls) == 2
+
+    def test_one_that_never_worked_is_not_earned_again_for_every_page(self):
+        # A person may be passing these checks, and would get a window for each chapter.
+        solver = DatedSolver()
+        with scraper_for(self._site([]), browser=solver) as scraper:
+            for page in range(3):
+                with pytest.raises(Exhausted):
+                    scraper.get(f"{URL}?p={page}")
+            assert len(solver.calls) == 1
+            kept = scraper.knows(URL).clearance
+            assert kept and kept["expires_at"] < time.time() + 3600, "but it is, at some point"
+
+    def test_a_refusal_does_not_throw_away_a_newer_one(self):
+        from scraper.identity import Clearance
+
+        with scraper_for(FakeTransport()) as scraper:
+            newer = Clearance("https://example.com/", {"cf_clearance": "2"}, "t", accepted=True)
+            older = Clearance("https://example.com/", {"cf_clearance": "1"}, "t", accepted=True)
+            profile = scraper.knows(URL)
+            profile.remember_clearance(newer)
+            scraper._clearance_refused(profile, older)  # noqa: SLF001
+            assert (profile.clearance or {})["cookies"] == {"cf_clearance": "2"}
+
+    @pytest.mark.parametrize("moved", [False, True])
+    def test_the_next_run_uses_it_from_the_same_address_only(self, tmp_path: Path, moved: bool):
+        # The identity began without the browser's User-Agent in each new process, so it
+        # refused its own clearance and asked a browser for another one.
+        solver = DatedSolver()
+        settings = {"browser": solver, "remember": True, "data_dir": tmp_path}
+        with scraper_for(self._site(["cleared-1", "cleared-2"]), **settings) as scraper:
+            scraper.get(URL)
+        if moved:
+            settings["exits"] = [
+                ExitSpec(url="http://user:pw@res.test:8000", kind=ExitKind.RESIDENTIAL)
+            ]
+        again = self._site(["cleared-1", "cleared-2"])
+        with scraper_for(again, **settings) as scraper:
+            assert scraper.get(URL).status_code == 200
+        assert len(solver.calls) == (2 if moved else 1)
+        assert again.headers_of(-1)["user-agent"] == "Mozilla/5.0 Chrome/140.0.0.0"
+
+
+class TestAClearanceFromElsewhere:
+    """A person who signs in to a site passes its check on the way."""
+
+    EARNED = SolveResult(
+        cookies={"cf_clearance": "by-hand"},
+        user_agent="Mozilla/5.0 Chrome/159.0.0.0",
+        expires_at=time.time() + 3600,
+    )
+
+    def test_it_is_used_from_the_next_request_on(self):
+        transport = FakeTransport([make_response(body=PAGE, url=URL)])
+        with scraper_for(transport) as scraper:
+            assert scraper.keep_clearance(URL, self.EARNED)
+            scraper.get(URL)
+        assert transport.calls[0][2]["cookies"] == {"cf_clearance": "by-hand"}
+        assert transport.headers_of(0)["user-agent"] == "Mozilla/5.0 Chrome/159.0.0.0"
+
+    def test_scrapers_that_share_their_state_share_it(self):
+        # An application opens a scraper for each chapter, and this comes from another one.
+        transport = FakeTransport([make_response(body=PAGE, url=URL)])
+        with scraper_for(FakeTransport()) as first:
+            assert first.keep_clearance(URL, self.EARNED)
+            second = Scraper(
+                "https://example.com",
+                ScraperConfig(transport=transport, raise_for_status=False, guard_topic=False),
+                state=first.state,
+            )
+            second.get(URL)
+        assert transport.calls[-1][2]["cookies"] == {"cf_clearance": "by-hand"}
+
+    def test_it_is_refused_where_the_site_is_fetched_from_another_address(self):
+        exits = [ExitSpec(url="http://res.test:8000", kind=ExitKind.RESIDENTIAL)]
+        with scraper_for(FakeTransport(), exits=exits) as scraper:
+            assert not scraper.keep_clearance(URL, self.EARNED)
+            assert scraper.knows(URL).clearance is None
+            assert scraper.keep_clearance(URL, self.EARNED, proxy="http://res.test:8000")
+
+    def test_cookies_without_a_clearance_are_nothing_to_keep(self):
+        with scraper_for(FakeTransport()) as scraper:
+            assert not scraper.keep_clearance(URL, SolveResult({"sid": "x"}, "Mozilla/5.0"))
+
+
 class TestRotationIsEarned:
     def test_a_throttle_slows_down_and_keeps_the_address(self):
         transport = FakeTransport(

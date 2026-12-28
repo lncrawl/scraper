@@ -677,11 +677,15 @@ class TestBrowserModes:
         )
         attempts = []
 
-        def attempt(*_args, headless, timeout, show=False, signal=None):
+        def attempt(*_args, timeout, headless=True, show=False, signal=None):
             attempts.append((headless, timeout))
             return SolveResult(cookies={} if headless else {"cf_clearance": "x"}, user_agent="UA")
 
         monkeypatch.setattr(solver, "_attempt", attempt)
+        if engine == "cdp":
+            monkeypatch.setattr(
+                solver, "_ask_person", lambda *args, **k: attempt(*args, headless=False, **k)
+            )
         assert solver.solve("https://site.test/", timeout=300.0).cleared
         assert [headless for headless, _ in attempts] == [True, False]
         assert attempts[0][1] == 45.0

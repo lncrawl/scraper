@@ -1,0 +1,224 @@
+"""An ordinary browser window for a person, with nothing attached to it.
+
+Two things here need a person: signing in to an account, and passing a check that turned the
+hidden browser away. Both get this window.
+
+**That nothing is attached is the whole design.** The obvious way is to open the window through
+:class:`~scraper.cdp.ChromeBackend` and watch the page. Tried on a site behind Cloudflare, with a
+person answering: the verification started over each time it was passed, for as long as the
+debugging pipe was there. The same person passed it once in a plain window. So the browser is
+started with an address and a profile and is left alone, and what it brought is read out of the
+profile after it has closed, by a second, hidden browser that asks the site for nothing.
+
+Reading it through a browser rather than from the file is not a detour. The store is encrypted
+with a key that belongs to the browser, and on Windows only the browser may ask for it.
+
+What a window left alone cannot do is say how it is going, and a person who passed a check should
+not have to report that. But Chrome writes a log of its own network activity when its command
+line says so, which no page can see, and the log names each cookie as it is stored. That is
+enough to close the window for them, and it is all that is read from there.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator, Optional
+from urllib.parse import urlsplit
+
+from .browser import (
+    CLEARANCE_COOKIE,
+    WEBRTC_FLAG,
+    cookie_reaches,
+    raise_window,
+    run_quietly,
+    www_or_not,
+)
+from .utils.signals import AbortSignal, pause
+
+logger = logging.getLogger(__name__)
+
+_POLL = 0.25
+"""How often to look whether the window has been closed."""
+
+_RAISE_AFTER = 1.5
+"""Seconds before the window is brought to the front. It has to exist first."""
+
+_CLOSE_WAIT = 10.0
+"""How long the browser gets to close by itself when asked.
+
+It writes its cookies on the way out, so one that is killed may lose what it was opened for."""
+
+_DISCARD_WAIT = 0.5
+_DISCARD_TRIES = 10
+
+_AFTER_PASS = 1.5
+"""Seconds a window stays once the check was passed, so that the page is seen to open."""
+
+_READ_SIZE = 4 * 1024 * 1024
+_KEEP = 2048
+"""Bytes of the log to look at again, for an entry that was only half written."""
+
+_STORED = re.compile(
+    rb'\{"domain":"([^"]*)"[^{}]*"is_persistent":[^{}]*"name":"'
+    + CLEARANCE_COOKIE.encode("ascii")
+    + rb'"'
+)
+"""A clearance being stored, in the browser's log. Entries that only mention one, such as a
+request that sends it, have no ``is_persistent``."""
+
+
+@contextmanager
+def own_profile() -> Iterator[Path]:
+    """A browser profile for one window, deleted afterwards.
+
+    Never that of whoever uses the machine. Private to this user, which is what `mkdtemp` is
+    for: it holds a session.
+    """
+    profile = Path(tempfile.mkdtemp(prefix="scraper-window-"))
+    try:
+        yield profile
+    finally:
+        _discard(profile)
+
+
+def wait_for_person(
+    browser: str,
+    url: str,
+    profile: Path,
+    *,
+    task: str,
+    proxy: str = "",
+    timeout: float,
+    until_passed: bool = False,
+    done: Optional[AbortSignal] = None,
+    signal: Optional[AbortSignal] = None,
+) -> None:
+    """Open a window on *url* and return once it is closed.
+
+    It is closed from here when *done* is set, when *timeout* has passed, or with
+    *until_passed* when the site has let the person through.
+
+    Args:
+        task: What the person is to do in it, as a sentence for the log.
+        proxy: In the form Chrome takes; see :func:`~scraper.browser.chrome_proxy`.
+
+    Raises:
+        Aborted: *signal* was set. The window is closed.
+    """
+    # Not `launch_flags`. The flag there that hides automation has nothing to hide here, and
+    # Chrome puts a warning about it across the window somebody is about to type a password in.
+    argv = [browser, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check"]
+    if proxy:
+        argv.extend([WEBRTC_FLAG, f"--proxy-server={proxy}"])
+    passes: Optional[_Passes] = None
+    if until_passed:
+        log = profile / "net-log.json"
+        passes = _Passes(log, url)
+        # Without the second flag the log leaves out the names of cookies. It is in the
+        # profile, which holds the cookies themselves and is deleted with them.
+        argv.extend([f"--log-net-log={log}", "--net-log-capture-mode=IncludeSensitive"])
+    window = subprocess.Popen(
+        [*argv, url],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        # A warning, because an application that shows no logs still prints those, and a
+        # window nobody was told about gets closed instead of used.
+        logger.warning(
+            "A browser window has opened for %s. %s Waiting up to %.0fs.",
+            # Not the whole address, which can carry a one-time code.
+            urlsplit(url).hostname,
+            task,
+            timeout,
+        )
+        started = time.monotonic()
+        raised = False
+        while window.poll() is None:
+            elapsed = time.monotonic() - started
+            if elapsed >= timeout or (done is not None and done.is_set()):
+                break
+            if passes is not None and passes.seen():
+                pause(_AFTER_PASS, signal)
+                break
+            if not raised and elapsed >= _RAISE_AFTER:
+                raise_window(browser, window.pid)
+                raised = True
+            pause(_POLL, signal)
+    finally:
+        _close(window)
+
+
+class _Passes:
+    """Whether a site has given its clearance, from the log of the browser that asked for it."""
+
+    def __init__(self, log: Path, url: str) -> None:
+        self._log = log
+        self._hosts = www_or_not(url)
+        self._offset = 0
+        self._tail = b""
+
+    def seen(self) -> bool:
+        try:
+            with self._log.open("rb") as file:
+                file.seek(self._offset)
+                while True:
+                    data = file.read(_READ_SIZE)
+                    if not data:
+                        return False
+                    self._offset += len(data)
+                    data = self._tail + data
+                    if any(self._is_ours(found.group(1)) for found in _STORED.finditer(data)):
+                        return True
+                    self._tail = data[-_KEEP:]
+        except OSError:
+            # Not written yet, or not readable here. The person can still close the window.
+            return False
+
+    def _is_ours(self, domain: bytes) -> bool:
+        # The widget of the check comes from a site of its own, which may store one as well.
+        return cookie_reaches(domain.decode("utf-8", "replace"), self._hosts)
+
+
+def _close(window: Any) -> None:
+    """Close the browser the way a person would, and only then by force."""
+    if window.poll() is not None:
+        return
+    if sys.platform.startswith("win"):
+        # `terminate` ends a process on Windows without a word to it, and the cookies it had
+        # not written yet are gone. Without `/F` this asks each window to close instead.
+        system = Path(os.environ.get("SystemRoot") or r"C:\Windows")
+        run_quietly([str(system / "System32" / "taskkill.exe"), "/PID", str(window.pid)])
+    else:
+        window.terminate()
+    try:
+        window.wait(timeout=_CLOSE_WAIT)
+    except subprocess.TimeoutExpired:
+        logger.debug("the browser did not close when asked")
+        window.kill()
+        window.wait(timeout=_CLOSE_WAIT)
+
+
+def _discard(profile: Path) -> None:
+    """Delete the profile, and say so if it is still there.
+
+    On Windows a file cannot be deleted while it is open, and the browser's helpers outlive
+    it by a moment. Ignoring that, as is fine for a profile that solved a challenge, would
+    leave somebody's signed-in session in the temporary folder without a word.
+    """
+    for _ in range(_DISCARD_TRIES):
+        shutil.rmtree(profile, ignore_errors=True)
+        if not profile.exists():
+            return
+        time.sleep(_DISCARD_WAIT)
+    logger.warning("Could not delete %s. It holds the browser profile of a session.", profile)

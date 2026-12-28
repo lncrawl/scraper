@@ -41,12 +41,14 @@ src/scraper/
 ├── pacing.py       # gamma-distributed gaps, warm-up, referrer chain
 ├── memory.py       # per-origin state that survives the process
 ├── state.py        # SharedState: what belongs to a site, not to a scraper object
+├── solves.py       # clearances in use + whose turn it is to start a browser, per site
 ├── transport.py    # Transport seam + curl_cffi impersonation + plain requests
 ├── browser.py      # BrowserSolver protocol + what every solver shares
 ├── browsers.py     # finding an installed browser, per platform. No PATH-only guesses.
 ├── wire.py         # one WebSocket JSON-RPC channel, shared by both solvers
 ├── cdp.py          # a bundled solver: Chrome over CDP, no driver library
 ├── bidi.py         # a bundled solver: Firefox over WebDriver BiDi
+├── window.py       # a browser window for a person, with nothing attached to it
 ├── signin.py       # sign_in(): a person signs in, the login comes back (layer 19)
 ├── botauth.py      # RFC 9421 Ed25519 signing (layer 18)
 ├── links.py        # safe link extraction + TopicGuard (layer 17)

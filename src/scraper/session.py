@@ -24,6 +24,7 @@ import logging
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
@@ -31,7 +32,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-from .browser import BrowserSolver, profile_dir_for
+from .browser import CLEARANCE_FALLBACK_TTL, BrowserSolver, SolveResult, profile_dir_for
 from .config import ScraperConfig
 from .diagnosis import Action, Diagnosis, diagnose, diagnose_transport
 from .exceptions import (
@@ -187,6 +188,7 @@ class Scraper:
                 solve_timeout=self.config.solve_timeout,
                 interactive_solve_timeout=self.config.interactive_solve_timeout,
                 public_only=self.config.public_only,
+                solves=self.state.solves,
             )
         if self.config.managed is not None:
             tiers["managed"] = ManagedTier(self.config.managed)
@@ -293,6 +295,12 @@ class Scraper:
             )
             attempt.note(decision)
             logger.debug("%s %s [%s] %s", method.upper(), url, attempt.tier, decision)
+
+            if call.clearance is not None:
+                if diagnosis.action is Action.SOLVE:
+                    self._clearance_refused(profile, call.clearance)
+                elif diagnosis.ok and response is not None and response.status_code < 400:
+                    self._clearance_accepted(profile, call.clearance)
 
             if decision.move is Move.PROCEED:
                 assert response is not None
@@ -704,6 +712,12 @@ class Scraper:
             held = self._identities.get(key)
             if held is None or held.exit_id != lease.exit_id:
                 held = Identity(impersonate=self.config.profile(), exit_id=lease.exit_id)
+                # As the browser left it, when it earned what is remembered from this same
+                # address. A new process would otherwise refuse its own clearance, and ask a
+                # browser, or a person, for another one.
+                kept = self._remembered(self.memory.profile(key))
+                if kept is not None and kept.usable_by(held.pin(kept.user_agent)):
+                    held = held.pin(kept.user_agent)
                 self._identities[key] = held
             return held
 
@@ -739,6 +753,41 @@ class Scraper:
         profile = self.memory.profile(origin)
         profile.remember_clearance(clearance)
         self.memory.touch()
+
+    def _clearance_accepted(self, profile: OriginProfile, used: Clearance) -> None:
+        if used.accepted or not used.is_same_as(self._remembered(profile)):
+            return
+        profile.remember_clearance(replace(used, accepted=True))
+        self.memory.touch()
+
+    def _clearance_refused(self, profile: OriginProfile, used: Clearance) -> None:
+        """Learn from a challenge that came back to a request with a clearance on it.
+
+        The cookie can say it is good for a year, and the site decides when it is not. Kept,
+        it would be sent until that date, with the browser never asked for another.
+
+        One that never worked is a different matter. Another from the same browser would be
+        refused as well, and if a person passes the checks here, each request would put a
+        window in front of them. It is kept for as long as one without a date, so that the
+        browser is asked again at some point, but not for every page of a book.
+        """
+        kept = self._remembered(profile)
+        if kept is None or not used.is_same_as(kept):
+            # Replaced while this request was on its way, by one that may well be good.
+            return
+        if kept.accepted:
+            logger.debug("the clearance of %s has ended", kept.origin)
+            profile.remember_clearance(None)
+        else:
+            until = kept.issued_at + CLEARANCE_FALLBACK_TTL
+            profile.remember_clearance(replace(kept, expires_at=min(kept.expires_at, until)))
+        self.memory.touch()
+        self.state.solves.forget(kept)
+
+    @staticmethod
+    def _remembered(profile: OriginProfile) -> Optional[Clearance]:
+        """The clearance of *profile* for whichever scheme it was earned on."""
+        return profile.clearance_for("https:")
 
     def _call(
         self,
@@ -1147,6 +1196,32 @@ class Scraper:
         with self._lock:
             self._own_cookies[(domain, name)] = value
         self.transport.set_cookie(name, value, domain=domain)
+
+    def keep_clearance(self, url: str, earned: SolveResult, *, proxy: Optional[str] = None) -> bool:
+        """Use a clearance for *url*'s site that a browser earned outside this scraper.
+
+        Such as the one of a window that somebody signed in with; see :func:`~scraper.sign_in`.
+
+        Args:
+            proxy: The address that browser left by, or nothing for this machine's own.
+
+        Returns:
+            Whether it is of use here. A clearance is bound to the address it was earned
+            from, so it is refused where this site is fetched from another one.
+        """
+        key = self.memory.key(url)
+        lease = self.exits.lease(key)
+        if not earned.cleared or self.exits.browser_proxy(lease) != (proxy or ""):
+            return False
+        with self._lock:
+            pinned = self._identity(key, lease).pin(earned.user_agent)
+            self._identities[key] = pinned
+        origin = extract_base(url)
+        clearance = earned.as_clearance(origin, pinned)
+        # For the requests too that are waiting for a browser of their own.
+        self.state.solves.keep(origin, clearance)
+        self._remember_clearance(origin, clearance)
+        return True
 
     def abort(self) -> None:
         """Stop everything in flight, including downloads mid-stream."""

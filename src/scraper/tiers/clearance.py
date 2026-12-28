@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, Optional, Tuple
@@ -30,6 +31,7 @@ import requests
 from ..browser import BrowserSolver, profile_dir_for
 from ..exceptions import TierUnavailable
 from ..identity import Clearance, Identity
+from ..solves import Solves
 from ..utils.address import require_public
 from ..utils.signals import AbortSignal, holding
 from ..utils.url_tools import extract_base
@@ -37,14 +39,6 @@ from .base import Call, Tier
 from .direct import DirectTier
 
 logger = logging.getLogger(__name__)
-
-MAX_HELD = 64
-"""Origins to keep a solved clearance in memory for.
-
-Every solve added an entry keyed by origin and nothing ever removed one, so a
-long-running process accumulated one per site it had ever cleared, each holding cookies
-long past their expiry. The cap is a backstop; expiry does the real work.
-"""
 
 
 class ClearanceTier(Tier):
@@ -66,6 +60,8 @@ class ClearanceTier(Tier):
         public_only: Refuse to open a browser on an address on this machine or its
             network. The browser goes first and the transport's own check comes after
             it, so without this one a page could still point the solver there.
+        solves: What browsers earned already, and whose turn it is. Tiers that serve the
+            same sites share one, so that one browser answers for all of them.
     """
 
     name = "clearance"
@@ -80,6 +76,7 @@ class ClearanceTier(Tier):
         solve_timeout: float = 90.0,
         interactive_solve_timeout: float = 300.0,
         public_only: bool = False,
+        solves: Optional[Solves] = None,
     ) -> None:
         self.solver = solver
         self.direct = direct
@@ -88,8 +85,8 @@ class ClearanceTier(Tier):
         self._profile_root = profile_root
         self._solve_timeout = solve_timeout
         self._interactive_solve_timeout = interactive_solve_timeout
+        self._solves = solves if solves is not None else Solves()
         self._lock = threading.Lock()
-        self._held: dict = {}
 
     def send(self, call: Call) -> requests.Response:
         return self.direct.send(self._cleared(call))
@@ -138,45 +135,56 @@ class ClearanceTier(Tier):
     ) -> Tuple[Clearance, Identity]:
         """Run the browser and return the clearance with the identity it belongs to.
 
-        Serialised per tier: two browsers racing for one profile directory corrupt
-        it, and the profile is what carries accumulated history forward.
+        One browser at a time per site, whichever scraper of the shared state asked, and
+        those that waited for it take its answer. Per tier too: two browsers racing for
+        one profile directory corrupt it, and the profile is what carries accumulated
+        history forward.
 
         *signal* ends the wait for that turn, and the solve itself where the solver is
         :attr:`~scraper.BrowserSolver.cancellable`.
         """
+        asked = time.monotonic()
         origin = extract_base(url)
         proxy = self._browser_address(url, proxies, browser_proxy)
         if self.public_only:
             require_public(url, resolve=not proxy)
 
-        with holding(self._lock, signal):
-            # Another thread may have solved this origin while this one waited, and
+        turn = self._solves.turn(origin)
+        with holding(turn.lock, signal):
+            # Another request may have solved this origin while this one waited, and
             # a solve is expensive enough that checking is worth the branch.
-            held = self._held.get(origin)
+            held = self._solves.get(origin, identity)
             if held is not None:
-                clearance, pinned = held
-                # The address too, not only the clearance's own identity: an origin that
-                # moved since would otherwise be handed what the old address earned, and
-                # be challenged for it until that expired.
-                if pinned.exit_id == identity.exit_id and clearance.usable_by(pinned):
-                    return clearance, pinned
+                return held, identity.pin(held.user_agent)
 
             # Only the budget is decided here. A solver may open its window at the start,
             # at the end, or not at all — an `auto` one shows it only after an unattended
             # attempt has failed — so announcing it from out here would have been a guess,
             # and usually a wrong one. The solver says so at the moment it opens one.
             interactive = bool(getattr(self.solver, "interactive", False))
+            if turn.failed_since(asked, identity.exit_id, interactive=interactive):
+                # Somebody who closed the window would otherwise get the next one, once for
+                # each request that was waiting.
+                raise TierUnavailable(
+                    self.name,
+                    "the browser that this request waited for finished without a clearance cookie",
+                    url,
+                )
             extra: Dict[str, Any] = {}
             if getattr(self.solver, "cancellable", False):
                 extra["signal"] = signal
-            result = self.solver.solve(
-                url,
-                proxy=proxy,
-                profile_dir=profile_dir_for(self._profile_root, identity.exit_id),
-                timeout=(self._interactive_solve_timeout if interactive else self._solve_timeout),
-                **extra,
-            )
+            with holding(self._lock, signal):
+                result = self.solver.solve(
+                    url,
+                    proxy=proxy,
+                    profile_dir=profile_dir_for(self._profile_root, identity.exit_id),
+                    timeout=(
+                        self._interactive_solve_timeout if interactive else self._solve_timeout
+                    ),
+                    **extra,
+                )
             if not result.cleared:
+                turn.failed(identity.exit_id, interactive=interactive)
                 raise TierUnavailable(
                     self.name,
                     f"{self.solver.name} finished without a clearance cookie",
@@ -190,8 +198,7 @@ class ClearanceTier(Tier):
                     url,
                 )
             pinned = identity.pin(result.user_agent)
-            self._prune_locked()
-            self._held[origin] = (clearance, pinned)
+            self._solves.keep(origin, clearance)
 
         if self._store is not None:
             self._store(origin, clearance)
@@ -237,10 +244,3 @@ class ClearanceTier(Tier):
                 url,
             )
         return address
-
-    def _prune_locked(self) -> None:
-        """Forget expired clearances, then the oldest, until under the cap."""
-        for origin in [key for key, (held, _) in self._held.items() if held.expired]:
-            del self._held[origin]
-        while len(self._held) >= MAX_HELD:
-            self._held.pop(next(iter(self._held)))
