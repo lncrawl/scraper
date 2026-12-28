@@ -43,12 +43,12 @@ trust score. Admission behaves as a near-conjunction, so:
 ```text
     P(evade)  ≲  min( p₁ , p₂ , p₃ , … , pₙ )
                        ▲
-                       └─ the binding layer. Every other layer is
-                          wasted effort until this one stops being
-                          the minimum.
+                       └─ the binding layer. Work on any other layer
+                          can raise the result this far, and no
+                          further.
 ```
 
-**The weakest layer bounds the outcome.** If a strategy fails on address reputation,
+**The weakest layer bounds the outcome.** If a strategy fails outright on address reputation,
 perfecting its TLS profile gains _nothing_ — not a little, zero. So this library diagnoses
 which layer is binding before it changes anything.
 
@@ -74,7 +74,7 @@ Limits of Its Circumvention_, included as
 |                                            |                                                                                                                                                                                                                                                                              |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Diagnoses instead of reacting**          | A response is mapped onto the nineteen-layer model, not onto its status code. A `200` carrying a challenge is a failure; a `429` is a pacing problem, not a bad address; a `403` with error 1010 is about the headers and User-Agent, and rotating the exit changes nothing. |
-| **Names the vendor, not just the status**  | DataDome, Kasada, PerimeterX, Akamai, Imperva, DDoS-Guard, Sucuri, AWS WAF and F5 are recognised from their own headers and cookies, and each refusal maps to what it really means. A CDN is named without being blamed: a CloudFront header is on every response it serves. |
+| **Names the vendor, not just the status**  | DataDome, Kasada, PerimeterX, Akamai, Imperva, DDoS-Guard, Anubis, Sucuri, AWS WAF and F5 are recognised from their own headers, cookies and pages, and each refusal maps to what it really means. A CDN is named without being blamed: a CloudFront header is on every response it serves. |
 | **Escalates on evidence**                  | Four tiers, ordered by real cost. The cheapest one whose reach covers the binding layer is chosen, so a site needing only a header profile never pays for a browser launch.                                                                                                  |
 | **Treats identity as indivisible**         | A clearance is bound to the address, User-Agent and TLS fingerprint that earned it, and `Clearance.usable_by()` refuses to replay it under any other — which makes the classic rotating-proxy failure structurally impossible.                                               |
 | **Solves once and reuses**                 | A browser runs for the challenge, its exact User-Agent is adopted, and everything after is a cheap request on the same identity until the cookie expires.                                                                                                                    |
@@ -134,9 +134,9 @@ A solver drives a browser you already have and never downloads one. Finding it i
 library's job: `find_firefox()` and `find_chromium()` look inside macOS application bundles,
 the Windows program directories, and distribution and flatpak paths.
 
-Impersonation is **not** an extra. Layers 2–5 are one barrier and an ordinary Python client
-fails all four in the first round trip, so a build without it would not be a degraded scraper
-but one that cannot reach a protected page.
+Impersonation is **not** an extra, because the library is built on it: one impersonating client
+answers layers 2–5 in a single call. Of 210 live sites, 102 served an ordinary Python client and
+158 served a browser profile.
 
 ## Adding reach
 

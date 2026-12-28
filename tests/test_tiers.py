@@ -14,7 +14,7 @@ import requests
 
 from scraper import Scraper
 from scraper.browser import BrowserSolver, CallableSolver, SolveResult
-from scraper.exceptions import Aborted, ConfigError, TierUnavailable
+from scraper.exceptions import Aborted, ConfigError, SolveRefused, TierUnavailable
 from scraper.identity import Clearance, Identity
 from scraper.layers import Layer
 from scraper.tiers import ArchiveTier, Call, DirectTier, ManagedTier, Tier, http_provider
@@ -585,6 +585,15 @@ class TestClearanceTier:
         with pytest.raises(TierUnavailable, match="without a clearance cookie"):
             tier.send(call_for())
 
+    @pytest.mark.parametrize("attended", [False, True])
+    def test_it_says_whether_another_address_is_worth_a_try(self, attended: bool):
+        # A person who did not pass the check would be asked again on every address.
+        solver = stub_solver({"sid": "x"})
+        solver.interactive = attended
+        with pytest.raises(TierUnavailable) as caught:
+            clearance_tier(solver, FakeTransport([make_response()])).send(call_for())
+        assert isinstance(caught.value, SolveRefused) is not attended
+
     def test_the_request_goes_out_under_the_identity_the_browser_earned(self):
         # The browser is the source of truth once it has solved. Sending the cookie
         # under the pre-solve identity is the exact mismatch this tier exists to stop.
@@ -867,8 +876,8 @@ class TestRegisteringATier:
             Overreaching().capability()
 
     def test_reach_is_closed_over_the_transport_group(self):
-        # No technique satisfies one of layers 2-5 without the others, so a tier that
-        # names one has named all four whether it knows it or not.
+        # One impersonating client answers all of layers 2-5 in a single call, so a tier
+        # that names one is taken to have named all four.
         class Impersonating(Tier):
             name = "impersonating"
             reach = frozenset({Layer.TLS_FINGERPRINT})

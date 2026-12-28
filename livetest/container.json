@@ -11,15 +11,15 @@
  "arms": [
   {"browser": "Debian chromium 150", "timezone": "UTC", "fonts": false, "cleared": 0,
    "note": "From headless.json. Also tried headed under Xvfb and with the User-Agent corrected; all zero."},
-  {"browser": "Debian chromium 150", "timezone": "Asia/Dubai", "fonts": true, "cleared": 1,
+  {"browser": "Debian chromium 150", "timezone": "that of the address", "fonts": true, "cleared": 1,
    "note": "The clock fix does almost nothing for this build, which is what leaves the brand gap standing as a separate cause. Needs --no-sandbox to start as root at all."},
   {"browser": "Debian firefox-esr 140", "timezone": "UTC", "fonts": false, "cleared": 1},
   {"browser": "Mozilla Firefox 153", "timezone": "UTC", "fonts": false, "cleared": 1,
    "note": "Same as the four-major-versions-older ESR, so the build was never the problem."},
   {"browser": "Mozilla Firefox 153", "timezone": "UTC", "fonts": true, "cleared": 1,
    "note": "305 fonts against the stock image's 8. No effect on its own."},
-  {"browser": "Mozilla Firefox 153", "timezone": "Asia/Dubai", "fonts": false, "cleared": 5},
-  {"browser": "Mozilla Firefox 153", "timezone": "Asia/Dubai", "fonts": true, "cleared": 6}
+  {"browser": "Mozilla Firefox 153", "timezone": "that of the address", "fonts": false, "cleared": 5},
+  {"browser": "Mozilla Firefox 153", "timezone": "that of the address", "fonts": true, "cleared": 6}
  ],
  "conclusions": [
   "Set TZ in the container to the zone its egress address geolocates to. It is worth more than any other single change measured here.",

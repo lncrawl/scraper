@@ -200,6 +200,48 @@ class TestAChallengeMovesToABetterAddress:
         assert decision.move is Move.BACKOFF
 
 
+class TestARefusedBrowserTriesAnotherAddress:
+    """Measured over ten Tor exits on two sites: a browser passed both on three of them, one
+    on another, and neither on six."""
+
+    @staticmethod
+    def react(planner: Planner, layer: Layer = Layer.MANAGED_CHALLENGE, **context):
+        settings = {"tier": "clearance", "solve_failed": True}
+        return planner.react(
+            Diagnosis(Action.ESCALATE, layer, "no clearance"),
+            Context(**{**settings, **context}),
+        )
+
+    @staticmethod
+    def browser_only(**kwargs) -> Planner:
+        return Planner(default_capabilities(browser=True), **kwargs)
+
+    def test_it_moves_and_sends_the_browser_again(self):
+        decision = self.react(self.browser_only())
+        assert decision.move is Move.ROTATE
+        assert decision.tier == "clearance"
+        assert "no clearance" in decision.reason
+
+    def test_a_challenge_alone_does_not_move(self):
+        # The rule this is the one exception to: the next exit is challenged as well.
+        assert self.react(self.browser_only(), solve_failed=False).move is Move.STOP
+
+    def test_a_stronger_tier_goes_first(self):
+        decision = self.react(full_planner())
+        assert (decision.move, decision.tier) == (Move.ESCALATE, "managed")
+
+    def test_a_better_kind_of_address_goes_first(self):
+        assert self.react(self.browser_only(), can_improve=True).move is Move.RELOCATE
+
+    def test_it_is_bounded(self):
+        assert self.react(self.browser_only(max_rotations=1), rotations=1).move is Move.STOP
+        assert self.react(self.browser_only(allow_rotation=False)).move is Move.STOP
+        assert self.react(self.browser_only(), can_rotate=False).move is Move.STOP
+
+    def test_a_layer_that_reads_history_still_holds_the_address(self):
+        assert self.react(self.browser_only(), Layer.BEHAVIOURAL).move is Move.ACCUMULATE
+
+
 class TestEscalationGoesSomewhereUseful:
     def test_a_challenge_escalates_to_the_solver(self):
         decision = full_planner().react(

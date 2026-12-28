@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, List
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+import where  # noqa: E402
 from headless import CORPUS, verify  # noqa: E402 - a sibling file, not an installed module
 
 from scraper.bidi import BidiSolver  # noqa: E402
@@ -113,6 +114,7 @@ def main() -> int:
         report(json.loads(OUT.read_text())["rows"])
         return 0
 
+    where.report()
     hosts = [h for h in args.hosts.split(",") if h] or CORPUS[: args.limit]
     solvers = {n: BUILDERS[n](args.headless) for n in args.solvers.split(",") if n}
     rows: List[Dict[str, Any]] = []

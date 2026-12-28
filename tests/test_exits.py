@@ -6,7 +6,7 @@ import json
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import pytest
 
@@ -374,18 +374,36 @@ class _PoolHandler(BaseHTTPRequestHandler):
     """What `GET /api/sessions/{key}` reports. ``None`` omits the field, as a real
     pool does when `SESSION_PORT_BASE` is unset — absent means "not available"
     rather than "port zero"."""
+    instances: List[int] = []
+    """Where the next sessions are put, in order. Instance 2 once it runs out."""
+    pinned: Optional[Dict[str, int]] = None
+    """Sessions by key, to answer as a pool that forgets nothing. ``None`` knows them all."""
+    closed: Set[int] = set()
+    """Ports it names and nothing listens on."""
+
+    @classmethod
+    def put(cls, path: str) -> int:
+        """Answer a rotation the way the pool does: the session is on an instance after it."""
+        instance = cls.instances.pop(0) if cls.instances else 2
+        if cls.pinned is not None:
+            cls.pinned[path.split("/")[3]] = instance
+        return instance
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         type(self).calls.append((f"GET {self.path}", {}))
         type(self).auth.append(self.headers.get("authorization") or "")
-        if type(self).status != 200:
-            self.send_response(type(self).status)
+        pinned = type(self).pinned
+        key = self.path.split("/")[3]
+        status = 404 if pinned is not None and key not in pinned else type(self).status
+        if status != 200:
+            self.send_response(status)
             self.send_header("content-length", "0")
             self.end_headers()
             return
-        body: Dict[str, object] = {"session": "s", "instance": 2}
+        instance = 2 if pinned is None else pinned[key]
+        body: Dict[str, object] = {"session": "s", "instance": instance}
         if type(self).session_port is not None:
-            body["session_port"] = type(self).session_port
+            body["session_port"] = type(self).session_port if pinned is None else 19600 + instance
         payload = json.dumps(body).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
@@ -398,7 +416,12 @@ class _PoolHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         type(self).calls.append((self.path, json.loads(raw) if raw else {}))
         type(self).auth.append(self.headers.get("authorization") or "")
-        payload = json.dumps({"instance": 2}).encode()
+        pinned = type(self).pinned
+        if self.path.endswith("/rotate"):
+            instance = type(self).put(self.path)
+        else:
+            instance = (pinned or {}).get(self.path.split("/")[3], 2)
+        payload = json.dumps({"instance": instance}).encode()
         self.send_response(type(self).status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(payload)))
@@ -417,11 +440,18 @@ class _PoolHandler(BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def pool_api():
+def pool_api(monkeypatch: pytest.MonkeyPatch):
+    _PoolHandler.closed = set()
+    # Never the real thing: a pool on the machine that runs the tests has these ports open.
+    monkeypatch.setattr(
+        "scraper.exits._listening", lambda url, port: port not in _PoolHandler.closed
+    )
     _PoolHandler.calls = []
     _PoolHandler.auth = []
     _PoolHandler.status = 200
     _PoolHandler.session_port = 19602
+    _PoolHandler.instances = []
+    _PoolHandler.pinned = None
     server = HTTPServer(("127.0.0.1", 0), _PoolHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -503,6 +533,73 @@ class TestTorPool:
         # to the address has to see a new identifier.
         assert after.exit_id != before.exit_id
 
+    def test_the_new_session_is_the_one_the_pool_is_asked_to_place(self, pool_api):
+        """Found live: the session that was moved was not the one used afterwards.
+
+        A pool puts a session it has not seen on the instance with the fewest, and the one
+        just left had become that, so a rotation could end where it started.
+        """
+        api_url, handler = pool_api
+        pool = tor_pool(api_url)
+        before = pool.lease("example.com")
+        after = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        rotated = {path for path, _ in handler.calls if path.endswith("/rotate")}
+        assert rotated == {f"/api/sessions/{after.session_key}/rotate"}
+        assert (f"DELETE /api/sessions/{before.session_key}", {}) in handler.calls
+
+    def test_an_instance_that_refused_the_site_is_not_given_to_it_again(self, pool_api):
+        api_url, handler = pool_api
+        handler.pinned = {}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        # Offered the one it left, then a new one. Next time, both of those before a third.
+        handler.instances = [0, 1, 0, 1, 3]
+        first = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[first.session_key] == 1
+        second = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[second.session_key] == 3
+
+    def test_another_site_still_gets_that_instance(self, pool_api):
+        api_url, handler = pool_api
+        handler.pinned = {}
+        pool = tor_pool(api_url)
+        for site in ("strict.test", "calm.test"):
+            handler.pinned[pool.lease(site).session_key] = 0
+        handler.instances = [1]
+        pool.rotate("strict.test", Layer.MANAGED_CHALLENGE)
+        handler.pinned[pool.lease("calm.test").session_key] = 3
+        handler.instances = [0]
+        moved = pool.rotate("calm.test", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[moved.session_key] == 0
+
+    def test_a_pool_of_one_is_not_asked_over_and_over(self, pool_api):
+        # The second time makes the pool build a new circuit, which is all it can do.
+        api_url, handler = pool_api
+        pool = tor_pool(api_url)
+        pool.lease("example.com")
+        pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert sum(path.endswith("/rotate") for path, _ in handler.calls) == 2
+
+    def test_the_instance_is_looked_up_when_nothing_was_reported(self, pool_api):
+        api_url, handler = pool_api
+        handler.pinned = {}
+        pool = tor_pool(api_url, report_failures=False)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        handler.instances = [0, 4]
+        moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[moved.session_key] == 4
+
+    def test_moving_to_another_exit_takes_no_place_in_the_pool(self, pool_api):
+        api_url, handler = pool_api
+        pool = ExitPool([TorPoolSpec(api_url=api_url, token=TOKEN), ExitSpec(label="direct")])
+        pool.lease("example.com")
+        on_tor = pool.rotate("example.com", Layer.IP_REPUTATION)
+        assert on_tor.kind is ExitKind.TOR
+        pool._retired.clear()
+        assert pool.rotate("example.com", Layer.MANAGED_CHALLENGE).kind is ExitKind.DIRECT
+        assert not [path for path, _ in handler.calls if path.endswith("/rotate")]
+        assert (f"DELETE /api/sessions/{on_tor.session_key}", {}) in handler.calls
+
     def test_the_failure_goes_out_before_the_rotation(self, pool_api):
         # Otherwise the next consumer leases the exit that just failed.
         api_url, handler = pool_api
@@ -583,13 +680,43 @@ class TestAnAddressABrowserCanUse:
         pool = tor_pool(api_url)
         assert pool.browser_proxy(pool.lease("example.com")) is None
 
-    def test_a_session_the_pool_has_not_pinned_yet_offers_nothing(self, pool_api):
-        # A 404: nothing has been fetched through this session, so there is no
-        # instance to name a port on.
+    def test_a_session_that_carried_nothing_yet_is_given_an_instance(self, pool_api):
+        # A 404: the pool places a session with its first request. A browser that goes first,
+        # on a site already known to need one, used to be told there was no address for it.
         api_url, handler = pool_api
-        handler.status = 404
+        handler.pinned = {}
+        handler.instances = [3]
+        pool = tor_pool(api_url)
+        lease = pool.lease("example.com")
+        assert pool.browser_proxy(lease) == "socks5h://127.0.0.1:19603"
+        assert pool.browser_proxy(lease) == "socks5h://127.0.0.1:19603"
+        assert sum(path.endswith("/rotate") for path, _ in handler.calls) == 1
+
+    def test_an_instance_whose_port_is_closed_is_passed_over(self, pool_api):
+        # Found live: a pool that had grown while running named ports it never opened.
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.closed = {19607, 19605}
+        handler.instances = [7, 5, 1]
+        pool = tor_pool(api_url)
+        assert pool.browser_proxy(pool.lease("example.com")) == "socks5h://127.0.0.1:19601"
+
+    def test_a_closed_port_is_said_and_not_blamed_on_the_exit(self, pool_api, caplog):
+        api_url, handler = pool_api
+        handler.closed = {19602}
+        pool = tor_pool(api_url)
+        with caplog.at_level("WARNING"):
+            assert pool.browser_proxy(pool.lease("example.com")) is None
+        assert "19602" in caplog.text and "publish" in caplog.text
+        assert not [path for path, _ in handler.calls if path.endswith("/failure")]
+
+    def test_a_session_that_is_in_use_is_never_moved(self, pool_api):
+        # It may carry a clearance, and that is bound to where it is.
+        api_url, handler = pool_api
+        handler.status = 500
         pool = tor_pool(api_url)
         assert pool.browser_proxy(pool.lease("example.com")) is None
+        assert not [path for path, _ in handler.calls if path.endswith("/rotate")]
 
     def test_a_pool_that_is_down_offers_nothing(self):
         pool = ExitPool([TorPoolSpec(api_url="http://127.0.0.1:1", token=TOKEN)])

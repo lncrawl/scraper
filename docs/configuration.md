@@ -7,9 +7,9 @@ so the two cannot disagree.
 The shape is deliberate. What is configurable is the set of **capabilities** available and how
 patient the run is allowed to be. Which capability gets used, and when, is decided from
 evidence at runtime. The previous generation of this library had thirty-odd settings and most
-of them were levers on layers that were rarely the binding constraint — cipher rotation, header
-randomisation, per-request User-Agent choice. Tuning those is exactly the activity the bound
-says is wasted.
+of them were levers on what a browser profile already gets right — cipher rotation, header
+randomisation, per-request User-Agent choice. Turning one could only move a client away from the
+browser it claimed to be.
 
 **Two settings change what this library can do; the rest adjust how it does it.**
 
@@ -159,7 +159,9 @@ See [tiers.md](tiers.md).
 | `max_server_wait` | The longest `Retry-After` a site may ask for. 120 seconds by default. |
 
 `max_rotations` being small is a design position, not caution: burning through a pool one
-request at a time is the signature of a misdiagnosis, not of an unlucky exit.
+request at a time is the signature of a misdiagnosis, not of an unlucky exit. A browser that
+was refused does go on to another address within the same limit; see
+[tiers.md](tiers.md#when-the-browser-is-refused).
 
 `retry_backoff` only applies when the server named no delay. A `Retry-After` header wins,
 up to `max_server_wait`, and 408, 502, 504 and the 52x family never send one, so those
@@ -202,6 +204,6 @@ pip install "lncrawl-scraper[image]"         # get_image
 pip install "lncrawl-scraper[all]"
 ```
 
-Each extra adds *reach* rather than convenience. Impersonation is not an extra: layers 2–5 are
-one barrier and an ordinary Python client fails all four in the first round trip, so a build
-without it would not be a degraded scraper but one that cannot reach a protected page at all.
+Each extra adds *reach* rather than convenience. Impersonation is not an extra, because the
+library is built on it: one impersonating client answers layers 2–5 in a single call. Of 210 live
+sites, 102 served an ordinary Python client and 158 served a browser profile.

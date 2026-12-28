@@ -39,10 +39,18 @@ from .layers import Layer, Trait, trait
 # Getting this wrong is expensive in the direction that matters least visibly: a page
 # that arrived fine is reported as a challenge, so the caller pays for a browser launch
 # it did not need, or gives up on a page it already had.
+#
+# Anubis is matched on the challenge it writes into the page as JSON. Its title is no use
+# for that: it is translated into the visitor's language, and an article about Anubis can
+# have the same one. The opening brace is load-bearing. Anubis builds its refusals from the
+# same template with `null` there, and no browser gets past a refusal. Markup quoted in an
+# article has its `<` escaped, so it does not match either.
+_ANUBIS_CHALLENGE = '<script id="anubis_challenge" type="application/json">{'
 _CHALLENGE_MARKERS = (
     "__cf_chl_",
     "cf_chl_opt",
     "/cdn-cgi/challenge-platform/h/",
+    _ANUBIS_CHALLENGE,
 )
 
 # The interstitial's own visible copy, held apart from the markers above because unlike
@@ -194,6 +202,14 @@ class _Vendor(NamedTuple):
 # edge acting on coarser rules is layer 12, whose stance is *satisfy*, so the ladder
 # still tries the tier that supplies a better profile.
 _VENDORS: Tuple[_Vendor, ...] = (
+    # First, because this is in the page and not in a header: whatever else is in front of
+    # the site, Anubis wrote this one. Its challenge is in _CHALLENGE_MARKERS, where the
+    # solvers look as well. Its cookies can be renamed by the operator, so none is listed.
+    _Vendor(
+        "Anubis",
+        Layer.SUPER_BOT_FIGHT,
+        body=('<script id="anubis_version"',),
+    ),
     _Vendor(
         "DataDome",
         Layer.BOT_MANAGEMENT,
@@ -498,7 +514,7 @@ def is_interstitial(body: str) -> bool:
     and the script path Cloudflare also adds to pages it has let through.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    return "cf_chl_opt" in peek or _titled_challenge(peek)
+    return bool(_has(peek, ("cf_chl_opt", _ANUBIS_CHALLENGE))) or _titled_challenge(peek)
 
 
 def _cf_code(body: str) -> Optional[int]:
@@ -712,6 +728,10 @@ def diagnose(
         # A 404 is the site's answer about a path. It says nothing about the
         # address that asked, so attributing it to a layer would send a healthy
         # exit to be replaced over a typo in a URL.
+        #
+        # Some sites do refuse a client that names itself with a 404 or a 406. Left as it
+        # is: nothing in such a reply tells it from a real one, and what helps is a browser
+        # profile, which no stronger tier would add. See docs/diagnostics.md.
         return Diagnosis(Action.ACCEPT, None, f"HTTP {status}")
 
     return Diagnosis(Action.ACCEPT)

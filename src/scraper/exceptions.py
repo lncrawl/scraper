@@ -98,6 +98,14 @@ class TierUnavailable(ScraperError):
         super().__init__(f"{tier} cannot serve this request{where}: {detail}")
 
 
+class SolveRefused(TierUnavailable):
+    """A browser was sent to the site, with nobody watching, and earned no clearance.
+
+    Still no verdict on a layer. It is told apart because the answer depends on where the
+    browser came from: one that is refused on one address may be let in from the next.
+    """
+
+
 class Blocked(ScraperError):
     """Retrieval failed. *layer* is what the model attributes it to, if anything.
 

@@ -33,7 +33,7 @@ class _Environ:
 def test_the_defaults_are_a_working_configuration():
     config = ScraperConfig()
     # Impersonation is the baseline rather than an opt-in, because an ordinary client
-    # fails the whole transport group in the first round trip.
+    # names itself in its headers and connects like no browser does.
     assert config.profile() == "firefox"
     # Remembering is on, because the layer it exists for cannot be satisfied by a
     # process that forgets everything on exit.

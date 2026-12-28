@@ -34,8 +34,8 @@ and it often answers on the `direct` tier. Try this before `render()` or `cleara
 
 An impersonated HTTP request on a held identity. This should handle the majority of
 protected sites, and that is a consequence of the model rather than optimism: layers 2–5 are
-one barrier that a faithful transport profile clears in one shot, and the lighter enforcement
-tiers read the same artifacts.
+separate checks that one faithful transport profile answers in a single call, and the lighter
+enforcement tiers read the same artifacts.
 
 It deliberately does nothing clever on failure. It sends what it was told to send and returns
 what came back; deciding whether the answer means rotate, slow down or launch a browser
@@ -76,6 +76,12 @@ refused after it has worked is dropped and earned again. One that never worked i
 quarter of an hour, because another from the same browser would be refused as well, and every
 page would cost a solve. A clearance is saved with what is known about the origin, and the next
 process uses it again from the same address.
+
+**A pass is told by the page, not by the name of a cookie.** Anubis lets its operator choose the
+name, and DataDome or DDoS-Guard set the same cookies when they turn a visitor away. So the bundled
+solvers put the page the browser is on through `diagnose()`, with its real status, and a solve
+counts when that is the site's own page. A solver of your own says so with
+`SolveResult(..., passed=True)`. Without it, only the cookies of Cloudflare and Anubis are known.
 
 **One browser answers for every request that is waiting on a site**, in all scrapers of one
 `SharedState`. They use what it earned. If it earned nothing they fail with it, so somebody who
@@ -128,7 +134,9 @@ Two defaults are deliberate and worth not changing:
   started over each time a person passed it. In an ordinary window the same person was through in
   12 seconds, and the requests that followed were let in. So the solver starts one with a profile
   of its own and leaves it alone. It learns of the pass from the network log Chrome writes, which
-  no page can see, and closes the window then. `render()` still drives the window it shows, since
+  no page can see, and closes the window then. The log has names and no pages, so this works for
+  Cloudflare and Anubis. After the check of another product the window stays open until it is
+  closed, and what was earned in it is not used. `render()` still drives the window it shows, since
   what it wants is the page in it, and so does `BidiSolver`.
 - **WebRTC kept behind the proxy.** A STUN request reaches the network directly and reports
   the host's real address even when every HTTP request goes through the proxy, which unbinds
@@ -172,14 +180,32 @@ listener per instance (`SESSION_PORT_BASE`, which needs its authentication off a
 a pool nothing else can reach); it reports the port a session's instance is on, so the
 address is asked for rather than computed from a setting only the pool can see.
 
+A pool puts a session on an instance with its first request. A browser can come before any
+request, on a site already known to need one or right after a move, so a session that the pool
+does not know yet is assigned first.
+
 The port is looked up per solve, not cached against the lease. A solve is a browser launch,
 so one request to the pool is free by comparison — and which instance serves a session is not
 ours to assume, since draining or quarantining one moves the sessions pinned to it without
 telling us.
 
-A pool that has those listeners off, or has not pinned the session yet because nothing has
-been fetched through it, offers nothing — and a challenged host is then reported as
-unsolvable rather than solved from the wrong address.
+A pool that has those listeners off offers nothing — and a challenged host is then reported as
+unsolvable rather than solved from the wrong address. In a container they also have to be
+published: a pool names the port whether or not it can be reached from where the browser is.
+
+### When the browser is refused
+
+A browser that finishes without a clearance has often been refused for its address, so the
+scraper goes on to another one and starts a browser there, at most `max_rotations` times. It
+does so when no stronger tier is configured. Any other address will do, a Tor exit after a
+direct connection included, which is what helps on a machine behind a VPN. Behind a tor-pool
+the site is kept off the instances that refused it for `retire_exit_for` seconds.
+
+Each address that does not work costs up to `solve_timeout`, 90 seconds by default. Lower it
+if there are several to go through.
+
+A solver that can show a person its window does not move on. Somebody who closed one, or did
+not pass the check in it, would be shown the next.
 
 The bundled solver does not synthesise mouse, scroll or keystroke dynamics, so both clear the
 control-channel layer and leaves the behavioural one entirely to `scraper.pacing`. That
@@ -353,7 +379,7 @@ with a built-in one.
 **Be honest about `reach`.** The planner treats it as a claim about capability, so an inflated
 one sends every retrieval to a tier that cannot help and stops the ladder before the tier that
 could. Two claims are enforced rather than trusted: naming one of layers 2–5 names all four
-(`layers.expand`, because no technique satisfies one without the others), and naming layer 18
+(`layers.expand`, because one impersonating client answers all of them), and naming layer 18
 or 19 raises `ConfigError` — those read a secret, and a rung offering one would be offered for
 something no rung can do.
 

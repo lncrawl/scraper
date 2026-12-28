@@ -104,8 +104,8 @@ class Tier:
     def capability(self) -> Capability:
         """How the planner sees this tier.
 
-        Reach is closed over the transport group, because no technique satisfies one of
-        layers 2-5 without the others.
+        Reach is closed over the transport group, because one impersonating client answers
+        all of layers 2-5 in a single call.
         """
         claimed = frozenset(self.reach)
         secret = claimed & IMPASSABLE

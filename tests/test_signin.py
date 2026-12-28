@@ -254,6 +254,18 @@ class TestTheClearance:
         # The browser that reads it is hidden, and the one that earned it was not.
         assert clearance.user_agent == "Mozilla/5.0 Chrome/159.0.0.0"
 
+    def test_a_pass_of_anubis_comes_back_without_the_login_too(self, stage: Dict[str, Any]):
+        ends = time.time() + 604800
+        stage["cookies"] = [
+            BrowserCookie(".site.test", "site-auth", "secret", 0.0),
+            BrowserCookie("www.site.test", "anp-anubis-auth", "passed", ends),
+            BrowserCookie("www.site.test", "anp-anubis-cookie-verification", "x", ends - 600000),
+        ]
+        clearance = sign_in("https://www.site.test/", executable=CHROME).clearance
+        assert clearance is not None and clearance.cleared
+        assert clearance.cookies == {"anp-anubis-auth": "passed"}
+        assert clearance.expires_at == ends
+
     def test_a_site_that_checked_nobody_gave_none(self, stage: Dict[str, Any]):
         # This one arrives with the challenge page, so it says nothing about passing it.
         stage["cookies"].append(BrowserCookie(".site.test", "__cf_bm", "x", 0.0))

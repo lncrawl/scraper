@@ -10,8 +10,9 @@ not offset a single strongly anomalous one. Two consequences drive the whole
 design.
 
 **The weakest layer bounds the outcome.** If ``p_i`` is the chance of passing
-detector ``i``, then ``P_evade <= min(p_1, ..., p_n)``. Repairing a detector that is
-not the minimum buys nothing. This is why the library diagnoses *which* layer is
+detector ``i``, then ``P_evade <= min(p_1, ..., p_n)``. Repairing any other detector
+can raise the outcome to that minimum and no further, and gains nothing while the
+weakest one fails outright. This is why the library diagnoses *which* layer is
 binding (:mod:`scraper.diagnosis`) before it changes anything, instead of
 reacting to a status code with a fixed remedy.
 
@@ -252,8 +253,8 @@ LAYERS: Dict[Layer, LayerInfo] = {
             Trait.EMIT,
             Stance.SATISFY,
             "Simple rules on obvious signals, such as traffic from a datacenter or a "
-            "client that is plainly not a browser. A client that connects exactly like "
-            "a browser, from a home internet address, gets through.",
+            "client that is plainly not a browser. A client whose headers and connection "
+            "both match a browser's, from a home internet address, gets through.",
         ),
         _info(
             Layer.SUPER_BOT_FIGHT,
@@ -344,12 +345,13 @@ TRANSPORT_LAYERS: FrozenSet[Layer] = frozenset(
         Layer.HEADER_ORDER,
     }
 )
-"""Layers 2-5, which are one barrier rather than four.
+"""Layers 2-5, which one impersonating client answers in a single call.
 
-They read different parts of the request, but a client built to reproduce one
-browser's network stack passes all of them together. In the bound they are a
-single term, so a tier that satisfies one satisfies the group, and a defender
-adding a fifth check of the same kind barely moves the result.
+They are grouped by that remedy, and they do not pass or fail together. Over 210 live
+sites a browser's connection (layers 2-4) under Python's headers gained nothing. A
+browser's ``User-Agent`` alone took the sites served from 102 to 151. With all of a
+browser's headers in place, its connection gained 12 more and lost one. See
+``livetest/header_control.py``.
 """
 
 FORGEABLE: FrozenSet[Layer] = frozenset(
@@ -391,9 +393,10 @@ def is_impassable(layer: Layer) -> bool:
 def expand(layers: Iterable[Layer]) -> FrozenSet[Layer]:
     """Close *layers* over the transport group.
 
-    Declaring one of layers 2-5 declares all four, because no real technique
-    satisfies one without the others. Callers building a tier's reach should go
-    through here rather than listing the group by hand, so the two never drift.
+    Declaring one of layers 2-5 declares all four, because a tier is taken to send
+    through an impersonating client, which answers all four in a single call. Callers
+    building a tier's reach should go through here rather than listing the group by
+    hand, so the two never drift.
     """
     result = set(layers)
     if result & TRANSPORT_LAYERS:
@@ -418,10 +421,11 @@ def weakest(odds: Mapping[Layer, float]) -> Optional[Tuple[Layer, float]]:
 def marginal_gain(odds: Mapping[Layer, float], layer: Layer, improved: float) -> float:
     """How much raising *layer* to *improved* actually moves the bound.
 
-    Almost always zero, which is the point. A strategy that fails layer 1 gains
-    nothing from a better TLS profile, and the arithmetic here is the cheapest
-    way to see that before spending the effort. Used by the planner to reject
-    remedies aimed at a layer that is not binding.
+    Zero unless *layer* is the weakest. That is the bound and not the outcome: while
+    the weakest layer is only moderate, improving a second weak one can still raise the
+    outcome towards it. When the weakest fails outright the two agree, so a strategy that
+    fails layer 1 gains nothing from a better TLS profile. The arithmetic here is the
+    cheapest way to see which layer comes first, before spending the effort.
     """
     current = weakest(odds)
     if current is None:

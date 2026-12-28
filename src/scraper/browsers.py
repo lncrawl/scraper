@@ -74,7 +74,9 @@ def _runnable(path: str) -> bool:
     above are absolute: nothing a test does to ``PATH`` hides them, so this is the only
     seam at which a test can be told what filesystem to believe in.
     """
-    return os.path.exists(path) and os.access(path, os.X_OK)
+    # A file, not merely something that exists: the executable bit on a directory means it
+    # can be entered, so a folder called `google-chrome` passed as a browser.
+    return os.path.isfile(path) and os.access(path, os.X_OK)
 
 
 def _executables(*args: Iterable[str]) -> List[str]:

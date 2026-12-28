@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE.parents[0] / "src"))
 import pool  # noqa: E402
 import privacy  # noqa: E402
 import requests  # noqa: E402
+import where  # noqa: E402
 
 from scraper import (  # noqa: E402
     ExitKind,
@@ -122,7 +123,7 @@ def transport_wins(limit: int = 2) -> List[str]:
     """Hosts the last probe saw refuse a plain client and serve an impersonated one.
 
     Looked up rather than pinned because this is the most volatile condition the
-    harness tests: a host that discriminated on network signature last week may have
+    harness tests: a host that turned a plain client away last week may have
     turned its protection down, and the scenario then fails for a reason that has
     nothing to do with the transport. One pinned host did exactly that between runs.
     """
@@ -279,8 +280,10 @@ def tor_exits() -> List[Dict[str, Any]]:
     "S01",
     "A plain client is refused where an impersonated one is served",
     ["L2", "L3", "L4", "L5"],
-    "Layers 2-5 are one barrier: the only difference between these two requests is the "
-    "network signature, and it decides the outcome.",
+    "Some sites turn a plain Python client away and serve a browser profile. The two differ "
+    "in how they connect and in their headers, where the plain one names itself "
+    "python-requests, so a pass does not say which of the two decided. header_control.py "
+    "varies them separately.",
     "looked up from the last probe",
 )
 def s01(result: Result) -> None:
@@ -1563,6 +1566,7 @@ def s31(result: Result) -> None:
 
 def main() -> None:
     only = set(sys.argv[1:])
+    where.report()
     WORKDIR.mkdir(parents=True, exist_ok=True)
     results: List[Dict[str, Any]] = []
 

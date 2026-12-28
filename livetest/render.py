@@ -30,6 +30,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 HERE = pathlib.Path(__file__).parent
 
+import where  # noqa: E402
+
 from scraper import PacingPolicy, Scraper, ScraperConfig  # noqa: E402
 from scraper.browser import RenderError  # noqa: E402
 from scraper.cdp import CdpSolver  # noqa: E402
@@ -92,6 +94,7 @@ def http_text(url: str) -> str:
 
 
 def main() -> None:
+    where.report()
     WORKDIR.mkdir(parents=True, exist_ok=True)
     out: List[Dict[str, Any]] = []
     started = time.monotonic()

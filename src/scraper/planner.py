@@ -7,9 +7,9 @@ wrong in a specific and expensive way — it spends effort on layers that are no
 the binding constraint, and two of its entries make things worse.
 
 The bound says admission is limited by the weakest layer, so raising anything else
-changes nothing until the weakest one moves. :func:`~scraper.layers.marginal_gain`
-is the arithmetic; this module is the policy built on it. Three rules follow, and
-each contradicts something the naive table does:
+gains at most what that layer allows, and nothing while it fails outright.
+:func:`~scraper.layers.marginal_gain` is the arithmetic; this module is the policy
+built on it. Three rules follow, and each contradicts something the naive table does:
 
 **A possessed property is never rotated away from.** If the binding layer reads
 accumulated history, discarding identity resets exactly what is being measured.
@@ -32,6 +32,12 @@ it is tried first: one more request, against a browser launch or giving up. Anot
 address of the same kind is not. Measured over tor-pool, most sites that challenge one
 exit challenge all of them, and each hop reports a working exit to a pool that other
 sites share.
+
+A browser that was refused is the exception, and there any other address will do. Which
+exits are challenged and which let a browser through are two questions. Of ten Tor exits
+tried on two sites, a browser passed both on three, one of them on one, and neither on six,
+while a plain request was challenged wherever it was tried. The move is still bounded by
+``max_rotations``, and it is the last thing tried.
 """
 
 from __future__ import annotations
@@ -76,8 +82,8 @@ class Capability:
             the gaps are what matter, and they should reflect real cost — a browser
             launch against an HTTP request is orders of magnitude, not a tick.
         reach: Layers this tier can pass. Closed over the transport group on
-            construction, because no technique satisfies one of layers 2-5 without
-            the others.
+            construction, because one impersonating client answers all of layers 2-5
+            in a single call.
     """
 
     name: str
@@ -158,6 +164,8 @@ class Context:
     """
     can_improve: bool = False
     """Whether a better *kind* of address than the one just used is free."""
+    solve_failed: bool = False
+    """Whether a browser has just been refused on this address, with nobody watching it."""
 
 
 class Planner:
@@ -372,12 +380,10 @@ class Planner:
 
     def _should_relocate(self, layer: Optional[Layer], context: Context) -> bool:
         """Whether a better kind of address is worth trying before anything dearer."""
-        return (
-            layer in _WEIGHS_THE_ADDRESS
-            and context.can_improve
-            and self.allow_rotation
-            and context.rotations < self.max_rotations
-        )
+        return layer in _WEIGHS_THE_ADDRESS and context.can_improve and self._may_move(context)
+
+    def _may_move(self, context: Context) -> bool:
+        return self.allow_rotation and context.rotations < self.max_rotations
 
     def _rotate(self, diagnosis: Diagnosis, context: Context) -> Decision:
         if not self.allow_rotation:
@@ -448,6 +454,16 @@ class Planner:
                 tier=current.name,
                 layer=layer,
                 reason="re-solving on the current identity",
+            )
+
+        if context.solve_failed and context.can_rotate and self._may_move(context):
+            # On the same tier: the next address is most likely challenged as well, and
+            # asking first would cost the attempt that another browser needs.
+            return Decision(
+                Move.ROTATE,
+                tier=current.name,
+                layer=layer,
+                reason=f"{diagnosis.detail}; another address may let the browser through",
             )
 
         return Decision(

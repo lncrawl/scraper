@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .browser import (
+    PAGE_STATUS,
     BrowserCookie,
     BrowserSolver,
     RenderedPage,
@@ -59,6 +60,7 @@ from .browser import (
     chrome_proxy,
     cookie_hosts,
     has_display,
+    look_at,
     raise_window,
     resolve_mode,
     site_cookies,
@@ -296,6 +298,11 @@ class FirefoxBackend:
             )
         return site_cookies(found, cookie_hosts(url, self.location()))
 
+    def status(self) -> int:
+        """The HTTP status of the page the browser is on, or ``0`` if it does not say."""
+        found = self.evaluate(PAGE_STATUS)
+        return found if isinstance(found, int) else 0
+
     def location(self) -> str:
         """The address of the page the browser is on now, wherever it was sent."""
         return str(self.evaluate("location.href") or "")
@@ -438,25 +445,19 @@ class BidiSolver(BrowserSolver):
             browser.navigate(url, timeout=timeout, signal=signal)
             if show:
                 self._announce(browser, url, timeout)
-            page = ""
-            while time.monotonic() < deadline:
+            while True:
                 pause(self._settle, signal)
-                page = browser.content()
-                if not is_still_challenged(page):
+                seen = look_at(browser, url)
+                if not seen.pending or time.monotonic() >= deadline:
                     break
             user_agent = browser.user_agent()
-            cookies, expires_at = browser.cookies(url)
-            if is_interstitial(page):
-                # A clearance the site stopped accepting stays in the profile. Counted as
-                # solved, it is refused on every request and the window never opens.
-                cookies = {}
 
         if not user_agent:
             raise SolveError(
                 "the browser did not report a User-Agent; the clearance is bound to it "
                 "and cannot be replayed without it"
             )
-        return SolveResult(cookies=cookies, user_agent=user_agent, expires_at=expires_at)
+        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed)
 
     def render(
         self,

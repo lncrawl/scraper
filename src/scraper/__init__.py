@@ -4,10 +4,11 @@ Modern bot mitigation runs many largely independent detectors and folds them int
 one trust score, and admission behaves as a near-conjunction: the weakest layer
 bounds the outcome. Two things follow, and this library is built on them.
 
-Effort spent on a layer that is not the binding constraint buys nothing. So the
-pipeline diagnoses which layer is actually blocking before it changes anything, and
-escalates to the cheapest capability that can reach that layer — instead of running
-a fixed remedy per status code.
+Effort spent on any other layer gains at most what the weakest one allows, and
+nothing while that one fails outright. So the pipeline diagnoses which layer is
+actually blocking before it changes anything, and escalates to the cheapest
+capability that can reach that layer — instead of running a fixed remedy per status
+code.
 
 And what a detector *reads* decides whether it can be satisfied at all. Detectors
 that read an emitted artifact — a TLS ClientHello, an HTTP/2 frame order, a header

@@ -68,8 +68,7 @@ def test_finds_chrome_on_the_path(tmp_path, monkeypatch, linux):
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no executable bit to take away")
 def test_a_path_entry_that_is_not_executable_is_not_a_browser(tmp_path, monkeypatch, linux):
-    # A same-named directory, or a file without the bit, would otherwise be launched
-    # and fail as "the browser exited immediately".
+    # A file without the bit would otherwise be launched and fail to start.
     plain = tmp_path / "bin" / "google-chrome"
     plain.parent.mkdir(parents=True)
     plain.write_text("", encoding="utf-8")
@@ -77,6 +76,16 @@ def test_a_path_entry_that_is_not_executable_is_not_a_browser(tmp_path, monkeypa
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
 
     assert browsers.find_chrome() == []
+
+
+def test_a_folder_named_after_a_browser_is_not_one(tmp_path, monkeypatch, linux):
+    # On a directory the executable bit means that it can be entered, so checking the bit
+    # alone let one through, ahead of the real browser further along the PATH.
+    (tmp_path / "first" / "google-chrome").mkdir(parents=True)
+    binary = executable(tmp_path / "second" / "google-chrome")
+    monkeypatch.setenv("PATH", os.pathsep.join(str(tmp_path / d) for d in ("first", "second")))
+
+    assert browsers.find_chrome() == [binary]
 
 
 def test_finds_a_macos_application_bundle(tmp_path, monkeypatch, mac):

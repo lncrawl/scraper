@@ -11,7 +11,7 @@
   "proves": "solve-once-and-reuse: the expensive tier runs once and the clearance is replayed on the identity that earned it, so later pages cost one HTTP request.",
   "target": "https://centralnovel.com/",
   "verdict": "pass",
-  "seconds": 18.28,
+  "seconds": 19.44,
   "steps": [
    {
     "what": "direct tier against https://www.webnovel.com/",
@@ -25,7 +25,7 @@
    },
    {
     "what": "direct tier against https://centralnovel.com/",
-    "value": "{'status': 403, 'action': 'solve', 'layer': 'L9 Managed JavaScript challenge'}",
+    "value": "{'status': 403, 'action': 'solve', 'layer': 'L9 Managed challenge page'}",
     "ok": null
    },
    {
@@ -40,7 +40,7 @@
    },
    {
     "what": "the challenged host was retrieved",
-    "value": "HTTP 200, 210943 bytes",
+    "value": "HTTP 200, 208812 bytes",
     "ok": true
    },
    {
@@ -60,17 +60,17 @@
    },
    {
     "what": "clearance cookies",
-    "value": "['cf_clearance']",
+    "value": "['_ga', '_ga_X1TGTZ5Q07', 'cf_clearance']",
     "ok": null
    },
    {
     "what": "bound to User-Agent",
-    "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
     "ok": null
    },
    {
     "what": "valid for",
-    "value": "31535998s",
+    "value": "31535999s",
     "ok": null
    },
    {
@@ -90,7 +90,7 @@
    },
    {
     "what": "explain()",
-    "value": "centralnovel.com\n  binding layer : L9 Managed JavaScript challenge \u2014 reads a hybrid property, solve\n  tier          : clearance\n  pacing        : 1.5s mean interval\n  requests      : 12 ok / 1 failed\n  clearance     : 31535995s left\n  ladder        : direct(10) clearance(100)\n  exits         : direct",
+    "value": "centralnovel.com\n  binding layer : L9 Managed challenge page (reads a hybrid property, solve)\n  tier          : clearance\n  pacing        : 1.5s mean interval\n  requests      : 4 ok / 4 failed\n  clearance     : 31535994s left\n  ladder        : direct(10) clearance(100)\n  exits         : direct",
     "ok": null
    }
   ],

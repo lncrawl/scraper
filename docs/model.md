@@ -12,8 +12,8 @@ trust score, then bands the score into three outcomes: return the content, serve
 interactive challenge, or block.
 
 The score is close to **non-compensatory**: a strong result on most detectors does not
-offset a single strongly anomalous one. A datacenter address or a non-browser TLS
-fingerprint tends to dominate the outcome regardless of what else is correct.
+offset a single strongly anomalous one. A `User-Agent` that names a script is refused or
+challenged by many sites, however much like a browser the client connects.
 
 ## The bound
 
@@ -27,10 +27,12 @@ P(evade) ≲ min(p_1, p_2, … p_n)
 A conjunction is no more likely than its least likely conjunct. The arithmetic is
 trivial; the consequences are not.
 
-**Improving a layer you already pass buys nothing.** If a strategy fails on address
-reputation, perfecting its TLS profile does not raise `P(evade)` at all — not a little,
-zero — until reputation stops being the minimum. `scraper.layers.marginal_gain` computes
-this, and `scraper.planner` refuses remedies whose gain is zero.
+**Gains on any other layer are capped.** Improving a layer that is not the minimum can raise
+`P(evade)` to that minimum and no further. If a strategy fails outright on address reputation,
+perfecting its TLS profile gains nothing until that changes. If the weakest layer is only
+moderate, a second weak one is still worth improving. So the rule is to find the binding layer
+first, not that no other layer counts. `scraper.layers.marginal_gain` computes how far the
+bound itself moves, and `scraper.planner` acts on the binding layer.
 
 **The two sides are not symmetric in effort.** An attacker must raise the minimum across
 every active layer. A defender need only add one layer that is close to impassable. That
@@ -42,7 +44,7 @@ from scraper.layers import marginal_gain
 
 odds = {Layer.IP_REPUTATION: 0.05, Layer.TLS_FINGERPRINT: 0.99}
 weakest(odds)  # (L1 IP reputation, 0.05)
-marginal_gain(odds, Layer.TLS_FINGERPRINT, 1.0)  # 0.0  — nothing to gain
+marginal_gain(odds, Layer.TLS_FINGERPRINT, 1.0)  # 0.0  — the bound stays put
 marginal_gain(odds, Layer.IP_REPUTATION, 0.9)  # 0.85 — this is the one
 ```
 
@@ -71,12 +73,13 @@ than a byte string.
 
 Three concrete behaviours fall straight out of it.
 
-**Layers 2–5 are one barrier, not four.** TLS fingerprint, post-quantum key share, HTTP
-frame fingerprinting and header order all read emitted artifacts, and they are correlated:
-a client built to reproduce one browser's network stack passes all of them together. In
-the bound they behave as a single term, so a defender adding a fifth emit-reading check
-barely moves the result. `scraper.layers.expand` closes any reach set over the group so
-the two can never drift apart.
+**One tool answers layers 2–5.** TLS fingerprint, post-quantum key share, HTTP frame
+fingerprinting and the request headers all read emitted artifacts, and a client built to
+reproduce one browser's network stack answers all of them in a single call. So
+`scraper.layers.expand` closes any reach set over the group. They are still separate checks,
+and they do not pass or fail together: over 210 live sites the `User-Agent` alone made most of
+the difference, and the connection counted only once the headers were right. The numbers are in
+[layers.md](layers.md#layers-2-to-5-one-tool-several-checks).
 
 **A possessed property is never rotated away from.** If the binding layer reads accumulated
 history, discarding identity resets exactly what is being measured. The conventional

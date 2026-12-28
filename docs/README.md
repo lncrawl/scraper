@@ -22,8 +22,9 @@ reading them in sequence explains the design.
 
 A modern mitigation engine runs many detectors and folds them into one score, and admission
 behaves as a near-conjunction — so the weakest layer bounds the outcome, and effort spent on any
-other layer buys nothing. Some detectors read an artifact the client *emits*, which a faithful
-imitator can reproduce; others read a property the client must *possess*, which it cannot. This
-library diagnoses which layer is binding, escalates to the cheapest capability that can reach
-that layer, and — where the layer reads a possessed property — holds identity still and
-accumulates rather than rotating, because rotating resets the thing being measured.
+other layer gains at most what that one allows, and nothing while it fails outright. Some
+detectors read an artifact the client *emits*, which a faithful imitator can reproduce; others
+read a property the client must *possess*, which it cannot. This library diagnoses which layer
+is binding, escalates to the cheapest capability that can reach that layer, and — where the
+layer reads a possessed property — holds identity still and accumulates rather than rotating,
+because rotating resets the thing being measured.

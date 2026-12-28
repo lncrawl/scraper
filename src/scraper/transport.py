@@ -1,13 +1,18 @@
 """Getting bytes off the wire while emitting a browser's network signature.
 
 Layers 2 to 5 — TLS fingerprint, post-quantum key share, HTTP/2 frame order,
-header order — read different parts of the request, but they are one barrier: a
-client built to reproduce one browser's network stack passes all four together,
-and one that is not fails all four together. That is why there is a single
-transport here rather than four settings, and why impersonation is the default
-rather than an opt-in extra. An ordinary Python HTTP client is identified inside
-the first round trip; making that the default and impersonation the special case
-gets the common path exactly backwards.
+header order and values — read different parts of the request, and a client built to
+reproduce one browser's network stack answers all four in a single call. That is why
+there is a single transport here rather than four settings, and why impersonation is
+the default rather than an opt-in extra. An ordinary Python HTTP client can be
+identified inside the first round trip; making that the default and impersonation the
+special case gets the common path exactly backwards.
+
+One tool is not one check. Measured apart, the headers decide most of what this
+transport gains, the ``User-Agent`` above all, and the connection counts only once the
+headers are right. The numbers are at :data:`scraper.layers.TRANSPORT_LAYERS`. Both are
+still sent together, because a client that claims to be a browser in its headers should
+connect like one, and a clearance is bound to the TLS fingerprint that earned it.
 
 Two things this module deliberately does *not* do, both of which the previous
 design did:
@@ -631,9 +636,9 @@ class PlainTransport(Transport):
     """An ordinary :mod:`requests` transport.
 
     Provided for unprotected hosts, localhost, and tests. It is not a fallback for
-    a protected site: its ClientHello reads as Python and it speaks HTTP/1.1, so
-    it fails the whole transport group at once. Using it against a scored zone is
-    not a degraded outcome, it is no outcome.
+    a protected site: it names itself ``python-requests``, its ClientHello reads as
+    Python and it speaks HTTP/1.1. Of 210 live sites, 102 served a client like this one
+    and 158 served a browser profile.
     """
 
     name = "plain"

@@ -6,6 +6,9 @@ Needs a real Chrome, and runs on any Python this package supports:
 
 Writes livetest/clearance.json, which the report merges with the main results.
 
+Goes direct first, and through the local tor-pool if a browser is refused there, which is
+what happens behind most VPNs. Without a pool only the direct connection is tried.
+
 Headless, matching the shipped default — matching it is the point of a live harness,
 and `headless.py` measured that it costs nothing.
 """
@@ -19,7 +22,16 @@ from typing import Any, Dict, List
 
 HERE = pathlib.Path(__file__).parent
 
-from scraper import PacingPolicy, Scraper, ScraperConfig  # noqa: E402
+import pool  # noqa: E402
+import where  # noqa: E402
+
+from scraper import (  # noqa: E402
+    ExitSpec,
+    PacingPolicy,
+    Scraper,
+    ScraperConfig,
+    TorPoolSpec,
+)
 from scraper.cdp import CdpSolver  # noqa: E402
 from scraper.diagnosis import diagnose  # noqa: E402
 from scraper.exceptions import Exhausted, Impassable  # noqa: E402
@@ -77,6 +89,7 @@ def confirm_direct_is_blocked(url: str) -> Dict[str, Any]:
 
 
 def main() -> None:
+    where.report()
     WORKDIR.mkdir(parents=True, exist_ok=True)
     out: List[Dict[str, Any]] = []
     started = time.monotonic()
@@ -111,6 +124,10 @@ def main() -> None:
 
     solver = CdpSolver(settle=4.0)
     solves: List[str] = []
+    exits = [ExitSpec(label="direct")]
+    no_pool = pool.ready()
+    if not no_pool:
+        exits.append(TorPoolSpec(url=pool.SOCKS, api_url=pool.API, token=pool.token()))
 
     config = ScraperConfig(
         browser=solver,
@@ -118,21 +135,26 @@ def main() -> None:
         data_dir=WORKDIR,
         raise_for_status=False,
         guard_topic=False,
-        max_attempts=4,
-        solve_timeout=120.0,
+        # More moves than the default two: about one Tor exit in three lets a browser in, and
+        # what is tested here is the reuse of a clearance, not the luck of the draw.
+        max_attempts=6,
+        max_rotations=4,
+        exits=exits,
+        solve_timeout=45.0,
         timeout=(15, 60),
     )
 
     original_solve = solver.solve
 
     def watched(url: str, **kwargs: Any):
-        solves.append(url)
+        solves.append(kwargs.get("proxy") or "direct")
         return original_solve(url, **kwargs)
 
     solver.solve = watched  # type: ignore[method-assign]
 
     with Scraper(config=config) as scraper:
         note(out, "target chosen", target)
+        note(out, "addresses to try", no_pool or "direct, then up to four exits of the tor-pool")
         note(out, "ladder", " -> ".join(f"{c.name}({c.cost})" for c in scraper.planner.ladder()))
         try:
             first = scraper.get(target)
@@ -142,7 +164,13 @@ def main() -> None:
                 first.status_code == 200,
                 f"HTTP {first.status_code}, {len(first.content)} bytes",
             )
-            check(out, "the browser ran exactly once", len(solves) == 1, f"{len(solves)} solve(s)")
+            earned = len(solves)
+            check(
+                out,
+                "the browser ran once for each address it needed",
+                0 < earned == len(set(solves)),
+                " -> ".join(solves),
+            )
             check(
                 out,
                 "the clearance tier is what worked",
@@ -164,8 +192,8 @@ def main() -> None:
                 check(
                     out,
                     f"reuse #{index + 1} served without a new solve",
-                    again.status_code == 200 and len(solves) == 1,
-                    f"HTTP {again.status_code}, {len(solves)} solve(s) total",
+                    again.status_code == 200 and len(solves) == earned,
+                    f"HTTP {again.status_code}, {len(solves) - earned} new solve(s)",
                 )
 
             note(out, "explain()", scraper.explain(target))

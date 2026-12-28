@@ -45,6 +45,7 @@ from .exceptions import (
     NotAWebAddress,
     Poisoned,
     ResponseTooLarge,
+    SolveRefused,
     TierUnavailable,
 )
 from .exits import ExitLease
@@ -68,6 +69,7 @@ from .utils.address import require_public
 from .utils.file_tools import atomic_write
 from .utils.signals import AbortSignal, combine
 from .utils.url_tools import extract_base
+from .wire import PageNotLoaded
 
 logger = logging.getLogger(__name__)
 
@@ -276,6 +278,7 @@ class Scraper:
             )
 
             response: Optional[requests.Response] = None
+            solve_failed = False
             try:
                 response, diagnosis = self._attempt(tier, call, key, stream_to, abort)
             except Aborted:
@@ -284,15 +287,23 @@ class Scraper:
                 # The tier cannot serve this call. Not the site's doing, so nothing
                 # is attributed to a layer and nothing is written to memory.
                 diagnosis = Diagnosis(Action.ESCALATE, profile.binding, exc.detail)
+                solve_failed = isinstance(exc, SolveRefused)
+            except PageNotLoaded as exc:
+                # The same evidence about an exit as a request that died in it. With no
+                # proxy there is no exit to blame, and starting the browser again on the
+                # same connection only takes longer to say so.
+                if not call.through_proxy:
+                    raise
+                diagnosis = diagnose_transport(exc, through_proxy=True)
             except TRANSPORT_ERRORS as exc:
                 diagnosis = diagnose_transport(exc, through_proxy=call.through_proxy)
 
             with self._lock:
                 self._identities[key] = call.identity
 
-            decision = self.planner.react(
-                diagnosis, self._context(key, profile, attempt, url, lease)
-            )
+            context = self._context(key, profile, attempt, url, lease)
+            context.solve_failed = solve_failed
+            decision = self.planner.react(diagnosis, context)
             attempt.note(decision)
             logger.debug("%s %s [%s] %s", method.upper(), url, attempt.tier, decision)
 

@@ -36,6 +36,7 @@ from scraper.exceptions import (
 from scraper.exits import TorPoolSpec
 from scraper.layers import Layer
 from scraper.memory import DECOY_TTL
+from scraper.wire import PageNotLoaded
 
 from .conftest import BLOCK_BODY, CHALLENGE_BODY, FakeTransport, make_response
 
@@ -1525,6 +1526,92 @@ class TestRotationIsReachable:
             with pytest.raises(Blocked) as caught:
                 scraper.get(URL)
         assert "reputation" in str(caught.value) or caught.value.layer is not None
+
+
+class PickySolver(RecordingSolver):
+    """Passes from the addresses it is told, and finishes empty-handed from the rest."""
+
+    def __init__(self, *lets_in: str, error: Optional[Exception] = None) -> None:
+        super().__init__()
+        self.lets_in = lets_in
+        self.error = error
+
+    @property
+    def tried(self) -> List[Optional[str]]:
+        return [call["proxy"] for call in self.calls]
+
+    def solve(self, url: str, **kwargs: Any) -> SolveResult:
+        result = super().solve(url, **kwargs)
+        if kwargs.get("proxy") in self.lets_in:
+            return result
+        if self.error is not None:
+            raise self.error
+        return SolveResult(cookies={}, user_agent=self.user_agent)
+
+
+class TestARefusedBrowserTriesTheNextAddress:
+    """Found live: over a VPN no browser passed on the direct connection, while some exits of
+    a tor-pool let one in. The library stopped at the first address."""
+
+    A, B, C = "http://a.test:1", "http://b.test:1", "http://c.test:1"
+
+    @classmethod
+    def exits(cls) -> List[ExitSpec]:
+        return [
+            ExitSpec(url=url, kind=ExitKind.DATACENTER, label=url[7])
+            for url in (cls.A, cls.B, cls.C)
+        ]
+
+    @staticmethod
+    def until_cleared(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+        if "cf_clearance" in str(kwargs.get("cookies")):
+            return make_response(body=PAGE, url=url)
+        return make_response(403, CHALLENGE_BODY, url=url, headers={"cf-mitigated": "challenge"})
+
+    def test_the_page_arrives_through_the_address_that_let_it_in(self):
+        solver = PickySolver(self.C)
+        transport = FakeTransport(handler=self.until_cleared)
+        with scraper_for(transport, browser=solver, exits=self.exits()) as scraper:
+            assert scraper.get(URL).status_code == 200
+            assert solver.tried == [self.A, self.B, self.C]
+            # And it stays there: the clearance is good on no other.
+            assert scraper.get(URL).status_code == 200
+            assert len(solver.calls) == 3
+            assert scraper.exits.lease("example.com").spec.url == self.C
+
+    def test_it_stops_after_as_many_addresses_as_allowed(self):
+        solver = PickySolver(self.C)
+        transport = FakeTransport(handler=self.until_cleared)
+        with scraper_for(transport, browser=solver, exits=self.exits(), max_rotations=1) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.MANAGED_CHALLENGE
+        assert solver.tried == [self.A, self.B]
+
+    def test_a_person_is_not_shown_one_window_after_the_other(self):
+        solver = PickySolver(self.C)
+        solver.interactive = True
+        transport = FakeTransport(handler=self.until_cleared)
+        with scraper_for(transport, browser=solver, exits=self.exits()) as scraper:
+            with pytest.raises(Exhausted):
+                scraper.get(URL)
+        assert solver.tried == [self.A]
+
+    def test_an_exit_the_browser_cannot_load_through_is_left(self):
+        # It used to leave `get()` as an error of the browser protocol.
+        solver = PickySolver(self.B, error=PageNotLoaded("net::ERR_SOCKS_CONNECTION_FAILED"))
+        transport = FakeTransport(handler=self.until_cleared)
+        with scraper_for(transport, browser=solver, exits=self.exits()) as scraper:
+            assert scraper.get(URL).status_code == 200
+        assert solver.tried == [self.A, self.B]
+
+    def test_without_a_proxy_that_error_is_the_callers(self):
+        solver = PickySolver(error=PageNotLoaded("net::ERR_NAME_NOT_RESOLVED"))
+        transport = FakeTransport(handler=self.until_cleared)
+        with scraper_for(transport, browser=solver) as scraper:
+            with pytest.raises(PageNotLoaded):
+                scraper.get(URL)
+        assert len(solver.calls) == 1
 
 
 class TestATorChallengeFallsBackToDirect:

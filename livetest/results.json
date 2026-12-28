@@ -8,7 +8,7 @@
    "L4",
    "L5"
   ],
-  "proves": "Layers 2-5 are one barrier: the only difference between these two requests is the network signature, and it decides the outcome.",
+  "proves": "Some sites turn a plain Python client away and serve a browser profile. The two differ in how they connect and in their headers, where the plain one names itself python-requests, so a pass does not say which of the two decided. header_control.py varies them separately.",
   "target": "looked up from the last probe",
   "verdict": "pass",
   "seconds": 12.89,

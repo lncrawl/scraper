@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytest
 
-from scraper import cdp
+from scraper import Scraper, cdp
 from scraper.browser import (
     BrowserSolver,
     RenderedPage,
@@ -37,7 +37,9 @@ from scraper.browser import (
 )
 from scraper.cdp import CdpSolver, ChromeBackend
 from scraper.exceptions import Aborted, MissingDependency, TierUnavailable
-from scraper.wire import PipeSocket, ProtocolError, WsClient
+from scraper.wire import PageNotLoaded, PipeSocket, ProtocolError, WsClient
+
+from .conftest import ANUBIS_BODY, FakeTransport, make_response
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = '<!doctype html><html><body><div id="app"></div></body></html>'
@@ -167,6 +169,7 @@ def scripted(
     user_agent: str = HEADED_UA,
     selector: bool = True,
     landed: str = "https://site.test/",
+    status: int = 200,
 ) -> Callable[[Dict[str, Any]], Any]:
     """A handler serving *pages* in turn to each HTML read, from the page at *landed*."""
     remaining = list(pages)
@@ -199,6 +202,8 @@ def scripted(
                 return {"result": {"value": selector}}
             if "location.href" in expression:
                 return {"result": {"value": landed}}
+            if "responseStatus" in expression:
+                return {"result": {"value": status}}
         if method == "Browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -617,6 +622,21 @@ class TestLaunch:
             )
         assert captured["processes"][0].returncode == 0, "a leaked browser holds the profile"
 
+    def test_a_page_that_never_arrived_is_told_from_a_broken_browser(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Chrome puts it in the result, not in an error. Through a proxy it is about the exit.
+        def handler(message: Dict[str, Any]) -> Any:
+            if message["method"] == "Page.navigate":
+                return {"errorText": "net::ERR_SOCKS_CONNECTION_FAILED"}
+            return scripted([CLEARED_PAGE])(message)
+
+        install_cdp(monkeypatch, handler)
+        with pytest.raises(PageNotLoaded, match="ERR_SOCKS_CONNECTION_FAILED"):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+                "https://site.test/", profile_dir=tmp_path
+            )
+
 
 class TestNoDomainIsEverEnabled:
     def test_solving_enables_nothing(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -637,6 +657,104 @@ class TestNoDomainIsEverEnabled:
         )
         methods = captured["sockets"][0].methods()
         assert not any(m.endswith(".enable") for m in methods), methods
+
+
+def anubis_site(prefix: str = "anp-anubis") -> Callable[[Dict[str, Any]], Any]:
+    """A site whose check is passed after the first look, with the cookies that a real one had."""
+    now = time.time()
+    check = {
+        "name": f"{prefix}-cookie-verification",
+        "value": "id",
+        "domain": "site.test",
+        "expires": now + 1800,
+    }
+    given = {
+        "name": f"{prefix}-auth",
+        "value": "pass",
+        "domain": "site.test",
+        "expires": now + 604800,
+    }
+    before, after = scripted([ANUBIS_BODY], cookies=[check]), scripted([CLEARED_PAGE], cookies=[])
+    looks: List[None] = []
+
+    def handle(message: Dict[str, Any]) -> Any:
+        if message["method"] == "Storage.getCookies" and len(looks) > 1:
+            return {"cookies": [check, given]}
+        if "outerHTML" in str(message.get("params")):
+            looks.append(None)
+        return (after if len(looks) > 1 else before)(message)
+
+    return handle
+
+
+class TestAnubis:
+    """Found live on 28 December 2026. The browser was through the check in two seconds, and the
+    solve was reported as failed, because only the names of Cloudflare's cookies counted."""
+
+    @pytest.mark.parametrize("prefix", ["techaro.lol-anubis", "anp-anubis", "shop"])
+    def test_a_pass_is_kept(self, prefix: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        install_cdp(monkeypatch, anubis_site(prefix))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and result.passed
+        assert result.cookies[f"{prefix}-auth"] == "pass"
+        assert result.expires_at > time.time() + 600000
+
+    def test_one_from_an_earlier_visit_is_kept_without_the_cookie_of_the_check(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # That cookie is gone after half an hour and the pass stays for a week. By then nothing
+        # gives a renamed one away, and the page is the only thing left to go by.
+        jar = [{"name": "shop-auth", "value": "pass", "domain": "site.test", "expires": 0}]
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], cookies=jar))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared
+
+    def test_a_check_that_was_never_passed_is_no_solve(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        jar = [
+            {"name": "anp-anubis-cookie-verification", "value": "id", "domain": "site.test"},
+        ]
+        install_cdp(monkeypatch, scripted([ANUBIS_BODY], cookies=jar))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert not result.cleared
+
+    def test_auto_opens_no_window_for_a_check_already_passed(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # It waited for a cookie that Anubis never sets, until the time ran out.
+        monkeypatch.setattr(
+            "scraper.cdp.wait_for_person", lambda *a, **k: pytest.fail("opened a window")
+        )
+        install_cdp(monkeypatch, anubis_site())
+        result = CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared
+
+    def test_the_page_comes_back_and_the_browser_runs_once(
+        self, make_config: Any, monkeypatch: pytest.MonkeyPatch
+    ):
+        captured = install_cdp(monkeypatch, anubis_site())
+
+        def answer(method: str, url: str, kwargs: Dict[str, Any]) -> Any:
+            shown = (kwargs.get("cookies") or {}).get("anp-anubis-auth")
+            return make_response(body=CLEARED_PAGE if shown == "pass" else ANUBIS_BODY, url=url)
+
+        config = make_config(
+            transport=FakeTransport(handler=answer),
+            browser=CdpSolver(executable="/usr/bin/chrome", settle=0.0),
+        )
+        with Scraper(origin="https://site.test", config=config) as scraper:
+            for page in range(3):
+                assert "Chapter 12" in scraper.get(f"https://site.test/{page}").text
+        assert len(captured["processes"]) == 2, "one to learn the User-Agent, one for the check"
 
 
 class TestSolve:
@@ -998,6 +1116,7 @@ class TestAskingAPerson:
             [],
             # Sent with the challenge page itself, to everybody.
             [{"name": "__cf_bm", "value": "x", "domain": ".site.test", "expires": 0}],
+            [{**PASSED, "name": "anp-anubis-cookie-verification"}],
             # The widget in the check comes from another site, which may keep one too.
             [{**PASSED, "domain": ".challenges.test"}],
         ],
@@ -1010,6 +1129,22 @@ class TestAskingAPerson:
             "https://site.test/", profile_dir=tmp_path
         )
         assert not result.cleared
+
+    @pytest.mark.parametrize(
+        "name", ["anp-anubis-auth", "techaro.lol-anubis-auth-347ddb4a", "shop-auth"]
+    )
+    def test_a_pass_of_anubis_counts(
+        self, name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        stored = [
+            {**self.PASSED, "name": name},
+            {**self.PASSED, "name": "shop-cookie-verification"},
+        ]
+        self._stage(monkeypatch, [ANUBIS_BODY], stored)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and result.cookies[name] == "by-hand"
 
     def test_a_clearance_of_the_host_the_visitor_was_moved_to_counts(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

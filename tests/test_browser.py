@@ -12,6 +12,7 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
+from typing import Dict, Set, Tuple
 
 import pytest
 
@@ -22,13 +23,16 @@ from scraper.browser import (
     CallableSolver,
     SolveError,
     SolveResult,
+    clearance_only,
+    look_at,
+    passes,
     profile_dir_for,
     site_cookies,
 )
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
 
-from .conftest import CHALLENGE_BODY, SERVED_WITH_JSD
+from .conftest import ANUBIS_BODY, CHALLENGE_BODY, SERVED_WITH_JSD
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = (
@@ -44,6 +48,11 @@ class TestSolveResult:
     def test_no_clearance_cookie_means_it_did_not(self):
         assert not SolveResult(cookies={"session": "x"}, user_agent="ua").cleared
         assert not SolveResult(cookies={}, user_agent="ua").cleared
+
+    def test_an_open_page_counts_whatever_its_cookies_are_called(self):
+        assert SolveResult(cookies={"renamed": "x"}, user_agent="ua", passed=True).cleared
+        # With nothing to send along, the next request is a stranger again.
+        assert not SolveResult(cookies={}, user_agent="ua", passed=True).cleared
 
     def test_the_clearance_is_bound_to_the_browsers_user_agent(self):
         # The browser is the source of truth once it has solved: the cookie is bound to
@@ -163,6 +172,130 @@ class TestReadingTheInterstitial:
 
     def test_a_plain_page_is_not_a_challenge(self):
         assert not is_still_challenged(CLEARED_PAGE)
+
+
+class TestWhatAPassIsCalled:
+    """For a window that nobody watches and a jar with a login in it, a name is all there is."""
+
+    @pytest.mark.parametrize(
+        "names,expected",
+        [
+            ({"cf_clearance", "__cf_bm"}, {"cf_clearance"}),
+            ({"techaro.lol-anubis-auth"}, {"techaro.lol-anubis-auth"}),
+            # As two sites had it on 28 December 2026: one renamed, one with a suffix.
+            ({"anp-anubis-auth", "anp-anubis-cookie-verification"}, {"anp-anubis-auth"}),
+            ({"techaro.lol-anubis-auth-347ddb4a"}, {"techaro.lol-anubis-auth-347ddb4a"}),
+            # Nothing of the old name is left, but the cookie of the check has the same prefix.
+            ({"shop-auth", "shop-cookie-verification"}, {"shop-auth"}),
+            ({"shop-auth-0a1b2c3d", "shop-cookie-verification-0a1b2c3d"}, {"shop-auth-0a1b2c3d"}),
+        ],
+    )
+    def test_cloudflare_and_anubis_are_known(self, names: Set[str], expected: Set[str]):
+        assert passes(names) == expected
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            set(),
+            # These come with the check page itself, to everybody.
+            {"anp-anubis-cookie-verification"},
+            {"techaro.lol-anubis-cookie-verification-347ddb4a"},
+            {"__cf_bm"},
+            # More likely a login than anything else.
+            {"site-auth"},
+            {"site-auth", "shop-cookie-verification"},
+            # Set with a refusal as well as with a pass.
+            {"datadome"},
+            {"__ddg8_", "__ddg9_", "__ddg10_"},
+        ],
+    )
+    def test_nothing_else_is_taken_for_one(self, names: Set[str]):
+        assert passes(names) == set()
+
+    def test_what_leaves_the_jar_is_the_pass_and_no_login(self):
+        jar = {"anp-anubis-auth": "ok", "anp-anubis-cookie-verification": "id", "token": "secret"}
+        assert clearance_only(jar) == {"anp-anubis-auth": "ok"}
+        assert clearance_only({"anp-anubis-cookie-verification": "id", "token": "secret"}) == {}
+
+
+class Page:
+    """A browser that is on one page."""
+
+    def __init__(
+        self, html: str, cookies: Dict[str, str], status: int = 200, at: str = "https://site.test/"
+    ) -> None:
+        self.html, self.jar, self.code, self.at = html, cookies, status, at
+
+    def content(self) -> str:
+        return self.html
+
+    def status(self) -> int:
+        return self.code
+
+    def location(self) -> str:
+        return self.at
+
+    def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
+        return dict(self.jar), 0.0
+
+
+# Saved from a site on 28 December 2026, shortened. It came with a 403.
+DDOS_GUARD_REFUSAL = (
+    '<html><head><title>DDoS-Guard</title><link rel="stylesheet" '
+    'href="/.well-known/ddos-guard/geoblocked.css"></head><body data-ddg-origin="true">'
+    '<h1 id="ddg-l10n-title">site.test is not available</h1><p id="ddg-l10n-description">It looks '
+    "like the website owner has restricted access from your current network</p></body></html>"
+)
+
+
+class TestLookingAtThePage:
+    """Whether a browser got through, told by the page and not by the name of a cookie."""
+
+    URL = "https://site.test/novel"
+
+    def test_the_sites_own_page_is_a_pass(self):
+        seen = look_at(Page(CLEARED_PAGE, {"whatever": "x"}), self.URL)
+        assert seen.passed and not seen.pending
+        assert seen.cookies == {"whatever": "x"}
+
+    def test_the_check_page_of_anubis_is_not(self):
+        seen = look_at(Page(ANUBIS_BODY, {"anp-anubis-cookie-verification": "x"}), self.URL)
+        assert seen.pending and not seen.passed
+
+    def test_a_pass_that_is_no_longer_accepted_is_not(self):
+        # It stays in the profile for its seven days, whatever the site thinks of it.
+        assert look_at(Page(ANUBIS_BODY, {"anp-anubis-auth": "old"}), self.URL).cookies == {}
+
+    def test_a_refusal_is_no_check_and_no_pass_either(self):
+        """Found live. DDoS-Guard turned a browser away for its country, and set three cookies
+        with that. The check being gone is not enough, or this would have counted."""
+        jar = {"__ddg8_": "a", "__ddg9_": "b", "__ddg10_": "c"}
+        seen = look_at(Page(DDOS_GUARD_REFUSAL, jar, status=403), self.URL)
+        assert not seen.passed
+        assert not seen.pending, "there is nothing on it to wait for"
+        assert not SolveResult(seen.cookies, "ua", passed=seen.passed).cleared
+
+    def test_a_captcha_of_another_product_is_waited_for(self):
+        # DataDome sets its one cookie with the captcha as well. Its page names the product
+        # nowhere, so without the cookie it would read as a plain refusal.
+        page = "<html><script>var dd={'host':'geo.captcha-delivery.com'}</script></html>"
+        seen = look_at(Page(page, {"datadome": "x"}, status=403), self.URL)
+        assert seen.pending and not seen.passed
+
+    def test_a_page_that_is_missing_is_still_the_sites_own(self):
+        assert look_at(Page("<html>No such novel</html>", {"a": "x"}, status=404), self.URL).passed
+
+    @pytest.mark.parametrize(
+        "page",
+        [
+            Page(CLEARED_PAGE, {"a": "x"}, status=0),
+            Page("", {"a": "x"}),
+            Page(CLEARED_PAGE, {"a": "x"}, at="https://elsewhere.test/"),
+        ],
+        ids=["no status", "nothing read", "another site"],
+    )
+    def test_when_in_doubt_the_names_decide(self, page: Page):
+        assert not look_at(page, self.URL).passed
 
 
 def test_solve_errors_are_distinguishable():
@@ -607,6 +740,16 @@ class TestSiteCookies:
     def test_a_site_that_moved_hands_over_the_new_address_too(self):
         jar, _ = site_cookies([self.cookie(".new.test")], ["old.test", "new.test"])
         assert jar == {"cf_clearance": "x"}
+
+    def test_a_pass_of_anubis_lasts_as_long_as_its_own_cookie(self):
+        # A week, where the cookie of the check page is gone after half an hour. Without its
+        # name the lifetime was unknown, and the browser was started again every 15 minutes.
+        soon, later = time.time() + 1800, time.time() + 604800
+        cookies = [
+            BrowserCookie("site.test", "anp-anubis-cookie-verification", "x", soon),
+            BrowserCookie("site.test", "anp-anubis-auth", "x", later),
+        ]
+        assert site_cookies(cookies, ["site.test"])[1] == later
 
     def test_another_sites_expiry_does_not_shorten_the_clearance(self):
         soon, later = time.time() + 60, time.time() + 3600

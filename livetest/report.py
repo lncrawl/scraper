@@ -239,8 +239,11 @@ buys more here than a residential proxy would.</p>"""
 
     return f"""<p>The sites lncrawl reads were each probed twice — once with a
 plain <code>requests</code> session, once with the impersonating transport — and each
-response classified by the library's own diagnosis. That pairing is the measurement: the
-only difference between the two requests is the network signature.</p>
+response classified by the library's own diagnosis. The pair shows what a browser profile is
+worth, not which part of it counts: the two requests differ in how they connect and in their
+headers, where the plain one names itself <code>python-requests</code>.
+<code>livetest/header_control.py</code> varies the two separately, and most of the difference
+came from the <code>User-Agent</code> alone.</p>
 {stat_row(len(probe), len(cf), len(wins))}
 <div class="two">
 <div><h4>What fronts these hosts</h4>
@@ -427,7 +430,7 @@ def main() -> None:
         results = results + [row for row in found if row["id"] not in known]
     results.sort(key=lambda r: r["id"])
 
-    stamp = dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     version = sh('uv run python -c "import scraper; print(scraper.__version__)"') or "unknown"
     passed = sum(1 for r in results if r["verdict"] == "pass")
 
@@ -452,7 +455,7 @@ does what it says; only this can confirm that what it says is true of a real ser
 {layer_chart(probe)}
 <p class="note-b">Reading the chart: the impersonated client meets the managed challenge on
 far fewer hosts, and meets the lighter scoring tiers less often — those are the layers a
-network signature answers. It meets the behavioural layer <em>more</em> often, which is not
+browser's headers and connection answer. It meets the behavioural layer <em>more</em> often, which is not
 a regression: that is this session's own request volume against the same hosts being rate
 limited, and it is the one layer no client-side change addresses.</p>
 

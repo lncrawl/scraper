@@ -40,6 +40,8 @@ import time
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
+import where
+
 from scraper.cdp import CdpSolver
 from scraper.diagnosis import Action, diagnose
 from scraper.transport import ImpersonateTransport
@@ -225,6 +227,7 @@ def main() -> int:
         report(recorded["arms"])
         return 0
 
+    where.report()
     hosts: List[str] = [h for h in args.hosts.split(",") if h] or CORPUS
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     extra = [a for a in args.extra_args.split(",") if a]

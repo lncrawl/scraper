@@ -31,13 +31,13 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, Optional, Set
 from urllib.parse import urlsplit
 
 from .browser import (
-    CLEARANCE_COOKIE,
     WEBRTC_FLAG,
     cookie_reaches,
+    passes,
     raise_window,
     run_quietly,
     www_or_not,
@@ -67,13 +67,10 @@ _READ_SIZE = 4 * 1024 * 1024
 _KEEP = 2048
 """Bytes of the log to look at again, for an entry that was only half written."""
 
-_STORED = re.compile(
-    rb'\{"domain":"([^"]*)"[^{}]*"is_persistent":[^{}]*"name":"'
-    + CLEARANCE_COOKIE.encode("ascii")
-    + rb'"'
-)
-"""A clearance being stored, in the browser's log. Entries that only mention one, such as a
-request that sends it, have no ``is_persistent``."""
+_STORED = re.compile(rb'\{"domain":"([^"]*)"[^{}]*"is_persistent":[^{}]*"name":"([^"]*)"')
+"""A cookie being stored, in the browser's log. Entries that only mention one have no
+``is_persistent``, such as a request that sends it, or the check page of Anubis taking back the
+pass of an earlier visit."""
 
 
 @contextmanager
@@ -167,6 +164,7 @@ class _Passes:
         self._hosts = www_or_not(url)
         self._offset = 0
         self._tail = b""
+        self._stored: Set[str] = set()
 
     def seen(self) -> bool:
         try:
@@ -178,7 +176,12 @@ class _Passes:
                         return False
                     self._offset += len(data)
                     data = self._tail + data
-                    if any(self._is_ours(found.group(1)) for found in _STORED.finditer(data)):
+                    for domain, name in _STORED.findall(data):
+                        if self._is_ours(domain):
+                            self._stored.add(name.decode("utf-8", "replace"))
+                    # All of them so far, because what a pass is called can depend on a cookie
+                    # that came with the check.
+                    if passes(self._stored):
                         return True
                     self._tail = data[-_KEEP:]
         except OSError:

@@ -8,10 +8,18 @@ from email.utils import formatdate
 
 import pytest
 
-from scraper.diagnosis import Action, diagnose, diagnose_transport, edge, is_challenge
+from scraper.diagnosis import (
+    Action,
+    diagnose,
+    diagnose_transport,
+    edge,
+    is_challenge,
+    is_interstitial,
+    is_still_challenged,
+)
 from scraper.layers import Layer, Trait
 
-from .conftest import BLOCK_BODY, CHALLENGE_BODY, TURNSTILE_BODY
+from .conftest import ANUBIS_BODY, BLOCK_BODY, CHALLENGE_BODY, TURNSTILE_BODY
 
 
 def test_a_normal_page_is_content():
@@ -118,6 +126,69 @@ class TestChallengeWithASuccessStatus:
         )
         assert diagnose(status=200, body=interstitial).action is Action.SOLVE
         assert is_challenge(interstitial)
+
+
+class TestAnubis:
+    """Found live: three sites sent its check page with a 200, and it was read as content.
+
+    Anubis runs on the site's own server, so there is no Cloudflare marker on the page.
+    """
+
+    # The page it refuses a visitor with: the same template, with no challenge in it.
+    REFUSAL = (
+        '<!doctype html><html lang="en"><head><title>Oh noes!</title>'
+        '<script id="anubis_version" type="application/json">"1.25.0"\n</script>'
+        '<script id="anubis_challenge" type="application/json">null\n</script></head>'
+        '<body id="top"><h1 id="title">Oh noes!</h1><p>Access Denied: error code ab12.</p>'
+        "</body></html>"
+    )
+
+    def test_its_check_page_behind_a_200_is_a_challenge(self):
+        result = diagnose(status=200, headers={"server": "nginx"}, body=ANUBIS_BODY)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.MANAGED_CHALLENGE
+        assert "Anubis" in result.detail
+
+    def test_the_language_of_the_page_does_not_matter(self):
+        # The title follows Accept-Language, so matching the English one would miss this.
+        german = ANUBIS_BODY.replace(
+            "Making sure you&#39;re not a bot!", "Dein Browser wird geprüft!"
+        )
+        assert german != ANUBIS_BODY
+        assert diagnose(status=200, body=german).action is Action.SOLVE
+
+    def test_a_browser_on_the_check_page_is_not_finished(self):
+        # A solver asks these and not `diagnose`. Answered no, it stops on its first look,
+        # before the page has done its work, and `render` returns the check as the page.
+        assert is_challenge(ANUBIS_BODY)
+        assert is_still_challenged(ANUBIS_BODY)
+        assert is_interstitial(ANUBIS_BODY)
+
+    def test_an_article_about_it_is_content(self):
+        # Small, with the same title, and quoting the markup: everything but the element.
+        article = (
+            "<!doctype html><html><head><title>Making sure you&#39;re not a bot!</title></head>"
+            '<body><p>Sites run <a href="https://github.com/TecharoHQ/anubis">Anubis</a> now. '
+            "Its page loads /.within.website/x/cmd/anubis/static/js/main.mjs and has</p><pre>"
+            "&lt;script id=&quot;anubis_challenge&quot; type=&quot;application/json&quot;&gt;{"
+            '&lt;script id="anubis_challenge" type="application/json"&gt;{</pre></body></html>'
+        )
+        assert diagnose(status=200, body=article).ok
+        assert not is_challenge(article)
+        assert not is_still_challenged(article)
+        assert edge({"server": "nginx"}, article) == "nginx"
+
+    def test_its_refusal_is_not_a_challenge(self):
+        # Nothing on that page to pass, so a browser would be started for nothing.
+        assert not is_challenge(self.REFUSAL)
+        result = diagnose(status=403, body=self.REFUSAL)
+        assert result.action is Action.ESCALATE
+        assert result.layer is Layer.SUPER_BOT_FIGHT
+        assert "Anubis" in result.detail
+
+    def test_it_is_named_when_another_edge_is_in_front(self):
+        headers = {"server": "cloudflare", "cf-ray": "abc123", "x-amz-cf-id": "x"}
+        assert edge(headers, ANUBIS_BODY) == "Anubis"
 
 
 class TestAJavaScriptOnlyRedirect:

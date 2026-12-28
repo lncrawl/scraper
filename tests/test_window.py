@@ -36,9 +36,9 @@ def stored(domain: str = ".site.test", name: str = "cf_clearance") -> str:
     return json.dumps(entry, separators=(",", ":")) + ",\n"
 
 
-def sent(name: str = "cf_clearance") -> str:
+def sent(name: str = "cf_clearance", operation: str = "send") -> str:
     """The entry for a request that does or does not carry it."""
-    params = {"domain": "site.test", "name": name, "operation": "send", "status": "EXCLUDE"}
+    params = {"domain": "site.test", "name": name, "operation": operation, "status": "EXCLUDE"}
     return json.dumps({"params": params, "type": 580}, separators=(",", ":")) + ",\n"
 
 
@@ -61,10 +61,33 @@ class TestReadingTheLog:
         assert window._Passes(log, "https://read.site.test/1").seen()  # noqa: SLF001
 
     @pytest.mark.parametrize(
+        "check,given",
+        [
+            ("anp-anubis-cookie-verification", "anp-anubis-auth"),
+            (
+                "techaro.lol-anubis-cookie-verification-347ddb4a",
+                "techaro.lol-anubis-auth-347ddb4a",
+            ),
+            ("shop-cookie-verification", "shop-auth"),
+        ],
+    )
+    def test_a_pass_of_anubis_is_one_and_its_check_is_not(self, log: Path, check: str, given: str):
+        """The window waited for a cookie of Cloudflare until the time ran out. The entries are in
+        the order of a real log: the check page takes back an old pass and stores its own cookie,
+        and the pass comes later, by when that part of the log was read already."""
+        passes = window._Passes(log, URL)  # noqa: SLF001
+        log.write_text(sent(given, "expire") + stored(name=check), encoding="utf-8")
+        assert not passes.seen()
+        with log.open("a", encoding="utf-8") as file:
+            file.write(sent(check) * 100 + stored(name=given))
+        assert passes.seen()
+
+    @pytest.mark.parametrize(
         "entry",
         [
             sent(),
             stored(name="__cf_bm"),
+            stored(name="site-auth"),
             # The widget of the check has a site of its own.
             stored(domain="challenges.cloudflare.test"),
             stored(domain=".notsite.test"),

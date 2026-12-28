@@ -16,8 +16,8 @@ for layer, info in LAYERS.items():
     print(f"{layer.value:>3}  {info.title:34} {info.trait.value:8} {info.stance.value:11}")
 
 print()
-print("Layers 2-5 are one barrier, not four:", sorted(int(x) for x in TRANSPORT_LAYERS))
-print("One impersonation profile passes all four, or none of them.")
+print("One impersonation profile answers all of:", sorted(int(x) for x in TRANSPORT_LAYERS))
+print("They are still separate checks, and most of the gain is in the User-Agent.")
 
 print()
 print("The bound: admission is limited by the weakest layer.")

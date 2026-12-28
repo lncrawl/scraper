@@ -29,7 +29,7 @@ from typing import Any, Callable, Dict, Iterator, Optional, Tuple
 import requests
 
 from ..browser import BrowserSolver, profile_dir_for
-from ..exceptions import TierUnavailable
+from ..exceptions import SolveRefused, TierUnavailable
 from ..identity import Clearance, Identity
 from ..solves import Solves
 from ..utils.address import require_public
@@ -162,10 +162,13 @@ class ClearanceTier(Tier):
             # attempt has failed — so announcing it from out here would have been a guess,
             # and usually a wrong one. The solver says so at the moment it opens one.
             interactive = bool(getattr(self.solver, "interactive", False))
+            # Another address may do better for a browser that was alone. Not for a person,
+            # who would be shown one window after the other.
+            nothing_earned = TierUnavailable if interactive else SolveRefused
             if turn.failed_since(asked, identity.exit_id, interactive=interactive):
                 # Somebody who closed the window would otherwise get the next one, once for
                 # each request that was waiting.
-                raise TierUnavailable(
+                raise nothing_earned(
                     self.name,
                     "the browser that this request waited for finished without a clearance cookie",
                     url,
@@ -185,7 +188,7 @@ class ClearanceTier(Tier):
                 )
             if not result.cleared:
                 turn.failed(identity.exit_id, interactive=interactive)
-                raise TierUnavailable(
+                raise nothing_earned(
                     self.name,
                     f"{self.solver.name} finished without a clearance cookie",
                     url,

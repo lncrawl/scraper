@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import threading
 import time
 import urllib.error
@@ -38,6 +39,13 @@ logger = logging.getLogger(__name__)
 
 POOL_API_TIMEOUT = 5.0
 """Pool bookkeeping is never the critical path, so it gets a short leash."""
+
+_ASSIGN_TRIES = 10
+"""How often to ask a pool for an instance that suits the site. The pool picks at random, and
+with half of them unsuitable four tries were too few in one live run out of five."""
+
+_PORT_TIMEOUT = 1.0
+"""Seconds to see whether anything listens on a port the pool named."""
 
 
 class ExitKind(str, Enum):
@@ -163,6 +171,7 @@ class ExitLease:
     exit_id: str
     leased_at: float = field(default_factory=time.time)
     requests: int = 0
+    origin: str = ""
 
     @property
     def proxies(self) -> Optional[Dict[str, str]]:
@@ -232,8 +241,10 @@ class ExitPool:
         self._retire_for = retire_for
         self._lock = threading.Lock()
         self._leases: Dict[str, ExitLease] = {}
-        # (origin, exit name) to when it was rested. An empty origin rests it for all.
+        # (origin, exit name) to when it was rested. An empty origin rests it for all. The
+        # instances of a pool are in here too, each under a name of its own.
         self._retired: Dict[Tuple[str, str], float] = {}
+        self._assigning = threading.Lock()  # held while the pool is asked, unlike the other
         self._slots: Dict[str, threading.BoundedSemaphore] = {}
 
     @property
@@ -372,22 +383,37 @@ class ExitPool:
         pool is free by comparison — and the instance behind a session is not ours
         to assume, since draining or quarantining one moves the sessions pinned to
         it without telling us.
+
+        A pool puts a session on an instance with its first request, so one that has
+        carried none is assigned here. Without that, a browser could never go first: not
+        after a move, and not in a new process that remembers the site needs one.
         """
         spec = lease.spec
         if not isinstance(spec, TorPoolSpec):
             return spec.url
-        path = f"/api/sessions/{urllib.parse.quote(lease.session_key, safe='')}"
-        body = self._pool_request(spec, path, method="GET") or {}
-        try:
-            port = int(body.get("session_port") or 0)
-        except (TypeError, ValueError):
-            port = 0
-        if port <= 0:
+        # One at a time. Assigning a session twice moves it, and the browser that was given
+        # the first port would earn a clearance the requests cannot use.
+        with self._assigning:
+            body = self._session(spec, lease.session_key)
+            if body == {} and self._assign(spec, lease.session_key, lease.origin):
+                body = self._session(spec, lease.session_key)
+        port = _port_of(body)
+        if not port:
             logger.warning(
                 "tor-pool offers no credential-free port for session %s, so no browser can "
-                "leave by this exit: either SESSION_PORT_BASE is off, or the pool has not "
-                "pinned this session yet because nothing has been fetched through it.",
+                "leave by this exit: either SESSION_PORT_BASE is off, or the pool did not "
+                "answer.",
                 lease.session_key,
+            )
+            return None
+        if not _listening(spec.url, port):
+            # Not the exit's fault, so it is not left to the browser to find out: an exit it
+            # cannot load a page through is reported to the pool as broken.
+            logger.warning(
+                "tor-pool named port %d for a browser and nothing answers there. If the pool "
+                "runs in a container, publish one port per instance from SESSION_PORT_BASE up. "
+                "A pool that was made larger while it runs needs a restart with that size.",
+                port,
             )
             return None
         return _at_port(spec.url, port)
@@ -420,33 +446,34 @@ class ExitPool:
         if old is not None and blamed is not None and old is not blamed:
             return old
         if old is not None:
-            self.report(old, layer)
-            if isinstance(old.spec, TorPoolSpec) and self._rotate_pool(old):
-                # The pool reassigned the session to another instance behind the
-                # same endpoint, so the URL is unchanged and only the exit moved.
-                # A new lease object still matters: the exit_id is what a
-                # clearance is bound to, and it is no longer the same address.
-                return self._replace(origin, old.spec)
+            instance = self.report(old, layer)
+            if isinstance(old.spec, TorPoolSpec):
+                moved = self._leave_instance(origin, old, old.spec, instance, layer)
+                if moved is not None:
+                    return moved
             with self._lock:
                 if len(self._specs) > 1:
-                    scope = "" if layer is None else origin
-                    self._retired[(scope, old.spec.name)] = time.monotonic()
+                    self._rest_locked(origin, old.spec.name, layer)
         return self._replace(origin, None)
 
-    def report(self, lease: ExitLease, layer: Optional[Layer]) -> None:
+    def report(self, lease: ExitLease, layer: Optional[Layer]) -> Optional[int]:
         """Tell the provider what this exit was blamed for.
 
         Best-effort by design: a pool that is down must never break a scrape.
+
+        Returns:
+            The instance of the pool that the report was counted against, if it said.
         """
         spec = lease.spec
         if not isinstance(spec, TorPoolSpec) or not spec.report_failures:
-            return
+            return None
         kind = failure_kind(layer)
-        self._pool_request(
+        body = self._pool_request(
             spec,
             f"/api/sessions/{urllib.parse.quote(lease.session_key, safe='')}/failure",
             {"reason": str(layer) if layer else "transport", "kind": kind},
         )
+        return (body or {}).get("instance")
 
     def release(self, origin: str) -> None:
         """Give up the address held for *origin* without blaming it."""
@@ -499,22 +526,52 @@ class ExitPool:
 
     # -- internals ----------------------------------------------------------------
 
-    def _replace(self, origin: str, avoid: Optional[ExitSpec]) -> ExitLease:
+    def _leave_instance(
+        self,
+        origin: str,
+        old: ExitLease,
+        spec: TorPoolSpec,
+        instance: Optional[int],
+        layer: Optional[Layer],
+    ) -> Optional[ExitLease]:
+        """Move *origin* off one instance of a pool. ``None`` if the pool did not answer.
+
+        Under a new session, because a connection kept open under the old one stays with
+        the instance it was opened on. The new one is assigned before it is used. A pool
+        gives a session it has not seen to the instance with the fewest, and the one just
+        left is likely to be that.
+        """
+        if instance is None:
+            instance = (self._session(spec, old.session_key) or {}).get("instance")
+        with self._lock:
+            if instance is not None:
+                self._rest_locked(origin, _instance_name(spec, instance), layer)
+            stays = self._pick_locked(origin, spec) is spec
+        key = _session_key()
+        if stays and not self._assign(spec, key, origin):
+            return None
+        lease = self._replace(origin, spec, key)
+        self._drop(old)
+        return lease
+
+    def _replace(self, origin: str, avoid: Optional[ExitSpec], key: str = "") -> ExitLease:
         with self._lock:
             outgoing = self._leases.pop(origin, None)
         if outgoing is not None:
             self._forget_slot(outgoing)
         with self._lock:
             self._restore_locked()
-            lease = self._new_lease_locked(origin, avoid=avoid)
+            lease = self._new_lease_locked(origin, avoid=avoid, key=key)
             self._leases[origin] = lease
             return lease
 
-    def _new_lease_locked(self, origin: str, avoid: Optional[ExitSpec] = None) -> ExitLease:
+    def _new_lease_locked(
+        self, origin: str, avoid: Optional[ExitSpec] = None, key: str = ""
+    ) -> ExitLease:
         spec = self._pick_locked(origin, avoid)
-        key = f"s-{uuid.uuid4().hex[:12]}"
+        key = key or _session_key()
         exit_id = f"{spec.name}#{key}" if spec.url else f"direct#{origin}"
-        return ExitLease(spec=spec, session_key=key, exit_id=exit_id)
+        return ExitLease(spec=spec, session_key=key, exit_id=exit_id, origin=origin)
 
     def _pick_locked(self, origin: str, avoid: Optional[ExitSpec]) -> ExitSpec:
         if not self._specs:
@@ -525,22 +582,26 @@ class ExitPool:
             return candidates[0]
         # Every exit is retired. Falling back to direct would silently drop the whole
         # reputation strategy, so the one that has rested the longest comes back.
-        oldest = min(self._specs, key=lambda spec: self._rested_at_locked(origin, spec) or 0.0)
+        oldest = min(self._specs, key=lambda spec: self._rested_at_locked(origin, spec.name) or 0.0)
         for scope in ("", origin):
             self._retired.pop((scope, oldest.name), None)
         return oldest
 
     def _usable_locked(self, origin: str = "") -> List[ExitSpec]:
         """Every exit *origin* may leave by, best kind first."""
-        return [spec for spec in self._specs if self._rested_at_locked(origin, spec) is None]
+        return [spec for spec in self._specs if self._rested_at_locked(origin, spec.name) is None]
 
-    def _rested_at_locked(self, origin: str, spec: ExitSpec) -> Optional[float]:
-        """When *spec* was last taken away from *origin*, or ``None`` if it is usable.
+    def _rest_locked(self, origin: str, name: str, layer: Optional[Layer]) -> None:
+        """Take *name* away from *origin*, or from everyone if no site was the reason."""
+        self._retired[("" if layer is None else origin, name)] = time.monotonic()
+
+    def _rested_at_locked(self, origin: str, name: str) -> Optional[float]:
+        """When *name* was last taken away from *origin*, or ``None`` if it is usable.
 
         Read against the clock rather than trusting that :meth:`_restore_locked` has
         run, which only a lease does.
         """
-        rested = [self._retired.get((scope, spec.name)) for scope in {"", origin}]
+        rested = [self._retired.get((scope, name)) for scope in {"", origin}]
         now = time.monotonic()
         live = [at for at in rested if at is not None and now - at < self._retire_for]
         return max(live) if live else None
@@ -552,14 +613,35 @@ class ExitPool:
         for key in [k for k, at in self._retired.items() if now - at >= self._retire_for]:
             del self._retired[key]
 
-    def _rotate_pool(self, lease: ExitLease) -> bool:
-        spec = lease.spec
-        assert isinstance(spec, TorPoolSpec)
-        path = f"/api/sessions/{urllib.parse.quote(lease.session_key, safe='')}/rotate"
-        body = self._pool_request(spec, path)
-        if body is None:
-            return False
-        logger.debug("tor-pool moved %s to instance %s", lease.session_key, body.get("instance"))
+    def _session(self, spec: TorPoolSpec, key: str) -> Optional[dict]:
+        """What the pool says about *key*: empty if it is new there, ``None`` for no answer."""
+        path = f"/api/sessions/{urllib.parse.quote(key, safe='')}"
+        return self._pool_request(spec, path, method="GET", unknown={})
+
+    def _assign(self, spec: TorPoolSpec, key: str, origin: str) -> bool:
+        """Have the pool put session *key* on an instance that has not refused *origin*.
+
+        And on one a browser can reach, where the pool names a port for that. Preferred, not
+        promised. A pool where every instance has refused still has to serve, and one that
+        answers with the same instance twice has no other.
+        """
+        path = f"/api/sessions/{urllib.parse.quote(key, safe='')}/rotate"
+        last: Optional[int] = None
+        for _ in range(_ASSIGN_TRIES):
+            body = self._pool_request(spec, path)
+            if body is None:
+                return False
+            instance = body.get("instance")
+            logger.debug("tor-pool put %s on instance %s", key, instance)
+            with self._lock:
+                rested = self._rested_at_locked(origin, _instance_name(spec, instance))
+            if instance == last:
+                break
+            last = instance
+            if rested is None:
+                port = _port_of(self._session(spec, key))
+                if not port or _listening(spec.url, port):
+                    break
         return True
 
     def _pool_request(
@@ -569,7 +651,9 @@ class ExitPool:
         payload: Optional[dict] = None,
         *,
         method: str = "POST",
+        unknown: Optional[dict] = None,
     ) -> Optional[dict]:
+        """Ask the pool, or ``None`` if it would not say. *unknown* is the answer for a 404."""
         url = spec.api_url.rstrip("/") + path
         # A bodyless POST is a documented signal to the pool, so it keeps its empty
         # body; a GET must not carry one at all, or urllib sends a Content-Length on a
@@ -598,6 +682,7 @@ class ExitPool:
                 )
             elif exc.code == 404:
                 logger.debug("tor-pool has no session for %s", path)
+                return unknown
             else:
                 logger.warning("tor-pool request to %s failed: %s", path, exc)
             return None
@@ -617,6 +702,33 @@ pool of one, with nothing on either side reporting a fault. A pool with
 authentication off ignores this; one with it on rejects it exactly as it already
 rejects an absent token.
 """
+
+
+def _session_key() -> str:
+    return f"s-{uuid.uuid4().hex[:12]}"
+
+
+def _instance_name(spec: TorPoolSpec, instance: Optional[int]) -> str:
+    """What one instance of a pool is rested under. No configured exit has a name like it."""
+    return f"{spec.name}#{instance}"
+
+
+def _port_of(session: Optional[dict]) -> int:
+    """The port for a browser in what the pool says about a session, or ``0``."""
+    try:
+        return max(0, int((session or {}).get("session_port") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _listening(url: str, port: int) -> bool:
+    """Whether anything answers at *port* on the host of *url*."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    try:
+        with socket.create_connection((host, port), timeout=_PORT_TIMEOUT):
+            return True
+    except OSError:
+        return False
 
 
 def _at_port(url: str, port: int) -> str:

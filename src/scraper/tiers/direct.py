@@ -1,9 +1,9 @@
 """The baseline: one impersonated HTTP request on a held identity.
 
 This is the tier that should handle the majority of protected sites, and the
-reason is the shape of the model rather than optimism. Layers 2 to 5 are one
-barrier, and a faithful transport profile clears all four at once; the lighter
-enforcement tiers read the same artifacts and fall to the same profile. So the
+reason is the shape of the model rather than optimism. Layers 2 to 5 are separate
+checks, but one faithful transport profile answers all four in a single call; the
+lighter enforcement tiers read the same artifacts and fall to the same profile. So the
 common case is an ordinary HTTP request that happens to be indistinguishable from
 a browser's — no JavaScript, no browser process, no per-request cost.
 

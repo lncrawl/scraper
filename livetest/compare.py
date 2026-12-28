@@ -41,6 +41,7 @@ import random
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Dict, List, Tuple
 
@@ -51,10 +52,7 @@ import privacy  # noqa: E402
 
 from scraper.diagnosis import diagnose  # noqa: E402
 
-V026 = pathlib.Path(
-    "/private/tmp/claude-501/-Users-dipu-projects-lncrawl/"
-    "4e7852cb-709e-43cf-a932-92d28690d752/scratchpad/v026"
-)
+V026 = pathlib.Path(tempfile.gettempdir()) / "scraper-v026"
 """Checkout of the v0.2.6 tag with its own venv. Recreate with:
 
     git worktree add <path> v0.2.6

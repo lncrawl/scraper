@@ -20,6 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
 import requests  # noqa: E402
 import urllib3  # noqa: E402
+import where  # noqa: E402
 
 from scraper.diagnosis import diagnose, edge  # noqa: E402
 from scraper.pacing import Trail  # noqa: E402
@@ -107,6 +108,7 @@ def probe(entry: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main() -> None:
+    where.report()
     targets = json.loads((HERE / "targets.json").read_text())
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else len(targets)
     targets = targets[:limit]

@@ -91,6 +91,14 @@ wrong:
 - **A `404` is not a layer.** It is the site's answer about a path, and attributing it to one
   would retire a healthy address over a typo in a URL.
 
+That last one has an exception that the library cannot see. Some sites answer a client that
+names itself, such as `python-requests`, with a `404` or a `406` and serve the same address to a
+browser. In a recording of 28 December 2026 seven sites did, three with a `404` and four with a
+`406`. Nothing in the reply tells it from a real one, so it is accepted like any other. The
+default transport sends a browser's headers and does not run into this. If you use
+`PlainTransport`, or set a `User-Agent` of your own, ask again with a browser profile before you
+conclude that a page is gone.
+
 ## What is in front of the site
 
 ```python
@@ -100,7 +108,7 @@ edge(response.headers, response.text)  # "DataDome", "Cloudflare", "nginx", ""
 ```
 
 The layer numbers are organised around Cloudflare's mechanisms, but the classifier is
-not Cloudflare-only. Twelve other products announce themselves in a header, a cookie
+not Cloudflare-only. Thirteen other products announce themselves in a header, a cookie
 name or a block page, and each is mapped to what a refusal from it actually means:
 
 | Product              | Recognised by                                                   | A refusal reads as                  |
@@ -111,6 +119,7 @@ name or a block page, and each is mapped to what a refusal from it actually mean
 | Akamai Bot Manager   | `_abck`, `ak_bmsc`, `bm_sz`, `AkamaiGHost`                      | L14                                 |
 | Imperva / Incapsula  | `x-iinfo`, `visid_incap_*`, `_Incapsula_Resource`               | L14, and its interstitial is L9     |
 | DDoS-Guard           | `server: ddos-guard`, `__ddg*` cookies                          | L12, and its interstitial is L9     |
+| Anubis               | the `anubis_version` script in its pages                        | L12, and its check page is L9       |
 | Sucuri               | `x-sucuri-id`, `server: Sucuri`                                 | L12                                 |
 | AWS WAF              | `x-amzn-waf-action`, `aws-waf-token`                            | L12                                 |
 | F5 BIG-IP            | `TS01…`/`BIGipServer` cookies, "The requested URL was rejected" | L12                                 |

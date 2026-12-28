@@ -117,7 +117,7 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--rule);
   color:var(--muted);font-size:.82rem}
 </style></head><body><div class="wrap">
 
-<p class="sub">lncrawl-scraper 1.16.0 · 2026-12-28 22:00 Arabian Standard Time</p>
+<p class="sub">lncrawl-scraper 1.16.0 · 2026-12-28 18:00 UTC</p>
 <h1>Live verification against real Cloudflare-protected sites</h1>
 <p class="lede">Every code path in the scraper, exercised against production Cloudflare
 deployments rather than fixtures — the transport group, the diagnosis classifier, the
@@ -130,8 +130,11 @@ does what it says; only this can confirm that what it says is true of a real ser
 <h2>The corpus</h2>
 <p>The sites lncrawl reads were each probed twice — once with a
 plain <code>requests</code> session, once with the impersonating transport — and each
-response classified by the library's own diagnosis. That pairing is the measurement: the
-only difference between the two requests is the network signature.</p>
+response classified by the library's own diagnosis. The pair shows what a browser profile is
+worth, not which part of it counts: the two requests differ in how they connect and in their
+headers, where the plain one names itself <code>python-requests</code>.
+<code>livetest/header_control.py</code> varies the two separately, and most of the difference
+came from the <code>User-Agent</code> alone.</p>
 <div class="tiles small">
   <div class="tile"><div class="tile-v">432</div><div class="tile-l">hosts probed</div></div>
   <div class="tile"><div class="tile-v">242</div><div class="tile-l">behind Cloudflare</div></div>
@@ -277,7 +280,7 @@ buys more here than a residential proxy would.</p></div>
 </figure>
 <p class="note-b">Reading the chart: the impersonated client meets the managed challenge on
 far fewer hosts, and meets the lighter scoring tiers less often — those are the layers a
-network signature answers. It meets the behavioural layer <em>more</em> often, which is not
+browser's headers and connection answer. It meets the behavioural layer <em>more</em> often, which is not
 a regression: that is this session's own request volume against the same hosts being rate
 limited, and it is the one layer no client-side change addresses.</p>
 
@@ -294,7 +297,7 @@ assertions and the values observed.</p>
     <span class="secs">12.89s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> Layers 2-5 are one barrier: the only difference between these two requests is the network signature, and it decides the outcome.</p>
+    <p class="proves"><strong>What a pass proves.</strong> Some sites turn a plain Python client away and serve a browser profile. The two differ in how they connect and in their headers, where the plain one names itself python-requests, so a pass does not say which of the two decided. header_control.py varies them separately.</p>
     <div class="target">against <code>looked up from the last probe</code></div>
     
     <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts presenting the condition today</span><span class="sv">https://www.17k.com/, https://www.69shu.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.17k.com/ — plain refused, impersonated served</span><span class="sv">plain=405 impersonated=200 (225009 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.69shu.com/ — plain refused, impersonated served</span><span class="sv">plain=404 impersonated=200 (34206 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the profile sends a browser User-Agent we never wrote</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no Python client string is present</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-note"><span class="g">·</span><span class="sw2">header set the profile emitted</span><span class="sv">Accept, Accept-Encoding, Accept-Language, Cache-Control, Host, Priority, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, User-Agent, Via, X-Forwarded-For, X-Forwarded-Port, X-Forwarded-Proto, X-Forwarded-Ssl, X-Request-Start</span></li></ul>

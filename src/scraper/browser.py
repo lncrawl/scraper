@@ -78,8 +78,21 @@ import time
 import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Tuple
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Protocol,
+    Sequence,
+    Set,
+    Tuple,
+)
 
+from .diagnosis import Action, diagnose, is_interstitial, is_still_challenged
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
 from .transport import same_site
@@ -144,6 +157,18 @@ CLEARANCE_COOKIE = "cf_clearance"
 them comes with the challenge page as well."""
 
 _SOLVED_COOKIES = (CLEARANCE_COOKIE, "__cf_bm", "cf_chl_rc_ni")
+
+_ANUBIS_PASS = re.compile(r"(.+)-auth(?:-.+)?")
+_ANUBIS_CHECK = re.compile(r"(.+)-cookie-verification(?:-.+)?")
+"""What Anubis calls the cookie of a visitor it let through, and the one of its check page.
+
+Both start with a prefix that the operator can choose, and may end in a hash of the settings.
+The second is there from the start and says nothing about passing. It does give the prefix away,
+so a pass is recognised under a name nobody has seen before.
+"""
+
+PAGE_STATUS = "(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0"
+"""The expression for the HTTP status of the page a browser is on."""
 
 HEADLESS_TOKEN = "HeadlessChrome/"
 """The substring a headless Chrome puts in its own User-Agent.
@@ -460,6 +485,25 @@ def honest_user_agent(reported: str) -> str:
     return reported.replace(HEADLESS_TOKEN, "Chrome/")
 
 
+def passes(names: Iterable[str]) -> Set[str]:
+    """Those of the cookies *names* that a site gives only to a visitor it has let through.
+
+    For where there is no page to look at: a window that nothing is attached to, and a jar with
+    somebody's login in it. A solver that sees the page has the better test, :func:`look_at`.
+
+    Cloudflare and Anubis only. DataDome, DDoS-Guard and others set the same cookies with a
+    refusal as with a pass, so for those a name proves nothing.
+    """
+    names = set(names)
+    checks = {found.group(1) for found in map(_ANUBIS_CHECK.fullmatch, names) if found}
+    given = {CLEARANCE_COOKIE} & names
+    for name in names:
+        found = _ANUBIS_PASS.fullmatch(name)
+        if found and ("anubis" in found.group(1) or found.group(1) in checks):
+            given.add(name)
+    return given
+
+
 def clearance_deadline(expiries: Dict[str, float]) -> float:
     """The soonest *future* expiry among the cookies a clearance rests on, or ``0``.
 
@@ -479,8 +523,9 @@ def clearance_deadline(expiries: Dict[str, float]) -> float:
     """
     now = time.time()
     soonest = 0.0
+    rests_on = passes(expiries).union(_SOLVED_COOKIES)
     for name, expires in expiries.items():
-        if name not in _SOLVED_COOKIES or expires <= now:
+        if name not in rests_on or expires <= now:
             continue
         soonest = expires if soonest == 0.0 else min(soonest, expires)
     return soonest
@@ -537,9 +582,11 @@ def site_cookies(
 
 def clearance_only(cookies: Dict[str, str]) -> Dict[str, str]:
     """*cookies* without anything that says who the visitor is, or empty without a clearance."""
-    if CLEARANCE_COOKIE not in cookies:
+    given = passes(cookies)
+    if not given:
         return {}
-    return {name: value for name, value in cookies.items() if name in _SOLVED_COOKIES}
+    given.update(_SOLVED_COOKIES)
+    return {name: value for name, value in cookies.items() if name in given}
 
 
 def cookie_hosts(url: str, landed: str) -> Tuple[str, ...]:
@@ -566,15 +613,21 @@ class SolveResult(NamedTuple):
             clearance is bound to it, so replaying the cookies without
             reproducing this string cannot work.
         expires_at: UNIX seconds, ``0`` when unknown.
+        passed: The browser had the site's own page open, so the cookies count whatever they
+            are called. Without it they count only under a name known from Cloudflare or
+            Anubis, and a solver for any other check has to set it.
     """
 
     cookies: Dict[str, str]
     user_agent: str
     expires_at: float = 0.0
+    passed: bool = False
 
     @property
     def cleared(self) -> bool:
-        return any(name in self.cookies for name in _SOLVED_COOKIES)
+        if self.passed and self.cookies:
+            return True
+        return bool(passes(self.cookies)) or any(name in self.cookies for name in _SOLVED_COOKIES)
 
     def as_clearance(self, origin: str, identity: Identity) -> Clearance:
         """Bind this result to the identity that will replay it."""
@@ -586,6 +639,65 @@ class SolveResult(NamedTuple):
             user_agent=self.user_agent,
             expires_at=self.expires_at or (time.time() + CLEARANCE_FALLBACK_TTL),
         )
+
+
+class _OpenPage(Protocol):
+    """What :func:`look_at` needs of a browser. Both bundled backends have it."""
+
+    def content(self) -> str: ...
+
+    def status(self) -> int: ...
+
+    def location(self) -> str: ...
+
+    def cookies(self, url: str) -> Tuple[Dict[str, str], float]: ...
+
+
+class Look(NamedTuple):
+    """What one look at a page says about the check that a browser was sent there to pass.
+
+    Args:
+        pending: The check is still up, so it is worth looking again.
+        passed: The site's own page is open.
+    """
+
+    pending: bool
+    passed: bool
+    cookies: Dict[str, str]
+    expires_at: float
+
+
+def look_at(browser: _OpenPage, url: str) -> Look:
+    """Judge the page that *browser* is on, after it was sent to *url*.
+
+    A pass used to be told by the name of its cookie, and only Cloudflare's names were known.
+    Found live: a browser was through the check of an Anubis site in two seconds, and the solve
+    was reported as failed. Names are no answer in general, since an operator can choose them and
+    other products set the same ones with a refusal.
+
+    That the check has gone is not enough either. Also found live: DDoS-Guard turns a visitor
+    away for their country with a page that is no check, and sets three cookies with it. So the
+    page goes through :func:`~scraper.diagnosis.diagnose` like any answer over HTTP, with the
+    status and the cookie names that the browser has for it.
+    """
+    page = browser.content()
+    status = browser.status()
+    # After the page. A cookie that opened it is there by now, and one read before may not be.
+    cookies, expires_at = browser.cookies(url)
+    names = "; ".join(f"{name}=" for name in cookies)
+    seen = diagnose(status=status, headers={"set-cookie": names}, body=page)
+    if is_interstitial(page):
+        # A clearance the site stopped accepting stays in the profile. Counted as solved, it
+        # is refused on every request and the window never opens.
+        cookies = {}
+    return Look(
+        pending=is_still_challenged(page) or seen.action is Action.SOLVE,
+        # Without a status a refusal looks like a page, so an older browser that gives none is
+        # left with the names.
+        passed=bool(page and status) and seen.ok and same_site(url, browser.location()),
+        cookies=cookies,
+        expires_at=expires_at,
+    )
 
 
 class RenderedPage(str):

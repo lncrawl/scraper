@@ -24,6 +24,8 @@ from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
 from scraper.exceptions import Aborted, TierUnavailable
 from scraper.wire import ProtocolError
 
+from .conftest import ANUBIS_BODY
+
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 CHALLENGE = (
     "<!doctype html><html><head><title>Just a moment...</title></head>"
@@ -129,6 +131,7 @@ def scripted(
     user_agent: str = FIREFOX_UA,
     selector: bool = True,
     landed: str = "https://site.test/",
+    status: int = 200,
 ) -> Callable[[Dict[str, Any]], Any]:
     remaining = list(pages)
 
@@ -157,6 +160,8 @@ def scripted(
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
             if "location.href" in expression:
                 return {"type": "success", "result": {"type": "string", "value": landed}}
+            if "responseStatus" in expression:
+                return {"type": "success", "result": {"type": "number", "value": status}}
         if method == "browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -241,6 +246,25 @@ class TestDrivingFirefox:
             "https://site.test/", profile_dir=tmp_path
         )
         assert result.cookies == {"cf_clearance": "ours"}
+
+    def test_a_pass_of_anubis_is_kept(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        # As in the Chrome backend, and under a name that gives nothing away.
+        jar = [{"name": "shop-auth", "value": {"type": "string", "value": "pass"}}]
+        install_bidi(monkeypatch, scripted([ANUBIS_BODY, CLEARED_PAGE], cookies=jar))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and result.passed
+        assert result.cookies == {"shop-auth": "pass"}
+
+    def test_a_refusal_is_not_taken_for_one(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        jar = [{"name": "__ddg8_", "value": {"type": "string", "value": "x"}}]
+        page = "<html><head><title>DDoS-Guard</title></head><body>Not available</body></html>"
+        install_bidi(monkeypatch, scripted([page], cookies=jar, status=403))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert not result.cleared
 
     def test_the_browser_is_asked_to_quit(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         # `session.end` only ends the session. Firefox stayed open, was killed after the

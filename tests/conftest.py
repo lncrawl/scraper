@@ -142,6 +142,24 @@ TURNSTILE_BODY = """<!doctype html><html><body>
 <div class="cf-turnstile" data-sitekey="0x4"></div>
 <script>window.__cf_chl_ = 1</script></body></html>"""
 
+# Saved from a site running Anubis 1.25.0, which sent it with a 200. Shortened, with the
+# visitor's address and the random data replaced.
+ANUBIS_BODY = """<!doctype html><html lang="en"><head>\
+<title>Making sure you&#39;re not a bot!</title>\
+<link rel="stylesheet" href="/.within.website/x/xess/xess.min.css?cachebuster=1.25.0">\
+<meta name="robots" content="noindex,nofollow">\
+<script id="anubis_version" type="application/json">"1.25.0"
+</script><script id="anubis_challenge" type="application/json">\
+{"rules":{"algorithm":"fast","difficulty":2},"challenge":{"metadata":{"X-Real-Ip":"203.0.113.7"},\
+"method":"fast","randomData":"00ff","difficulty":2,"spent":false}}
+</script><script id="anubis_base_prefix" type="application/json">""
+</script></head><body id="top"><main>\
+<h1 id="title" class="centered-div">Making sure you&#39;re not a bot!</h1>\
+<p id="status">Loading...</p>\
+<script async type="module" src="/.within.website/x/cmd/anubis/static/js/main.mjs"></script>\
+<footer><p>Protected by <a href="https://github.com/TecharoHQ/anubis">Anubis</a></p></footer>\
+</main></body></html>"""
+
 
 @pytest.fixture(autouse=True)
 def assume_a_desktop(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,10 +4,21 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+
+- **A browser that a site refuses is started again from another address**, at most `max_rotations` times, when no stronger tier is configured. A challenge still does not move an origin to another address of the same kind. Whether a browser then passes does depend on the exit, though, and the library gave up after the first. Behind a VPN, where the direct connection got no browser through, it now goes on to a tor-pool if one is configured. Each address that fails can take the whole `solve_timeout`. A solver that can show a person its window does not move on.
+
 ### Fixed
 
+- **A rotation in a tor-pool no longer ends on the exit it left.** The session that was moved was not the one used afterwards, and the pool could put the new one straight back. The new one is now assigned before it is used, off the instances that refused the site, and the old one is given up.
+- **A browser can go first through a tor-pool.** On a site already known to need one, a new process was told there was no address for the browser, because the pool gives a session its exit only with the first request. The session is now assigned when the browser needs it.
+- **A page that a browser could not load through a proxy counts as a dead exit**, and the next one is tried. It used to leave `get()` as a `ProtocolError`.
+- **The check page of Anubis is read as a challenge.** It arrives with a 200 and has none of Cloudflare's markers, so it was returned as the page. It is recognised by the challenge in it and not by its title, which is translated and which an article about Anubis can share.
+- **A check that is not Cloudflare's counts as passed once the site's own page is open.** Only the names of Cloudflare's cookies counted, so a browser that was through the check of an Anubis site was reported as failed, and `mode="auto"` then opened a window that waited for a cookie Anubis never sets. A page that turns the visitor away is still no pass, whatever cookies come with it. A solver of your own can say the same with `SolveResult(passed=True)`.
+- **The window for a person and `sign_in()` know a pass of Anubis**, also where the operator renamed its cookie. For other products the window still cannot tell, because they set the same cookies with a refusal.
 - **Cloudflare error 1010 is read as a refusal of the headers (layer 5), not of browser automation (layer 7).** Cloudflare documents it as a ban on the browser's signature and names Browser Integrity Check, which reads the headers and the `User-Agent`. The old reading advised a browser solver and, where one was configured, started every later run on that site with it. The address is still not rotated, and a repeated 1010 is not taken for Bot Management.
 - **A failure at the Wayback Machine is no longer taken for the site's answer.** With `archive=True`, its 503 used up every attempt without the live site being asked, its 429 was remembered as the site's rate limit, and its 404 was returned as the page. Each now moves on to the live site.
+- **A folder named after a browser is no longer taken for one.** On Linux and macOS, a `google-chrome` directory on the `PATH` was returned by `find_chrome()`, and starting it failed even with a real browser further along.
 
 ## [1.16.0] - 2026-12-28
 

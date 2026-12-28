@@ -1,9 +1,9 @@
 """Configuration, shaped as policy rather than as knobs.
 
 The previous generation of this library had thirty-odd settings, and most of them
-were levers on layers that were rarely the binding constraint — cipher rotation,
-header randomisation, per-request User-Agent choice. Tuning those is the activity
-the bound says is wasted: it moves a term that is not the minimum.
+were levers on what a browser profile already gets right — cipher rotation, header
+randomisation, per-request User-Agent choice. Turning one could only move a client
+away from the browser it claimed to be.
 
 So what is configurable here is the set of *capabilities* available and how patient
 the run is allowed to be. Which capability gets used, and when, is decided from

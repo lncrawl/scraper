@@ -41,6 +41,10 @@ class ProtocolError(SolveError):
     """The browser answered a command with an error, or stopped answering."""
 
 
+class PageNotLoaded(ProtocolError):
+    """The browser works, and no page arrived: an unknown host, or an exit that is down."""
+
+
 def connect() -> Any:
     try:
         from websockets.sync.client import connect as _connect

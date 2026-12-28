@@ -36,8 +36,11 @@ The browser tier runs separately, under its own interpreter — see below.
 | File | |
 | --- | --- |
 | `pool.py` | Reaching the local tor-pool: whether it checks credentials at all, and against one that does, an operator login and a `proxy`-scoped token **minted on demand**. |
+| `where.py` | Prints the country the sites see this machine in and the clock it runs on, and warns when the two do not go together. The scripts whose results depend on the address say it first. Never written to a file. |
 | `targets.py` | Lists the sites of [lncrawl/sources](https://github.com/lncrawl/sources), from its published archive or from a checkout named by `LNCRAWL_SOURCES`. Leaves out sites that are turned off, and all but five blogs each on WordPress.com and Blogspot. |
 | `probe.py` | Hits every host with a plain **and** an impersonated client, and records the library's own diagnosis of each response. The pairing is the measurement. |
+| `header_control.py` | Separates what `probe.py` changes together. Every host gets five requests: a Python or a browser connection, each with Python's or a browser's headers, and a Python connection with only the `User-Agent` replaced. `--report` re-reads the recorded run offline, and `--wire` prints what each request sends without leaving the machine. |
+| `header_control.json` | Its recorded run, and the main experiment in the [white paper](../whitepaper/README.md). It covers the 315 hosts `probe.json` listed in August 2026, before the host list was rebuilt, so running the script again measures a different list and overwrites this one. |
 | `tor_probe.py` | The same classification through the local tor-pool, on one sticky session. |
 | `scenarios.py` | The scenarios. Each declares the layers it exercises and what a pass proves. |
 | `clearance.py` | The browser tier. Separate because it needs a different Python and a real Chrome. |
@@ -57,7 +60,14 @@ The browser tier runs separately, under its own interpreter — see below.
 
 ## Requirements
 
-**Network.** Real sites, and they are being asked for pages.
+**Network.** Real sites, and they are being asked for pages. Turn a VPN off before recording a
+baseline. With one on, a hidden browser cleared none of six sites and S27 failed; with it off, on
+the same evening, all six opened. A site that lets everybody else in may also challenge a VPN, so
+`probe.json` recorded over one lists too many hosts as challenged. The scripts print the address's
+country first and warn when the clock does not belong there, which is how a VPN usually shows.
+Setting the browser's time zone to match did not help, so it is the address that was refused.
+S27 goes on to the tor-pool when that happens, and passes there if one of up to four exits lets
+the browser in. About one in three did.
 
 **tor-pool** on `127.0.0.1` for the exit scenarios (S11–S16, S29). They report
 `inconclusive` with the reason when it is absent, and never run without it. Its API is looked
@@ -66,8 +76,11 @@ compose file puts it. Set `TORPOOL_API` for anywhere else.
 
 ```bash
 docker run -d --name tor-pool -p 127.0.0.1:8080:8080 -p 127.0.0.1:9250:9250 \
+  -p 127.0.0.1:19600-19604:19600-19604 -e POOL_SIZE=5 -e SESSION_PORT_BASE=19600 \
   -e AUTH_DISABLED=true -e ADMIN_PASSWORD=admin ghcr.io/lncrawl/tor-pool:latest
 ```
+
+The ports from 19600 are for a browser, one per instance. Publish as many as the pool is large.
 
 That is all the setup there is. `AUTH_DISABLED=true` turns off every credential check —
 both ports are on `127.0.0.1`, so a token to talk to a container on this machine is
