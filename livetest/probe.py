@@ -1,4 +1,4 @@
-"""Classify every lncrawl source host by what actually defends it today.
+"""Classify every target host by what actually defends it today.
 
 Two clients hit each host: a plain `requests` session and the new impersonating
 transport. The pair is the measurement — the difference between them *is* the
@@ -29,7 +29,7 @@ urllib3.disable_warnings()
 
 HERE = pathlib.Path(__file__).parent
 TIMEOUT = 20.0
-WORKERS = 24
+WORKERS = 48
 PEEK = 48 * 1024
 
 

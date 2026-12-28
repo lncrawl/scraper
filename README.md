@@ -73,7 +73,7 @@ Limits of Its Circumvention_, included as
 
 |                                            |                                                                                                                                                                                                                                                                              |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Diagnoses instead of reacting**          | A response is mapped onto the nineteen-layer model, not onto its status code. A `200` carrying a challenge is a failure; a `429` is a pacing problem, not a bad address; a `403` with error 1010 is about the automation channel, and rotating the exit changes nothing.     |
+| **Diagnoses instead of reacting**          | A response is mapped onto the nineteen-layer model, not onto its status code. A `200` carrying a challenge is a failure; a `429` is a pacing problem, not a bad address; a `403` with error 1010 is about the headers and User-Agent, and rotating the exit changes nothing. |
 | **Names the vendor, not just the status**  | DataDome, Kasada, PerimeterX, Akamai, Imperva, DDoS-Guard, Sucuri, AWS WAF and F5 are recognised from their own headers and cookies, and each refusal maps to what it really means. A CDN is named without being blamed: a CloudFront header is on every response it serves. |
 | **Escalates on evidence**                  | Four tiers, ordered by real cost. The cheapest one whose reach covers the binding layer is chosen, so a site needing only a header profile never pays for a browser launch.                                                                                                  |
 | **Treats identity as indivisible**         | A clearance is bound to the address, User-Agent and TLS fingerprint that earned it, and `Clearance.usable_by()` refuses to replay it under any other — which makes the classic rotating-proxy failure structurally impossible.                                               |
@@ -254,9 +254,8 @@ the invariants that break silently.
 <details>
 <summary><strong>Verifying against real deployments</strong></summary>
 
-`livetest/` runs the same paths against real Cloudflare deployments, using every host in
-[lightnovel-crawler](https://github.com/lncrawl/lightnovel-crawler)'s source index as the
-corpus. It is not part of `poe test` — it needs the network, and some scenarios need a local
+`livetest/` runs the same paths against real Cloudflare deployments, using the sites
+[lightnovel-crawler](https://github.com/lncrawl/lightnovel-crawler) reads as the corpus. It is not part of `poe test` — it needs the network, and some scenarios need a local
 tor-pool and a real browser. See
 [livetest/README.md](https://github.com/lncrawl/scraper/blob/main/livetest/README.md).
 

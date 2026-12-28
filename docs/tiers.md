@@ -142,8 +142,8 @@ Two defaults are deliberate and worth not changing:
 What *does* decide it, in a container, is the clock. A container runs on UTC unless told
 otherwise, and a browser whose timezone contradicts where its address geolocates reads as
 automation: the same browser on the same six challenged hosts cleared **1 of 6 under UTC
-and 6 of 6 with `TZ` set to match the exit**. Set it to the zone the traffic appears to
-come from.
+and 5 of 6 with `TZ` set to match the exit**. Set it to the zone the traffic appears to
+come from. A full set of fonts brought in the sixth, and did nothing without the clock.
 
 The browser build matters second. Debian's `chromium` omits the `Google Chrome` brand from
 `Sec-CH-UA` and cleared 1 of those 6 even with the clock right — headless, headless with
@@ -288,6 +288,9 @@ arrives in the `scraper.tiers.archive.SOURCE_HEADER` response header. That matte
 anything that parses the result: relative links resolved against a `web.archive.org` base
 point back into the archive, which silently turns a scrape of a site into a scrape of a
 snapshot of a site.
+
+When the archive is down or refuses, that is never reported as the site's answer. The tier
+raises `TierUnavailable` and the request moves on to the next tier.
 
 ## `managed` — delegation
 

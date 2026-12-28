@@ -54,7 +54,7 @@ except Impassable as exc:
 except Exhausted as exc:
     if exc.layer is Layer.IP_REPUTATION:
         ...  # a better address is the only fix
-    elif exc.layer in (Layer.MANAGED_CHALLENGE, Layer.TURNSTILE, Layer.CDP):
+    elif exc.layer in (Layer.MANAGED_CHALLENGE, Layer.TURNSTILE):
         ...  # configure a browser solver
 ```
 
@@ -73,7 +73,7 @@ from scraper import diagnose
 diagnose(status=200, body=saved_html)  # solve (L9 …): challenge served with a success status
 diagnose(status=429, headers={"retry-after": "30"})
 diagnose(status=403, body="<p>Error 1020</p>")  # rotate (L1 …)
-diagnose(status=403, body="<p>Error 1010</p>")  # escalate (L7 …) — not the address
+diagnose(status=403, body="<p>Error 1010</p>")  # escalate (L5 …) — not the address
 diagnose(status=404)  # accept — the site's answer about a path
 ```
 
@@ -83,8 +83,11 @@ wrong:
 - **A `200` can be a challenge.** The interstitial is a normal page with a normal status.
   Parsed as content it yields a successful-looking scrape of nothing, and nothing else in the
   stack notices.
-- **A `403` with code 1010 is not about the address.** It says the automation channel was
-  detected. Rotating the exit changes nothing.
+- **A `403` with code 1010 is not about the address.** It bans the browser's signature, and the
+  check [Cloudflare names](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+  is Browser Integrity Check, which reads the headers and the `User-Agent`. Rotating the exit
+  changes nothing, and it is not a sign that a browser's automation was detected. Look first at
+  any header your own code sets.
 - **A `404` is not a layer.** It is the site's answer about a path, and attributing it to one
   would retire a healthy address over a typo in a URL.
 

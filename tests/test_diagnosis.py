@@ -255,11 +255,28 @@ class TestBlocks:
         assert result.layer is Layer.IP_REPUTATION
 
     def test_a_browser_integrity_failure_does_not_blame_the_address(self):
-        # 1010 says the automation channel was detected. Rotating the exit changes
-        # nothing about that, so this must not come back as ROTATE.
+        # 1010 bans the browser's signature: the headers, and the User-Agent above all.
+        # Rotating the exit changes nothing about that, so this must not come back as
+        # ROTATE.
         result = diagnose(status=403, body="<p>Error 1010</p>")
         assert result.action is Action.ESCALATE
-        assert result.layer is Layer.CDP
+        assert result.layer is Layer.HEADER_ORDER
+
+    def test_a_browser_integrity_failure_is_not_blamed_on_automation(self):
+        """It was read as layer 7 until Cloudflare's own pages were checked.
+
+        They name request headers and the User-Agent, and no script. Layer 7 told the
+        caller to configure a browser solver, for a request whose headers were at fault.
+        """
+        result = diagnose(
+            status=403,
+            headers={"cf-ray": "abc123", "server": "cloudflare"},
+            body="<p>Error 1010</p>",
+            user_agent="Python-urllib/3.11",
+        )
+        assert result.layer is Layer.HEADER_ORDER
+        assert result.trait is Trait.EMIT
+        assert "1010" in result.detail
 
     def test_a_bare_403_from_the_edge_reads_as_scoring(self):
         result = diagnose(status=403, headers={"cf-ray": "abc123"}, body="denied")

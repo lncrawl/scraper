@@ -97,17 +97,19 @@ _ACCESS_MARKERS = (
 # Cloudflare surfaces its own code in the page body of a block page.
 _ERROR_CODE = re.compile(r"error\D{0,12}(\d{4})", re.IGNORECASE)
 
-# Which layer each Cloudflare block code implicates. The distinction that earns
-# its keep is 1010 against the rest: everything else here says "this address is
-# unwelcome", while 1010 says the address is fine and the automation channel was
-# detected — remedies that swap the exit do nothing for it.
+# Which layer each Cloudflare block code implicates. The distinction that earns its
+# keep is 1010 against the address codes: it is a ban on the browser's signature, and
+# the check Cloudflare names for it is Browser Integrity Check, which reads the request
+# headers and objects to a missing or non-standard User-Agent. Its pages mention neither
+# automation nor a script, so this is not layer 7. Nor is it layer 11, much as that sounds
+# like it: a better address is worth trying there, and it does nothing for a header.
 _CF_CODES: Dict[int, Layer] = {
     1005: Layer.IP_REPUTATION,
     1006: Layer.IP_REPUTATION,
     1007: Layer.IP_REPUTATION,
     1008: Layer.IP_REPUTATION,
     1009: Layer.IP_REPUTATION,
-    1010: Layer.CDP,
+    1010: Layer.HEADER_ORDER,
     1012: Layer.IP_REPUTATION,
     1015: Layer.BEHAVIOURAL,
     1020: Layer.IP_REPUTATION,

@@ -15,6 +15,7 @@ Writes livetest/results.json.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -58,7 +59,7 @@ ECHO = "https://httpbingo.org"
 TOR_CHECK = "https://check.torproject.org/api/ip"
 
 # Targets, chosen from livetest/probe.json — a live classification of every host in
-# lncrawl's source index. See the report for how each was picked.
+# livetest/targets.json. See the report for how each was picked.
 CLEAN_CF = "https://novelfull.net/"
 
 # Looked up from the last probe, with a known host as the fallback. Pinning these was
@@ -76,8 +77,10 @@ ASN_BANNED = "https://www.readwn.com/"
 WORKDIR = HERE / "state"
 
 
-def pick(*, layer: Optional[int] = None, action: str = "", status: Optional[int] = None) -> str:
-    """A host from the last probe matching a live condition, or ``""``.
+def candidates(
+    *, layer: Optional[int] = None, action: str = "", status: Optional[int] = None, limit: int = 5
+) -> List[str]:
+    """Hosts from the last probe matching a live condition, at most *limit* of them.
 
     Targets are looked up rather than hardcoded because site configuration moves
     underneath the harness: one host in this corpus switched from Turnstile to plain
@@ -86,8 +89,11 @@ def pick(*, layer: Optional[int] = None, action: str = "", status: Optional[int]
     """
     path = HERE / "probe.json"
     if not path.exists():
-        return ""
+        return []
+    out: List[str] = []
     for row in json.loads(path.read_text()):
+        if len(out) >= limit:
+            break
         found = row.get("impersonate") or {}
         if not found.get("ok"):
             continue
@@ -97,8 +103,19 @@ def pick(*, layer: Optional[int] = None, action: str = "", status: Optional[int]
             continue
         if status is not None and found.get("status") != status:
             continue
-        return str(row["url"])
-    return ""
+        out.append(str(row["url"]))
+    return out
+
+
+def pick(*, layer: Optional[int] = None, action: str = "", status: Optional[int] = None) -> str:
+    """The first of :func:`candidates`, or ``""``."""
+    return next(iter(candidates(layer=layer, action=action, status=status, limit=1)), "")
+
+
+def probed() -> int:
+    """How many hosts the last probe covered."""
+    path = HERE / "probe.json"
+    return len(json.loads(path.read_text())) if path.exists() else 0
 
 
 def transport_wins(limit: int = 2) -> List[str]:
@@ -493,23 +510,38 @@ def s06(result: Result) -> None:
     SCORED,
 )
 def s07(result: Result) -> None:
-    imp = ImpersonateTransport()
-    try:
-        response = imp.send("GET", SCORED, timeout=30)
-    finally:
-        imp.close()
-    verdict = diagnose(
-        status=response.status_code,
-        headers=dict(response.headers),
-        body=response.text,
-        url=SCORED,
-    )
-    result.check(
-        "diagnosed as scoring rather than reputation",
-        verdict.layer is Layer.SUPER_BOT_FIGHT,
-        str(verdict),
-    )
-    result.check("the action is to escalate, not rotate", verdict.action.value == "escalate")
+    # The probe is a snapshot. A host that has since opened up, or gone over to a challenge,
+    # has no score left to diagnose and the next one is asked: a pinned host that started
+    # serving everybody once failed this for a reason that was not the library's. One that
+    # still refuses outright and reads as anything else is a failure.
+    for url in candidates(layer=12):
+        imp = ImpersonateTransport()
+        try:
+            response = imp.send("GET", url, timeout=30)
+        except Exception as exc:  # noqa: BLE001 - an unreachable host settles nothing
+            result.note(f"{url} did not answer", type(exc).__name__)
+            continue
+        finally:
+            imp.close()
+        verdict = diagnose(
+            status=response.status_code,
+            headers=dict(response.headers),
+            body=response.text,
+            url=url,
+        )
+        if verdict.action.value in ("accept", "solve"):
+            result.note(f"{url} no longer scores this client", str(verdict))
+            continue
+        result.target = url
+        result.check(
+            "diagnosed as scoring rather than reputation",
+            verdict.layer is Layer.SUPER_BOT_FIGHT,
+            str(verdict),
+        )
+        result.check("the action is to escalate, not rotate", verdict.action.value == "escalate")
+        return
+    result.verdict = "inconclusive"
+    result.error = "no host from the last probe still scores this client"
 
 
 @scenario(
@@ -638,7 +670,7 @@ def s10(result: Result) -> None:
 
 def pool_config(**overrides: Any) -> ScraperConfig:
     return live_config(
-        exits=[TorPoolSpec(api_url=POOL_API, token=pool.token())],
+        exits=[TorPoolSpec(url=pool.SOCKS, api_url=POOL_API, token=pool.token())],
         **overrides,
     )
 
@@ -878,7 +910,9 @@ def s29(result: Result) -> None:
     }
 
     config = live_config(
-        exits=[TorPoolSpec(api_url=POOL_API, token="deliberately-wrong")],
+        # The proxy address is named as well, or a pool on other ports is asked about its
+        # credentials while the wrong one is sent to whichever pool holds 9250.
+        exits=[TorPoolSpec(url=pool.SOCKS, api_url=POOL_API, token="deliberately-wrong")],
         data_dir=store,
         max_attempts=3,
     )
@@ -927,32 +961,27 @@ def s29(result: Result) -> None:
 def s17(result: Result) -> None:
     from scraper.exceptions import TierUnavailable
     from scraper.tiers.archive import SOURCE_HEADER
+    from scraper.tiers.base import Call
 
     config = live_config(archive=True, remember=False)
     with Scraper(config=config) as scraper:
         tier = scraper._tiers["archive"]  # noqa: SLF001 - inspecting the tier directly
-        # One index lookup only: the index rate-limits, and this scenario used to make
-        # two back-to-back calls, which is what surfaced the retry bug.
+        # One index lookup only: the index rate-limits, and `send` makes the one it needs.
+        # Listing the captures first doubled that, and an index that would not answer then
+        # read as a site with no captures, which failed this for the archive's own reason.
         try:
-            captures = tier.captures(CHALLENGE, limit=5)
+            response = tier.send(Call(method="GET", url=CHALLENGE, identity=Identity()))
         except TierUnavailable as exc:
-            # The Wayback index throttles per address, and S23 uses it too. When it
-            # stops answering there is nothing here to test, and a failure would
-            # blame the library for a third party's rate limit.
+            # The archive throttles per address, S23 uses it too, and it has outages. When
+            # it will not serve there is nothing here to test, and a failure would blame
+            # the library for a third party.
             result.verdict = "inconclusive"
-            result.error = f"the archive index is not answering: {exc.detail}"
+            result.error = f"nothing came from the archive: {exc.detail}"
             return
-        result.check("the archive has captures", len(captures) > 0, f"{len(captures)} found")
-        if not captures:
-            return
-        result.note("newest captures", ", ".join(t for t, _ in captures[-3:]))
-
-        from scraper.tiers.base import Call
-
-        call = Call(method="GET", url=CHALLENGE, identity=Identity())
-        response = tier.send(call)
         result.check(
-            "a snapshot came back", response.status_code == 200, f"{len(response.content)} bytes"
+            "a snapshot came back",
+            response.status_code == 200,
+            f"HTTP {response.status_code}, {len(response.content)} bytes",
         )
         result.check(
             "the response carries the ORIGINAL url, not the archive's",
@@ -1115,7 +1144,12 @@ def s20(result: Result) -> None:
 
     result.check("the store is a real file", (store / "origins.json").exists())
     mode = oct((store / "origins.json").stat().st_mode)[-3:]
-    result.check("written owner-only, since it holds clearance cookies", mode == "600", mode)
+    if os.name == "nt":
+        # Windows keeps no such bits: `chmod` there only sets read-only, and who may read
+        # the file is decided by the folder it is in.
+        result.note("owner-only mode is not something Windows records", mode)
+    else:
+        result.check("written owner-only, since it holds clearance cookies", mode == "600", mode)
 
 
 @scenario(
@@ -1236,9 +1270,9 @@ def s23(result: Result) -> None:
             # all, and reporting a failure would blame the library for a third
             # party's throttle. The library's own behaviour here is already correct
             # and asserted: it named the index as the reason and escalated past it.
-            if "archive index did not answer" in exc.detail:
+            if "archive index did not answer" in exc.detail or "did not serve" in exc.detail:
                 result.verdict = "inconclusive"
-                result.error = "the Wayback CDX index was rate-limiting this address"
+                result.error = "the Wayback Machine was not serving this address"
                 result.note("archive unavailable, so the ladder had nowhere to go", exc.detail)
                 return
             raise
@@ -1304,7 +1338,12 @@ def s28(result: Result) -> None:
                 exc.detail,
             )
 
-    # And through the pool, which *does* have alternatives, it rotates instead.
+    # And through the pool, which *does* have alternatives, it rotates instead. Everything
+    # above holds without one, so its absence is noted rather than thrown.
+    missing = pool.ready()
+    if missing:
+        result.note("not compared with a pool", missing)
+        return
     with Scraper(config=pool_config(remember=False)) as scraper:
         result.check("a pool endpoint does report alternatives", scraper.exits.rotatable)
 
@@ -1314,9 +1353,9 @@ def s28(result: Result) -> None:
     "Every layer the corpus actually produces is diagnosed, and impersonation "
     "measurably reduces challenges",
     ["L8", "L9", "L10", "L12", "L13", "L15", "L19"],
-    "The population-level result: what 501 real hosts do today, and what the transport "
+    "The population-level result: what several hundred real hosts do today, and what the transport "
     "profile is worth measured across all of them rather than anecdotally.",
-    "501 hosts from lncrawl's source index",
+    f"{probed()} hosts from lncrawl's source definitions",
 )
 def s25(result: Result) -> None:
     rows = json.loads((HERE / "probe.json").read_text())
@@ -1377,8 +1416,9 @@ def s25(result: Result) -> None:
     )
     result.check(
         "the reputation layer is rare here, so a browser buys more than a proxy would",
-        len(reputation) <= 3,
-        f"{len(reputation)} hosts",
+        # One in a hundred, which is what three was of the corpus this was written against.
+        len(reputation) <= len(rows) * 0.01,
+        f"{len(reputation)} of {len(rows)} hosts",
     )
 
 
@@ -1558,6 +1598,8 @@ def main() -> None:
             f"{len(failed)} failed, {result.seconds}s",
             flush=True,
         )
+        if result.error:
+            print(f"      {result.error}", flush=True)
         for step in failed:
             print(f"      x {step['what']}  |  {step['value']}", flush=True)
         results.append(result.__dict__)

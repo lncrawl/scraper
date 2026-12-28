@@ -1,1487 +1,2162 @@
 [
  {
-  "url": "https://tigertranslations.org/",
-  "file": "sources/en/t/tigertranslations.py",
-  "lang": "en"
+  "url": "https://www.17k.com/",
+  "file": "specs/17k.com.yaml",
+  "lang": "zh"
  },
  {
-  "url": "https://chrysanthemumgarden.com/",
-  "file": "sources/en/c/chrysanthemumgarden.py",
-  "lang": "en"
+  "url": "https://www.256wx.org/",
+  "file": "specs/256wx.org.yaml",
+  "lang": "zh"
  },
  {
-  "url": "https://novelfull.com/",
-  "file": "sources/en/n/novelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelfull.net/",
-  "file": "sources/en/n/novelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.novelhall.com/",
-  "file": "sources/en/n/novelhall.py",
-  "lang": "en"
- },
- {
-  "url": "https://dummynovels.com/",
-  "file": "sources/en/d/dummynovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovelfr.com/",
-  "file": "sources/fr/lightnovelfr.py",
-  "lang": "fr"
- },
- {
-  "url": "https://freewebnovel.com/",
-  "file": "sources/en/f/freewebnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://ckandawrites.online/",
-  "file": "sources/en/c/ckandawrites.online.py",
-  "lang": "en"
- },
- {
-  "url": "https://mangatx.com/",
-  "file": "sources/en/m/mangatx.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelringan.com/",
-  "file": "sources/id/novelringan.py",
-  "lang": "id"
- },
- {
-  "url": "https://www.mangaread.org/",
-  "file": "sources/en/m/mangaread.py",
-  "lang": "en"
- },
- {
-  "url": "https://mostnovel.com/",
-  "file": "sources/en/m/mostnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://puretl.com/",
-  "file": "sources/en/p/puretl.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovelpub.org/",
-  "file": "sources/en/l/lightnovelpuborg.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.lightnovelpub.org/",
-  "file": "sources/en/l/lightnovelpuborg.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.novelmtl.com/",
-  "file": "sources/en/n/novelmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://m.webnovel.com/",
-  "file": "sources/en/w/webnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.webnovel.com/",
-  "file": "sources/en/w/webnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://wuxiaworld.name/",
-  "file": "sources/en/w/wuxiaworldio.py",
-  "lang": "en"
- },
- {
-  "url": "https://centralnovel.com/",
-  "file": "sources/pt/centralnovel.py",
-  "lang": "pt"
- },
- {
-  "url": "https://novelmania.com.br/",
-  "file": "sources/pt/novelmania_com_br.py",
-  "lang": "pt"
- },
- {
-  "url": "https://kolnovel.com/",
-  "file": "sources/ar/kolnovel.py",
-  "lang": "ar"
- },
- {
-  "url": "https://readlightnovel.me/",
-  "file": "sources/en/r/readlightnovelorg.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.readlightnovel.me/",
-  "file": "sources/en/r/readlightnovelorg.py",
-  "lang": "en"
- },
- {
-  "url": "https://readlightnovel.today/",
-  "file": "sources/en/r/readlightnovelorg.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.readlightnovel.today/",
-  "file": "sources/en/r/readlightnovelorg.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelonlinefree.com/",
-  "file": "sources/en/n/novelonlinefree.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.fanfiction.net/",
-  "file": "sources/en/f/fanfiction.py",
-  "lang": "en"
- },
- {
-  "url": "https://renovels.org/",
-  "file": "sources/ru/renovels.py",
-  "lang": "ru"
- },
- {
-  "url": "https://snowycodex.com/",
-  "file": "sources/en/i/snowycodex.py",
-  "lang": "en"
- },
- {
-  "url": "https://toonily.com/",
-  "file": "sources/en/t/toonily.py",
-  "lang": "en"
- },
- {
-  "url": "https://bakapervert.wordpress.com/",
-  "file": "sources/en/b/bakapervert.py",
-  "lang": "en"
- },
- {
-  "url": "https://sonicmtl.com/",
-  "file": "sources/en/s/sonicmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.sonicmtl.com/",
-  "file": "sources/en/s/sonicmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.webnovelover.com/",
-  "file": "sources/id/webnovelover.py",
-  "lang": "id"
- },
- {
-  "url": "https://wbnovel.com/",
-  "file": "sources/id/wbnovel.py",
-  "lang": "id"
- },
- {
-  "url": "https://www.chereads.com/",
-  "file": "sources/en/c/chereads.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelzec.com/",
-  "file": "sources/en/n/novelzec.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.lightnovelworld.com/",
-  "file": "sources/en/l/lightnovelworld.com.py",
-  "lang": "en"
- },
- {
-  "url": "https://lazygirltranslations.com/",
-  "file": "sources/en/l/lazygirltranslations.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovelsonl.com/",
-  "file": "sources/en/l/lightnovelsonl.py",
-  "lang": "en"
- },
- {
-  "url": "https://wordrain69.com/",
-  "file": "sources/en/w/wordrain.py",
-  "lang": "en"
- },
- {
-  "url": "http://zhi-end.blogspot.com/",
-  "file": "sources/id/zhiend.py",
-  "lang": "id"
- },
- {
-  "url": "http://zhi-end.blogspot.co.id/",
-  "file": "sources/id/zhiend.py",
-  "lang": "id"
- },
- {
-  "url": "https://ranobes.top/",
-  "file": "sources/en/r/ranobes.py",
-  "lang": "en"
- },
- {
-  "url": "https://ranobes.net/",
-  "file": "sources/en/r/ranobes.py",
-  "lang": "en"
- },
- {
-  "url": "https://steambunlightnovel.com/",
-  "file": "sources/en/s/steambun.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.virlyce.com/",
-  "file": "sources/en/v/virlyce.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxiamtl.com/",
-  "file": "sources/en/w/wuxiamtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.novelpassion.com/",
-  "file": "sources/en/n/novelpassion.py",
-  "lang": "en"
- },
- {
-  "url": "https://blnovels.net/",
-  "file": "sources/pt/blnovels.py",
-  "lang": "pt"
- },
- {
-  "url": "https://www.novelupdates.com/",
-  "file": "sources/multi/novelupdates.py",
-  "lang": "multi"
- },
- {
-  "url": "https://lemontreetranslations.wordpress.com/",
-  "file": "sources/en/l/lemontree.py",
-  "lang": "en"
- },
- {
-  "url": "https://wuxia.city/",
-  "file": "sources/en/w/wuxiacity.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.asianhobbyist.com/",
-  "file": "sources/en/a/asianhobbyist.py",
-  "lang": "en"
- },
- {
-  "url": "https://darktranslation.com/",
-  "file": "sources/id/darktrans.py",
-  "lang": "id"
- },
- {
-  "url": "https://illusia.com.br/",
-  "file": "sources/pt/illusia.py",
-  "lang": "pt"
- },
- {
-  "url": "https://re-library.com/",
-  "file": "sources/en/r/relibrary.py",
-  "lang": "en"
- },
- {
-  "url": "https://webnovelonline.com/",
-  "file": "sources/en/w/webnovelonlinecom.py",
-  "lang": "en"
- },
- {
-  "url": "https://infinitenoveltranslations.net/",
-  "file": "sources/en/i/infinitetrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://noblemtl.com/",
-  "file": "sources/en/n/noblemtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://wtr-lab.com/",
-  "file": "sources/multi/wtrlab.py",
-  "lang": "multi"
- },
- {
-  "url": "https://www.novelpub.com/",
-  "file": "sources/en/n/novelpub.py",
-  "lang": "en"
- },
- {
-  "url": "https://wuxiaworldsite.co/",
-  "file": "sources/en/w/wuxiaworldsite_co.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelgo.id/",
-  "file": "sources/id/novelgo.py",
-  "lang": "id"
- },
- {
-  "url": "https://mangabuddy.com/",
-  "file": "sources/en/m/mangabuddy.py",
-  "lang": "en"
- },
- {
-  "url": "https://dragontea.ink/",
-  "file": "sources/en/d/dragon_tea.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.69shuba.com/",
-  "file": "sources/zh/69shuba.py",
+  "url": "https://www.52shuku.net/",
+  "file": "specs/52shuku.net.yaml",
   "lang": "zh"
  },
  {
   "url": "https://www.69shu.com/",
-  "file": "sources/zh/69shuba.py",
-  "lang": "zh"
+  "file": "specs/69shu.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://www.69shu.pro/",
-  "file": "sources/zh/69shuba.py",
-  "lang": "zh"
- },
- {
-  "url": "https://mangatoon.mobi/",
-  "file": "sources/en/m/mangatoon.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.webnovelpub.com/",
-  "file": "sources/en/w/webnovelpub.py",
-  "lang": "en"
- },
- {
-  "url": "https://genesistls.com/",
-  "file": "sources/en/g/genesistls.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxialeague.com/",
-  "file": "sources/en/w/wuxialeague.py",
-  "lang": "en"
- },
- {
-  "url": "https://dobytranslations.com/",
-  "file": "sources/en/d/dobytranslations.py",
-  "lang": "en"
- },
- {
-  "url": "https://readmtl.com/",
-  "file": "sources/en/r/readmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://novel-bin.net/",
-  "file": "sources/en/n/novel-bin.net.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelfrance.fr/",
-  "file": "sources/fr/novelfrance.py",
-  "lang": "fr"
- },
- {
-  "url": "https://truyenfull.vn/",
-  "file": "sources/vi/truenfull.py",
-  "lang": "vi"
- },
- {
-  "url": "https://truyenfull.today/",
-  "file": "sources/vi/truenfull.py",
-  "lang": "vi"
- },
- {
-  "url": "https://tl.rulate.ru/",
-  "file": "sources/ru/rulate.py",
-  "lang": "ru"
- },
- {
-  "url": "https://home.novel-gate.com/",
-  "file": "sources/en/n/novelgate.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovelstranslations.com/",
-  "file": "sources/en/l/lightnovetrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://foxaholic.com/",
-  "file": "sources/multi/foxaholic.py",
-  "lang": "multi"
- },
- {
-  "url": "https://www.foxaholic.com/",
-  "file": "sources/multi/foxaholic.py",
-  "lang": "multi"
- },
- {
-  "url": "https://18.foxaholic.com/",
-  "file": "sources/multi/foxaholic.py",
-  "lang": "multi"
- },
- {
-  "url": "https://global.foxaholic.com/",
-  "file": "sources/multi/foxaholic.py",
-  "lang": "multi"
- },
- {
-  "url": "https://ranobelib.me/",
-  "file": "sources/ru/ranobelib.py",
-  "lang": "ru"
- },
- {
-  "url": "https://dobelyuwai.wordpress.com/",
-  "file": "sources/en/d/dobelyuwai.py",
-  "lang": "en"
- },
- {
-  "url": "https://labnovel.ru/",
-  "file": "sources/ru/labnovel.py",
-  "lang": "ru"
- },
- {
-  "url": "https://shanghaifantasy.com/",
-  "file": "sources/en/s/shanghaifantasy.py",
-  "lang": "en"
- },
- {
-  "url": "https://crescentmoon.blog/",
-  "file": "sources/en/c/crescentmoon.py",
-  "lang": "en"
- },
- {
-  "url": "https://fenrirealm.com/",
-  "file": "sources/en/f/fenrirealm.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelsonline.net/",
-  "file": "sources/en/n/novelsonline.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.divinedaolibrary.com/",
-  "file": "sources/en/d/divinedaolibrary.py",
-  "lang": "en"
- },
- {
-  "url": "https://phoenixnovels.com.br/",
-  "file": "sources/pt/phoenixnovels.py",
-  "lang": "pt"
- },
- {
-  "url": "https://www.inkitt.com/",
-  "file": "sources/en/i/inkitt.py",
-  "lang": "en"
- },
- {
-  "url": "https://arcanetranslations.com/",
-  "file": "sources/en/a/arcanetranslations.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.f-w-o.com/",
-  "file": "sources/en/f/fantasyworldonline.py",
-  "lang": "en"
- },
- {
-  "url": "https://f-w-o.com/",
-  "file": "sources/en/f/fantasyworldonline.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.mtlnovels.com/",
-  "file": "sources/multi/mtlnovel.py",
-  "lang": "multi"
- },
- {
-  "url": "https://id.mtlnovels.com/",
-  "file": "sources/multi/mtlnovel.py",
-  "lang": "multi"
- },
- {
-  "url": "https://fr.mtlnovels.com/",
-  "file": "sources/multi/mtlnovel.py",
-  "lang": "multi"
- },
- {
-  "url": "https://es.mtlnovels.com/",
-  "file": "sources/multi/mtlnovel.py",
-  "lang": "multi"
- },
- {
-  "url": "https://novelfire.net/",
-  "file": "sources/en/n/novelfire.py",
-  "lang": "en"
- },
- {
-  "url": "https://ifreedom.su/",
-  "file": "sources/ru/ifreedom.py",
-  "lang": "ru"
- },
- {
-  "url": "https://bookhamster.ru/",
-  "file": "sources/ru/ifreedom.py",
-  "lang": "ru"
- },
- {
-  "url": "https://funbook.su/",
-  "file": "sources/ru/ifreedom.py",
-  "lang": "ru"
- },
- {
-  "url": "https://woopread.com/",
-  "file": "sources/en/w/woopread.py",
-  "lang": "en"
- },
- {
-  "url": "https://mysticalmerries.com/",
-  "file": "sources/en/m/mysticalmerries.py",
-  "lang": "en"
- },
- {
-  "url": "https://battwo.com/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://mto.to/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://mangatoto.net/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://dto.to/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://wto.to/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://batotwo.com/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://mangatoto.org/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://hto.to/",
-  "file": "sources/en/b/bato.py",
-  "lang": "en"
- },
- {
-  "url": "https://creativenovels.com/",
-  "file": "sources/en/c/creativenovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.scribblehub.com/",
-  "file": "sources/en/s/scribblehub.py",
-  "lang": "en"
- },
- {
-  "url": "https://novlove.com/",
-  "file": "sources/en/n/novlove.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.quotev.com/",
-  "file": "sources/multi/quotev.py",
-  "lang": "multi"
- },
- {
-  "url": "https://jaomix.ru/",
-  "file": "sources/ru/jaomix.py",
-  "lang": "ru"
- },
- {
-  "url": "https://novels.pl/",
-  "file": "sources/en/n/novelspl.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.novels.pl/",
-  "file": "sources/en/n/novelspl.py",
-  "lang": "en"
- },
- {
-  "url": "https://hui3r.wordpress.com/",
-  "file": "sources/en/h/hui3r.py",
-  "lang": "en"
- },
- {
-  "url": "https://mtlreader.com/",
-  "file": "sources/en/m/mtlreader.py",
-  "lang": "en"
- },
- {
-  "url": "https://libread.com/",
-  "file": "sources/en/l/libread_com.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelww.com/",
-  "file": "sources/en/n/novelww.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.kitenovel.com/",
-  "file": "sources/en/k/kitenovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://inadequatetranslations.wordpress.com/",
-  "file": "sources/en/i/inadequatetrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://kissmanga.in/",
-  "file": "sources/en/k/kissmanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.volarenovels.com/",
-  "file": "sources/en/v/volarenovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://cclawtranslations.home.blog/",
-  "file": "sources/es/domentranslations.py",
-  "lang": "es"
- },
- {
-  "url": "https://domentranslations.wordpress.com/",
-  "file": "sources/es/domentranslations.py",
-  "lang": "es"
- },
- {
-  "url": "https://coffeemanga.io/",
-  "file": "sources/en/c/coffeemanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.webtoons.com/",
-  "file": "sources/en/w/webtoon.py",
-  "lang": "en"
- },
- {
-  "url": "https://tomotranslations.com/",
-  "file": "sources/en/t/tomotrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://88tangeatdrinkread.wordpress.com/",
-  "file": "sources/en/8/88tang.py",
-  "lang": "en"
- },
- {
-  "url": "https://syosetu.org/",
-  "file": "sources/ja/syosetuorg.py",
-  "lang": "ja"
- },
- {
-  "url": "https://shalvationtranslations.wordpress.com/",
-  "file": "sources/en/s/shalvation.py",
-  "lang": "en"
- },
- {
-  "url": "http://zenithnovels.com/",
-  "file": "sources/en/z/zenithnovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxiaworld.com/",
-  "file": "sources/en/w/wuxiaworldcom.py",
-  "lang": "en"
- },
- {
-  "url": "https://vistranslations.wordpress.com/",
-  "file": "sources/en/v/vistrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://leafstudio.site/",
-  "file": "sources/en/l/leafstudio.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.powanjuan.cc/",
-  "file": "sources/zh/powanjuan.py",
-  "lang": "zh"
- },
- {
-  "url": "https://requiemtls.com/",
-  "file": "sources/en/r/requiemtls.py",
-  "lang": "en"
- },
- {
-  "url": "https://demontranslations.com/",
-  "file": "sources/en/d/demontrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://smnovels.com/",
-  "file": "sources/en/s/smnovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://mydramanovel.com/",
-  "file": "sources/en/m/mydramanovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://zetrotranslation.com/",
-  "file": "sources/en/z/zetrotranslation.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.ddxss.cc/",
-  "file": "sources/zh/ddxsss.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.ddtxt8.cc/",
-  "file": "sources/zh/ddxsss.py",
-  "lang": "zh"
- },
- {
-  "url": "https://daotranslate.com/",
-  "file": "sources/en/d/daotranslate.py",
-  "lang": "en"
- },
- {
-  "url": "https://daotranslate.us/",
-  "file": "sources/en/d/daotranslate.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.fringecapybara.com/",
-  "file": "sources/en/f/fringecapybara.py",
-  "lang": "en"
- },
- {
-  "url": "https://chapmanganato.com/",
-  "file": "sources/en/r/readmanganato.py",
-  "lang": "en"
- },
- {
-  "url": "https://author.today/",
-  "file": "sources/ru/authortoday.py",
-  "lang": "ru"
- },
- {
-  "url": "https://automtl.wordpress.com/",
-  "file": "sources/en/a/automtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://rewayat.club/",
-  "file": "sources/ar/rewayatclub.py",
-  "lang": "ar"
- },
- {
-  "url": "https://www.chickengege.org/",
-  "file": "sources/en/c/chickengege.py",
-  "lang": "en"
- },
- {
-  "url": "https://litnet.com/",
-  "file": "sources/ru/litnet.py",
-  "lang": "ru"
- },
- {
-  "url": "https://fenrirscans.com/",
-  "file": "sources/tr/fenrirscan.py",
-  "lang": "tr"
- },
- {
-  "url": "https://libread.org/",
-  "file": "sources/en/l/libread_org.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelnextz.com/",
-  "file": "sources/en/n/novelnextz.py",
-  "lang": "en"
- },
- {
-  "url": "https://sleepytranslations.com/",
-  "file": "sources/en/s/sleepytrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.fuyuneko.org/",
-  "file": "sources/en/f/fuyuneko.py",
-  "lang": "en"
- },
- {
-  "url": "https://bednovel.com/",
-  "file": "sources/en/b/bednovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://xiaowaz.fr/",
-  "file": "sources/fr/xiaowaz.py",
-  "lang": "fr"
- },
- {
-  "url": "https://www.worldnovel.online/",
-  "file": "sources/id/worldnovelonline.py",
-  "lang": "id"
- },
- {
-  "url": "https://lightnovels.live/",
-  "file": "sources/en/l/lightnovelme.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.pandamanga.xyz/",
-  "file": "sources/en/p/pandamanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://indowebnovel.id/",
-  "file": "sources/id/indowebnovel.py",
-  "lang": "id"
- },
- {
-  "url": "https://www.xbanxia.com/",
-  "file": "sources/zh/xbanxia.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.banxia.cc/",
-  "file": "sources/zh/xbanxia.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.wuxiaspot.com/",
-  "file": "sources/en/w/wuxiaspot.py",
-  "lang": "en"
- },
- {
-  "url": "https://librarynovel.com/",
-  "file": "sources/en/l/librarynovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://tocqidianunderground.blogspot.com/",
-  "file": "sources/en/q/qidianunderground.py",
-  "lang": "en"
- },
- {
-  "url": "https://aquareader.net/",
-  "file": "sources/en/a/aquamanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://aquareader.org/",
-  "file": "sources/en/a/aquamanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://noveldeglace.com/",
-  "file": "sources/fr/noveldeglace.py",
-  "lang": "fr"
- },
- {
-  "url": "https://www.readlightnovel.cc/",
-  "file": "sources/en/r/readlightnovelcc.py",
-  "lang": "en"
- },
- {
-  "url": "https://m.readlightnovel.cc/",
-  "file": "sources/en/r/readlightnovelcc.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelmao.com/",
-  "file": "sources/en/n/novelmao.py",
-  "lang": "en"
- },
- {
-  "url": "https://wordexcerpt.com/",
-  "file": "sources/en/w/wordexcerpt.py",
-  "lang": "en"
- },
- {
-  "url": "https://allnovelfull.com/",
-  "file": "sources/en/a/allnovelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://allnovelfull.net/",
-  "file": "sources/en/a/allnovelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://novgo.net/",
-  "file": "sources/en/a/allnovelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovel.world/",
-  "file": "sources/en/l/lightnovelworld.py",
-  "lang": "en"
- },
- {
-  "url": "https://exiledrebelsscanlations.com/",
-  "file": "sources/en/e/exiledrebels.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.foxteller.com/",
-  "file": "sources/en/f/foxteller.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.novelcool.com/",
-  "file": "sources/en/n/novelcool.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxia.blog/",
-  "file": "sources/en/w/wuxiablog.py",
-  "lang": "en"
- },
- {
-  "url": "https://miraslation.net/",
-  "file": "sources/en/m/miraslation.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.miraslation.net/",
-  "file": "sources/en/m/miraslation.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelfull.me/",
-  "file": "sources/en/n/novelfullme.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelhi.com/",
-  "file": "sources/en/n/novelhi.py",
-  "lang": "en"
- },
- {
-  "url": "https://faqwiki.us/",
-  "file": "sources/en/f/faqwiki.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.faqwiki.us/",
-  "file": "sources/en/f/faqwiki.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.teanovel.com/",
-  "file": "sources/en/t/teanovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.webfic.com/",
-  "file": "sources/multi/webfic.py",
-  "lang": "multi"
- },
- {
-  "url": "https://www.novelupdates.cc/",
-  "file": "sources/en/n/novelupdatescc.py",
-  "lang": "en"
- },
- {
-  "url": "https://grensia.blogspot.com/",
-  "file": "sources/id/grensia_blogspot.py",
-  "lang": "id"
- },
- {
-  "url": "https://www.fanmtl.com/",
-  "file": "sources/en/f/fanmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.shw5.cc/",
-  "file": "sources/zh/shw5.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.bq99.cc/",
-  "file": "sources/zh/shw5.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.asianovel.net/",
-  "file": "sources/en/a/asianovel_net.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxiasky.net/",
-  "file": "sources/en/a/asianovel_net.py",
-  "lang": "en"
- },
- {
-  "url": "https://chireads.com/",
-  "file": "sources/fr/chireads.py",
-  "lang": "fr"
- },
- {
-  "url": "https://wuxiaworld.online/",
-  "file": "sources/en/w/wuxiaonline.py",
-  "lang": "en"
- },
- {
-  "url": "https://readnovelfull.com/",
-  "file": "sources/en/r/readnovelfull.py",
-  "lang": "en"
- },
- {
-  "url": "https://hostednovel.com/",
-  "file": "sources/en/h/hostednovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://vipnovel.com/",
-  "file": "sources/en/v/vipnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://comrademao.com/",
-  "file": "sources/en/c/fu_kemao.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelight.net/",
-  "file": "sources/en/n/novelight.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelbin.net/",
-  "file": "sources/en/n/novelbin.net.py",
-  "lang": "en"
- },
- {
-  "url": "https://ancientheartloss.wordpress.com/",
-  "file": "sources/en/a/ancientheartloss.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelnext.com/",
-  "file": "sources/en/n/novelnext.py",
-  "lang": "en"
- },
- {
-  "url": "https://ranobe-novels.ru/",
-  "file": "sources/ru/ranobenovel.py",
-  "lang": "ru"
- },
- {
-  "url": "https://allnovel.org/",
-  "file": "sources/en/a/allnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.allnovel.org/",
-  "file": "sources/en/a/allnovel.py",
-  "lang": "en"
- },
- {
-  "url": "https://mangarosie.me/",
-  "file": "sources/en/m/mangarosie.py",
-  "lang": "en"
- },
- {
-  "url": "https://mangarosie.love/",
-  "file": "sources/en/m/mangarosie.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelbuddy.io/",
-  "file": "sources/en/n/novelbuddy.py",
-  "lang": "en"
- },
- {
-  "url": "https://dmtranslationscn.com/",
-  "file": "sources/en/d/dmtrans.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelhard.com/",
-  "file": "sources/en/n/novelhard.py",
-  "lang": "en"
- },
- {
-  "url": "https://booknet.com/",
-  "file": "sources/en/b/booknet.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wattpad.com/",
-  "file": "sources/multi/wattpad.py",
-  "lang": "multi"
- },
- {
-  "url": "https://my.w.tt/",
-  "file": "sources/multi/wattpad.py",
-  "lang": "multi"
+  "url": "https://www.69shuba.com/",
+  "file": "specs/69shuba.com.yaml",
+  "lang": null
  },
  {
   "url": "https://69shuba.cx/",
-  "file": "sources/zh/69shuba.cx.py",
-  "lang": "zh"
+  "file": "specs/69shuba.cx.yaml",
+  "lang": null
  },
  {
-  "url": "https://pandanovel.co/",
-  "file": "sources/en/p/pandanovelco.py",
-  "lang": "en"
+  "url": "https://87percenttranslation.wordpress.com/",
+  "file": "specs/87percenttranslation.wordpress.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://skydemonorder.com/",
-  "file": "sources/en/s/skydemonorder.py",
-  "lang": "en"
+  "url": "https://88tangeatdrinkread.wordpress.com/",
+  "file": "specs/88tangeatdrinkread.wordpress.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://ebotnovel.com/",
-  "file": "sources/en/e/ebotnovel.py",
-  "lang": "en"
+  "url": "https://98novels.com/",
+  "file": "specs/98novels.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://ixdzs8.tw/",
-  "file": "sources/zh/ixdzs.py",
-  "lang": "zh"
+  "url": "https://9ethtranslations.wordpress.com/",
+  "file": "specs/9ethtranslations.wordpress.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://ixdzs8.com/",
-  "file": "sources/zh/ixdzs.py",
-  "lang": "zh"
+  "url": "https://abysswhispers.in/",
+  "file": "specs/abysswhispers.in.yaml",
+  "lang": null
  },
  {
-  "url": "https://tw.m.ixdzs.com/",
-  "file": "sources/zh/ixdzs.py",
-  "lang": "zh"
+  "url": "https://acupofhalfmoon.wordpress.com/",
+  "file": "specs/acupofhalfmoon.wordpress.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://www.aixdzs.com/",
-  "file": "sources/zh/ixdzs.py",
-  "lang": "zh"
+  "url": "https://adcaelumtranslations.wordpress.com/",
+  "file": "specs/adcaelumtranslations.wordpress.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://www.novel543.com/",
-  "file": "sources/zh/novel543.py",
-  "lang": "zh"
+  "url": "https://aerialrain.com/",
+  "file": "specs/aerialrain.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://lightnovelheaven.com/",
-  "file": "sources/en/l/lightnovelheaven.py",
-  "lang": "en"
- },
- {
-  "url": "https://jpmtl.com/",
-  "file": "sources/en/j/jpmtl.py",
-  "lang": "en"
- },
- {
-  "url": "https://isotls.com/",
-  "file": "sources/en/i/isotls.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.isotls.com/",
-  "file": "sources/en/i/isotls.py",
-  "lang": "en"
- },
- {
-  "url": "https://katreadingcafe.com/",
-  "file": "sources/en/k/katreadingcafe.py",
-  "lang": "en"
- },
- {
-  "url": "https://novel-bin.com/",
-  "file": "sources/en/n/novel-bin.py",
-  "lang": "en"
- },
- {
-  "url": "https://americanfaux.com/",
-  "file": "sources/en/a/americanfaux.py",
-  "lang": "en"
- },
- {
-  "url": "https://wujizun.com/",
-  "file": "sources/en/w/wujizun.py",
-  "lang": "en"
- },
- {
-  "url": "https://rpgnovels.com/",
-  "file": "sources/en/r/rpgnovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://rpgnoob.wordpress.com/",
-  "file": "sources/en/r/rpgnovels.py",
-  "lang": "en"
- },
- {
-  "url": "https://novelasligeras.net/",
-  "file": "sources/es/novelasligeras.py",
-  "lang": "es"
- },
- {
-  "url": "https://nyx-translation.com/",
-  "file": "sources/en/n/nyxtranslation.py",
-  "lang": "en"
- },
- {
-  "url": "https://nyxtranslation.home.blog/",
-  "file": "sources/en/n/nyxtranslation.py",
-  "lang": "en"
- },
- {
-  "url": "https://lightnovelreader.me/",
-  "file": "sources/en/l/lightnovelreader.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.lightnovelreader.me/",
-  "file": "sources/en/l/lightnovelreader.py",
-  "lang": "en"
- },
- {
-  "url": "https://lnreader.org/",
-  "file": "sources/en/l/lightnovelreader.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.lnreader.org/",
-  "file": "sources/en/l/lightnovelreader.py",
-  "lang": "en"
- },
- {
-  "url": "http://readlightnovel.online/",
-  "file": "sources/en/l/lightnovelreader.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.readwn.com/",
-  "file": "sources/en/r/readwn.py",
-  "lang": "en"
- },
- {
-  "url": "https://noveltoon.mobi/",
-  "file": "sources/id/noveltoon.py",
-  "lang": "id"
- },
- {
-  "url": "https://novelrare.com/",
-  "file": "sources/en/n/novelrare.py",
-  "lang": "en"
- },
- {
-  "url": "https://trxs.cc/",
-  "file": "sources/zh/trxs.py",
-  "lang": "zh"
- },
- {
-  "url": "https://freemanga.me/",
-  "file": "sources/en/f/freemanga.py",
-  "lang": "en"
- },
- {
-  "url": "https://m.shuhaige.net/",
-  "file": "sources/zh/shuhaige.py",
-  "lang": "zh"
- },
- {
-  "url": "https://www.literotica.com/",
-  "file": "sources/en/l/literotica.py",
-  "lang": "en"
- },
- {
-  "url": "https://ncode.syosetu.com/",
-  "file": "sources/ja/syosetu.py",
+  "url": "https://www.akatsuki-novels.com/",
+  "file": "specs/akatsuki-novels.com.yaml",
   "lang": "ja"
  },
  {
-  "url": "https://wondernovels.com/",
-  "file": "sources/en/w/wondernovels.py",
+  "url": "https://akatsukitranslations.com/",
+  "file": "specs/akatsukitranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.akknovel.com/",
+  "file": "specs/akknovel.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.flying-lines.com/",
-  "file": "sources/en/f/flyinglines.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.wuxiapub.com/",
-  "file": "sources/en/w/wuxiapub.py",
-  "lang": "en"
- },
- {
-  "url": "https://www.piaotian.com/",
-  "file": "sources/zh/piaotian.py",
+  "url": "https://www.alicesw.com/",
+  "file": "specs/alicesw.com.yaml",
   "lang": "zh"
  },
  {
-  "url": "https://www.ptwxz.com/",
-  "file": "sources/zh/piaotian.py",
-  "lang": "zh"
+  "url": "https://allnovelfull.com/",
+  "file": "specs/allnovelfull.com.yaml",
+  "lang": null
  },
  {
-  "url": "https://www.piaotia.com/",
-  "file": "sources/zh/piaotian.py",
-  "lang": "zh"
+  "url": "https://allnovelfull.net/",
+  "file": "specs/allnovelfull.net.yaml",
+  "lang": null
  },
  {
-  "url": "https://novelarrow.com/",
-  "file": "sources/en/n/novelarrow.py",
+  "url": "https://alvilda-tl.com/",
+  "file": "specs/alvilda-tl.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.oppatranslations.com/",
-  "file": "sources/en/o/oppatranslations.py",
+  "url": "https://amarytranslations.blogspot.com/",
+  "file": "specs/amarytranslations.blogspot.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://americanfaux.com/",
+  "file": "specs/americanfaux.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ameryedge.com/",
+  "file": "specs/ameryedge.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://archiveofourown.org/",
+  "file": "specs/archiveofourown.org.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.mangaweebs.in/",
-  "file": "sources/en/m/mangaweebs.py",
+  "url": "https://asianhobbyist.com/",
+  "file": "specs/asianhobbyist.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.asianovel.net/",
+  "file": "specs/asianovel.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://asurascans.com/",
+  "file": "specs/asurascans.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://secondlifetranslations.com/",
-  "file": "sources/en/s/secondlifetranslations.py",
+  "url": "https://athenatls.com/",
+  "file": "specs/athenatls.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://atsu.moe/",
+  "file": "specs/atsu.moe.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://avertranslation.blogspot.com/",
+  "file": "specs/avertranslation.blogspot.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://awanderingpotato.com/",
+  "file": "specs/awanderingpotato.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://azurechronicles.com/",
+  "file": "specs/azurechronicles.com.yaml",
   "lang": "en"
  },
  {
   "url": "https://babelnovel.com/",
-  "file": "sources/en/b/babelnovel.py",
+  "file": "specs/babelnovel.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://api.babelnovel.com/",
-  "file": "sources/en/b/babelnovel.py",
+  "url": "https://bacalightnovel.co/",
+  "file": "specs/bacalightnovel.co.yaml",
+  "lang": "id"
+ },
+ {
+  "url": "https://baka-tsuki.org/",
+  "file": "specs/baka-tsuki.org.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.freelightnovel.com/",
-  "file": "sources/en/f/freelightnovel.py",
+  "url": "https://banxia.cc/",
+  "file": "specs/banxia.cc.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://baobeitranslation6.blogspot.com/",
+  "file": "specs/baobeitranslation6.blogspot.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://barnnn.blogspot.com/",
+  "file": "specs/barnnn.blogspot.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://readonlinenovels.com/",
-  "file": "sources/en/r/readonlinenovels.py",
+  "url": "https://bedboundedpotato.com/",
+  "file": "specs/bedboundedpotato.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://bednovel.com/",
+  "file": "specs/bednovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://beereads.space/",
+  "file": "specs/beereads.space.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://bella-novels.blogspot.com/",
+  "file": "specs/bella-novels.blogspot.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.biquge365.net/",
+  "file": "specs/biquge365.net.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://www.bixiange.top/",
+  "file": "specs/bixiange.top.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://blacklotusnovel.com/",
+  "file": "specs/blacklotusnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.blleattl.site/",
+  "file": "specs/blleattl.site.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://bloodcoretl.com/",
+  "file": "specs/bloodcoretl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://blreads.tech/",
+  "file": "specs/blreads.tech.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://blume-verse.com/",
+  "file": "specs/blume-verse.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://bobateatranslations.com/",
+  "file": "specs/bobateatranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://book.qq.com/",
+  "file": "specs/book.qq.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://bookhamster.ru/",
+  "file": "specs/bookhamster.ru.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.botitranslation.com/",
+  "file": "specs/botitranslation.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.bravonovel.com/",
+  "file": "specs/bravonovel.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://brokenmondays.com/",
+  "file": "specs/brokenmondays.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://bytetranslations.com/",
+  "file": "specs/bytetranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://cangji.net/",
+  "file": "specs/cangji.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://centralnovel.com/",
+  "file": "specs/centralnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://chereads.com/",
+  "file": "specs/chereads.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://chireads.com/",
+  "file": "specs/chireads.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.cindertl.com/",
+  "file": "specs/cindertl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://citrusaurora.com/",
+  "file": "specs/citrusaurora.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ckandawrites.online/",
+  "file": "specs/ckandawrites.online.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.cntranslations.com/",
+  "file": "specs/cntranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://comizy.io/",
+  "file": "specs/comizy.io.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://cookiepastatranslations.com/",
+  "file": "specs/cookiepastatranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://creativenovels.com/",
+  "file": "specs/creativenovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://crescentmoon.blog/",
+  "file": "specs/crescentmoon.blog.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.crimsontranslations.com/",
+  "file": "specs/crimsontranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://crumblyn.com/",
+  "file": "specs/crumblyn.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://curspe.com/",
+  "file": "specs/curspe.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://cyborg-tl.com/",
+  "file": "specs/cyborg-tl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://czbooks.net/",
+  "file": "specs/czbooks.net.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://darktranslation.com/",
+  "file": "specs/darktranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dasuitl.com/",
+  "file": "specs/dasuitl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://demonlordtl.com/",
+  "file": "specs/demonlordtl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://demontranslations.com/",
+  "file": "specs/demontranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dewdrop-library.online/",
+  "file": "specs/dewdrop-library.online.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dewdroptl.in/",
+  "file": "specs/dewdroptl.in.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://divinedaolibrary.com/",
+  "file": "specs/divinedaolibrary.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dmtranslationscn.com/",
+  "file": "specs/dmtranslationscn.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.dmxs.org/",
+  "file": "specs/dmxs.org.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://dobytranslations.com/",
+  "file": "specs/dobytranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://docln.net/",
+  "file": "specs/docln.net.yaml",
+  "lang": "vi"
+ },
+ {
+  "url": "https://draconictls.com/",
+  "file": "specs/draconictls.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://dragonholictranslations.com/",
+  "file": "specs/dragonholictranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://dragonsheaven.com/",
+  "file": "specs/dragonsheaven.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://dragontl.net/",
+  "file": "specs/dragontl.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.dreame.com/",
+  "file": "specs/dreame.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dreamsofjianghu.ca/",
+  "file": "specs/dreamsofjianghu.ca.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dreamy-translations.com/",
+  "file": "specs/dreamy-translations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dreamytranslations.com/",
+  "file": "specs/dreamytranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://drowsic.com/",
+  "file": "specs/drowsic.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dtruyen.com/",
+  "file": "specs/dtruyen.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://dummynovels.com/",
+  "file": "specs/dummynovels.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://duskblossoms.com/",
+  "file": "specs/duskblossoms.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://eatapplepies.com/",
+  "file": "specs/eatapplepies.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.ebanglalibrary.com/",
+  "file": "specs/ebanglalibrary.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.empirenovel.com/",
+  "file": "specs/empirenovel.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://en.skyworldtl.com/",
+  "file": "specs/en.skyworldtl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://en.wikisource.org/",
+  "file": "specs/en.wikisource.org.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.esjzone.cc/",
+  "file": "specs/esjzone.cc.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://eternalune.com/",
+  "file": "specs/eternalune.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://etudetranslations.com/",
+  "file": "specs/etudetranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.euricette.com/",
+  "file": "specs/euricette.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "http://www.everythingsweet.me/",
+  "file": "specs/everythingsweet.me.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://exiledrebelsscanlations.com/",
+  "file": "specs/exiledrebelsscanlations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://experimentaltranslations.com/",
+  "file": "specs/experimentaltranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://f-w-o.com/",
+  "file": "specs/f-w-o.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.fanfiction.net/",
+  "file": "specs/fanfiction.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://fanmtl.com/",
+  "file": "specs/fanmtl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://fansmtl.com/",
+  "file": "specs/fansmtl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://faqwiki.xyz/",
+  "file": "specs/faqwiki.xyz.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ffxs8.com/",
+  "file": "specs/ffxs8.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://fiction.live/",
+  "file": "specs/fiction.live.yaml",
   "lang": "en"
  },
  {
   "url": "https://www.fictionpress.com/",
-  "file": "sources/en/f/fictionpress.py",
+  "file": "specs/fictionpress.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://lazybirdtranslations.wordpress.com/",
-  "file": "sources/en/l/ladybirdtrans.py",
+  "url": "https://fictionzone.net/",
+  "file": "specs/fictionzone.net.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.tapread.com/",
-  "file": "sources/en/t/tapread.py",
+  "url": "https://flyonthewalls.blog/",
+  "file": "specs/flyonthewalls.blog.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://forum.questionablequesting.com/",
+  "file": "specs/forum.questionablequesting.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://whatsawhizzerwebnovels.com/",
-  "file": "sources/en/w/whatsawhizzerwebnovels.py",
+  "url": "https://forums.spacebattles.com/",
+  "file": "specs/forums.spacebattles.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.wuxiabox.com/",
-  "file": "sources/en/w/wuxiabox.py",
+  "url": "https://forums.sufficientvelocity.com/",
+  "file": "specs/forums.sufficientvelocity.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://www.royalroad.com/",
-  "file": "sources/en/r/royalroad.py",
+  "url": "https://foxaholic.com/",
+  "file": "specs/foxaholic.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://fr.wikisource.org/",
+  "file": "specs/fr.wikisource.org.yaml",
+  "lang": "fr"
+ },
+ {
+  "url": "https://freewebnovel.com/",
+  "file": "specs/freewebnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://freewebnovel.net/",
+  "file": "specs/freewebnovel.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.fringecapybara.com/",
+  "file": "specs/fringecapybara.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://funbook.su/",
+  "file": "specs/funbook.su.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://futiledevices.blog/",
+  "file": "specs/futiledevices.blog.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://fuyu-novel.my.id/",
+  "file": "specs/fuyu-novel.my.id.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.fuyuneko.org/",
+  "file": "specs/fuyuneko.org.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://gadgetizedpanda.com/",
+  "file": "specs/gadgetizedpanda.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://gadgetizedpanda.net/",
+  "file": "specs/gadgetizedpanda.net.yaml",
   "lang": "en"
  },
  {
-  "url": "https://lnmtl.com/",
-  "file": "sources/en/l/lnmtl.py",
+  "url": "https://galacticnovels.com/",
+  "file": "specs/galacticnovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://genesistudio.com/",
+  "file": "specs/genesistudio.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://readwebnovels.net/",
-  "file": "sources/en/r/readwebnovels.py",
+  "url": "https://genzany.com/",
+  "file": "specs/genzany.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://global.foxaholic.com/",
+  "file": "specs/global.foxaholic.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://goblinslate.com/",
+  "file": "specs/goblinslate.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://gravitytales.com/",
+  "file": "specs/gravitytales.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://greenz.com/",
+  "file": "specs/greenz.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://whitemoonlightnovels.com/",
-  "file": "sources/en/w/whitemoonlightnovels.py",
+  "url": "https://hangukhub.com/",
+  "file": "specs/hangukhub.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://manhuaplus.online/",
-  "file": "sources/en/m/manhuaplus.py",
+  "url": "https://hangulplanet.com/",
+  "file": "specs/hangulplanet.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://wanderinginn.com/",
-  "file": "sources/en/w/wanderinginn.py",
+  "url": "https://www.hentai-foundry.com/",
+  "file": "specs/hentai-foundry.com.yaml",
   "lang": "en"
+ },
+ {
+  "url": "https://hidamarisoutranslations.com/",
+  "file": "specs/hidamarisoutranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://hiraethtranslation.com/",
+  "file": "specs/hiraethtranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://hirayatales.com/",
+  "file": "specs/hirayatales.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.honeyfeed.fm/",
+  "file": "specs/honeyfeed.fm.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://hostednovel.com/",
+  "file": "specs/hostednovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://houseofhoeni.com/",
+  "file": "specs/houseofhoeni.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://hoxionia.com/",
+  "file": "specs/hoxionia.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://hyacinthbloom.com/",
+  "file": "specs/hyacinthbloom.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ifreedom.su/",
+  "file": "specs/ifreedom.su.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.illanovels.com/",
+  "file": "specs/illanovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://illusia.com.br/",
+  "file": "specs/illusia.com.br.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://indowebnovel.com/",
+  "file": "specs/indowebnovel.com.yaml",
+  "lang": "id"
+ },
+ {
+  "url": "https://indowebnovel.id/",
+  "file": "specs/indowebnovel.id.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://infinitenoveltranslations.net/",
+  "file": "specs/infinitenoveltranslations.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://inkhubnovels.xyz/",
+  "file": "specs/inkhubnovels.xyz.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://inoveltranslation.com/",
+  "file": "specs/inoveltranslation.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.isotls.com/",
+  "file": "specs/isotls.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://itsame-translations.com/",
+  "file": "specs/itsame-translations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ixdzs.tw/",
+  "file": "specs/ixdzs.tw.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://j-garden.fr/",
+  "file": "specs/j-garden.fr.yaml",
+  "lang": "fr"
+ },
+ {
+  "url": "https://jadelanterns.space/",
+  "file": "specs/jadelanterns.space.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://jaomix.ru/",
+  "file": "specs/jaomix.ru.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://japtem.com/",
+  "file": "specs/japtem.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://jpxs123.cc/",
+  "file": "specs/jpxs123.cc.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://jrnovels.com/",
+  "file": "specs/jrnovels.com.yaml",
+  "lang": null
  },
  {
   "url": "https://justatranslatortranslations.com/",
-  "file": "sources/en/j/justatrans.py",
+  "file": "specs/justatranslatortranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://justforfuntrans.com/",
+  "file": "specs/justforfuntrans.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://kakuyomu.jp/",
+  "file": "specs/kakuyomu.jp.yaml",
+  "lang": "ja"
+ },
+ {
+  "url": "https://www.kanunu8.com/",
+  "file": "specs/kanunu8.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://katreadingcafe.com/",
+  "file": "specs/katreadingcafe.com.yaml",
   "lang": "en"
  },
  {
-  "url": "https://novel27.com/",
-  "file": "sources/en/n/novel27.py",
+  "url": "https://kaystls.site/",
+  "file": "specs/kaystls.site.yaml",
   "lang": "en"
  },
  {
-  "url": "https://pianmanga.com/",
-  "file": "sources/en/p/pianmanga.py",
+  "url": "https://kinkytranslations.com/",
+  "file": "specs/kinkytranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://kissmanga.in/",
+  "file": "specs/kissmanga.in.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://kitchennovel.com/",
+  "file": "specs/kitchennovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://knoxt.space/",
+  "file": "specs/knoxt.space.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://kolnovel.com/",
+  "file": "specs/kolnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://komiku.org/",
+  "file": "specs/komiku.org.yaml",
+  "lang": "id"
+ },
+ {
+  "url": "https://labnovel.ru/",
+  "file": "specs/labnovel.ru.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lazygirltranslations.com/",
+  "file": "specs/lazygirltranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://leafstudio.site/",
+  "file": "specs/leafstudio.site.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://lhaozitranslation.com/",
+  "file": "specs/lhaozitranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://libread.com/",
+  "file": "specs/libread.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lightnovelheaven.com/",
+  "file": "specs/lightnovelheaven.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lightnovelstranslations.com/",
+  "file": "specs/lightnovelstranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lightnovelworld.net/",
+  "file": "specs/lightnovelworld.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.literotica.com/",
+  "file": "specs/literotica.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://litnet.com/",
+  "file": "specs/litnet.com.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://littlepandatranslations.com/",
+  "file": "specs/littlepandatranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lnmtl.com/",
+  "file": "specs/lnmtl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://lnori.com/",
+  "file": "specs/lnori.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://localizermeerkat.github.io/",
+  "file": "specs/localizermeerkat.github.io.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://localizermeerkat.pages.dev/",
+  "file": "specs/localizermeerkat.pages.dev.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://lorenovels.com/",
+  "file": "specs/lorenovels.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://lovelyblossoms.com/",
+  "file": "specs/lovelyblossoms.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://luminaretranslations.com/",
+  "file": "specs/luminaretranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://lunoxscans.com/",
+  "file": "specs/lunoxscans.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://machineslicedbread.xyz/",
+  "file": "specs/machineslicedbread.xyz.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://mainichitl.com/",
+  "file": "specs/mainichitl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.mangago.me/",
+  "file": "specs/mangago.me.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://mangaread.org/",
+  "file": "specs/mangaread.org.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://manlyflower.com/",
+  "file": "specs/manlyflower.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://maplesantl.com/",
+  "file": "specs/maplesantl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://marinetl.xyz/",
+  "file": "specs/marinetl.xyz.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://mattreadingtranslations.com/",
+  "file": "specs/mattreadingtranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://mcstories.com/",
+  "file": "specs/mcstories.com.yaml",
   "lang": "en"
  },
  {
   "url": "https://meionovel.id/",
-  "file": "sources/id/meionovel.py",
-  "lang": "id"
+  "file": "specs/meionovel.id.yaml",
+  "lang": null
  },
  {
   "url": "https://meionovels.com/",
-  "file": "sources/id/meionovel.py",
+  "file": "specs/meionovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://midnightrambles.in/",
+  "file": "specs/midnightrambles.in.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://milousarchive.com/",
+  "file": "specs/milousarchive.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://mioscorner.com/",
+  "file": "specs/mioscorner.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.miraslation.net/",
+  "file": "specs/miraslation.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://mochiguma.com/",
+  "file": "specs/mochiguma.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://moodylit.com/",
+  "file": "specs/moodylit.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://moonlightteatime.com/",
+  "file": "specs/moonlightteatime.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://moonwhalecove.com/",
+  "file": "specs/moonwhalecove.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://mtlnovel.me/",
+  "file": "specs/mtlnovel.me.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.mvlempyr.com/",
+  "file": "specs/mvlempyr.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.mvlempyr.io/",
+  "file": "specs/mvlempyr.io.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ncode.syosetu.com/",
+  "file": "specs/ncode.syosetu.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.nifty.org/",
+  "file": "specs/nifty.org.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://nightjarreads.com/",
+  "file": "specs/nightjarreads.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://nobadnovel.com/",
+  "file": "specs/nobadnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://nononosanctuary.xyz/",
+  "file": "specs/nononosanctuary.xyz.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://noodlebrainsquad.org/",
+  "file": "specs/noodlebrainsquad.org.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.novatls.com/",
+  "file": "specs/novatls.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novel-bin.net/",
+  "file": "specs/novel-bin.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.novel543.com/",
+  "file": "specs/novel543.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://novelaenespanol.com/",
+  "file": "specs/novelaenespanol.com.yaml",
+  "lang": "es"
+ },
+ {
+  "url": "https://novelangel.com/",
+  "file": "specs/novelangel.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelarrow.com/",
+  "file": "specs/novelarrow.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelbuddy.com/",
+  "file": "specs/novelbuddy.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelbuddy.io/",
+  "file": "specs/novelbuddy.io.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelbuddy.me/",
+  "file": "specs/novelbuddy.me.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelbun.com/",
+  "file": "specs/novelbun.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelceo.com/",
+  "file": "specs/novelceo.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.novelcool.com/",
+  "file": "specs/novelcool.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://noveldeglace.com/",
+  "file": "specs/noveldeglace.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelfire.net/",
+  "file": "specs/novelfire.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelfrance.fr/",
+  "file": "specs/novelfrance.fr.yaml",
+  "lang": "fr"
+ },
+ {
+  "url": "https://novelfull.com/",
+  "file": "specs/novelfull.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelfull.in/",
+  "file": "specs/novelfull.in.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelfull.me/",
+  "file": "specs/novelfull.me.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelfull.net/",
+  "file": "specs/novelfull.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelgo.id/",
+  "file": "specs/novelgo.id.yaml",
   "lang": "id"
  },
  {
-  "url": "https://ln.hako.vn/",
-  "file": "sources/vi/lnhakone.py",
+  "url": "https://www.novelhall.com/",
+  "file": "specs/novelhall.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelib.com/",
+  "file": "specs/novelib.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelight.net/",
+  "file": "specs/novelight.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novellumina.com/",
+  "file": "specs/novellumina.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelmania.com.br/",
+  "file": "specs/novelmania.com.br.yaml",
+  "lang": "pt"
+ },
+ {
+  "url": "https://novelnice.com/",
+  "file": "specs/novelnice.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelokur.com.tr/",
+  "file": "specs/novelokur.com.tr.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelphoenix.com/",
+  "file": "specs/novelphoenix.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelping.com/",
+  "file": "specs/novelping.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://novelrare.com/",
+  "file": "specs/novelrare.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelscroll.com/",
+  "file": "specs/novelscroll.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelsdynasty.com/",
+  "file": "specs/novelsdynasty.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://noveltoon.mobi/",
+  "file": "specs/noveltoon.mobi.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novelversetranslations.com/",
+  "file": "specs/novelversetranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://noveostories.com/",
+  "file": "specs/noveostories.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://novgo.net/",
+  "file": "specs/novgo.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://nyx-translation.com/",
+  "file": "specs/nyx-translation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://oceanstale.com/",
+  "file": "specs/oceanstale.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://oniichanyamete.moe/",
+  "file": "specs/oniichanyamete.moe.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ontimestory.eu/",
+  "file": "specs/ontimestory.eu.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://oppatranslations.com/",
+  "file": "specs/oppatranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://ossantl.my.id/",
+  "file": "specs/ossantl.my.id.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.oyensblog.com/",
+  "file": "specs/oyensblog.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://pageintranslation.com/",
+  "file": "specs/pageintranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://panda-translations.com/",
+  "file": "specs/panda-translations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://pasteltales.com/",
+  "file": "specs/pasteltales.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://peachpitting.com/",
+  "file": "specs/peachpitting.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://peachpuff.in/",
+  "file": "specs/peachpuff.in.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://penandpapertranslations.com/",
+  "file": "specs/penandpapertranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://penguin-squad.com/",
+  "file": "specs/penguin-squad.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://phoenixwalktranslations.com/",
+  "file": "specs/phoenixwalktranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.piaotia.com/",
+  "file": "specs/piaotia.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://piaotian.com/",
+  "file": "specs/piaotian.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://pienovels.com/",
+  "file": "specs/pienovels.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://pigcow-translations.com/",
+  "file": "specs/pigcow-translations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://piperpickups.com/",
+  "file": "specs/piperpickups.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://piperpickups.wpcomstaging.com/",
+  "file": "specs/piperpickups.wpcomstaging.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.pixiv.net/",
+  "file": "specs/pixiv.net.yaml",
+  "lang": "ja"
+ },
+ {
+  "url": "https://plumlizi.com/",
+  "file": "specs/plumlizi.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://powanjuan.cc/",
+  "file": "specs/powanjuan.cc.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://primodialtranslation.com/",
+  "file": "specs/primodialtranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.ptwxz.com/",
+  "file": "specs/ptwxz.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ptz-ora.com/",
+  "file": "specs/ptz-ora.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.puffinfolio.com/",
+  "file": "specs/puffinfolio.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://puretl.com/",
+  "file": "specs/puretl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://purplelytranslations.com/",
+  "file": "specs/purplelytranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://purrfiction.io/",
+  "file": "specs/purrfiction.io.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.quillofchaos.com/",
+  "file": "specs/quillofchaos.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.r18novel.com/",
+  "file": "specs/r18novel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://racoochoco.com/",
+  "file": "specs/racoochoco.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://raeinovels.com/",
+  "file": "specs/raeinovels.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://ranobe-novels.ru/",
+  "file": "specs/ranobe-novels.ru.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://ranobe.me/",
+  "file": "specs/ranobe.me.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://ranobelib.me/",
+  "file": "specs/ranobelib.me.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://ranobes.com/",
+  "file": "specs/ranobes.com.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://ranobes.net/",
+  "file": "specs/ranobes.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ranobes.top/",
+  "file": "specs/ranobes.top.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://ravenarchives.com/",
+  "file": "specs/ravenarchives.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://razure.org/",
+  "file": "specs/razure.org.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://re-library.com/",
+  "file": "specs/re-library.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://readfrom.net/",
+  "file": "specs/readfrom.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://readgon.com/",
+  "file": "specs/readgon.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://readhive.org/",
+  "file": "specs/readhive.org.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://readnovel.eu/",
+  "file": "specs/readnovel.eu.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://readnovelfull.com/",
+  "file": "specs/readnovelfull.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://readnovelmtl.com/",
+  "file": "specs/readnovelmtl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.readthedrama.com/",
+  "file": "specs/readthedrama.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://readwn.com/",
+  "file": "specs/readwn.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://redpanda-translations.com/",
+  "file": "specs/redpanda-translations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://renovels.org/",
+  "file": "specs/renovels.org.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://revengernovel.com/",
+  "file": "specs/revengernovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://rewayat.club/",
+  "file": "specs/rewayat.club.yaml",
+  "lang": "ar"
+ },
+ {
+  "url": "https://rottentranslations.com/",
+  "file": "specs/rottentranslations.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.royalroad.com/",
+  "file": "specs/royalroad.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.royaltywrites.com.ng/",
+  "file": "specs/royaltywrites.com.ng.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://rpgnovels.com/",
+  "file": "specs/rpgnovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://ru.wikisource.org/",
+  "file": "specs/ru.wikisource.org.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://rubymaybetranslations.com/",
+  "file": "specs/rubymaybetranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://sabertoothtl.com/",
+  "file": "specs/sabertoothtl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.sabishiidesu.com/",
+  "file": "specs/sabishiidesu.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://saitoutl.com/",
+  "file": "specs/saitoutl.com.yaml",
+  "lang": "es"
+ },
+ {
+  "url": "https://www.sakhyulations.com/",
+  "file": "specs/sakhyulations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://sakuranovel.id/",
+  "file": "specs/sakuranovel.id.yaml",
+  "lang": "id"
+ },
+ {
+  "url": "https://sammyandpassion.com/",
+  "file": "specs/sammyandpassion.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.scribblehub.com/",
+  "file": "specs/scribblehub.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://secondlifetranslations.com/",
+  "file": "specs/secondlifetranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://shanghaifantasy.com/",
+  "file": "specs/shanghaifantasy.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.shmtranslations.com/",
+  "file": "specs/shmtranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.shubaow.net/",
+  "file": "specs/shubaow.net.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://skydemonorder.com/",
+  "file": "specs/skydemonorder.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.skynovels.net/",
+  "file": "specs/skynovels.net.yaml",
+  "lang": "es"
+ },
+ {
+  "url": "https://sleepytranslations.com/",
+  "file": "specs/sleepytranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://smnovels.com/",
+  "file": "specs/smnovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://snowycodex.com/",
+  "file": "specs/snowycodex.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://soafp.com/",
+  "file": "specs/soafp.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://solispia.com/",
+  "file": "specs/solispia.com.yaml",
+  "lang": "ja"
+ },
+ {
+  "url": "https://sonicmtl.com/",
+  "file": "specs/sonicmtl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://sousaku.blog/",
+  "file": "specs/sousaku.blog.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.sousetsuka.com/",
+  "file": "specs/sousetsuka.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://starlit-tales.com/",
+  "file": "specs/starlit-tales.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.starlitscrolls.com/",
+  "file": "specs/starlitscrolls.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.starrynightranslate.com/",
+  "file": "specs/starrynightranslate.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://storiesrealm.com/",
+  "file": "specs/storiesrealm.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://sutekisteaktranslations.com/",
+  "file": "specs/sutekisteaktranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://system707.com/",
+  "file": "specs/system707.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://talesinthevalley.com/",
+  "file": "specs/talesinthevalley.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://taptotale.com/",
+  "file": "specs/taptotale.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.teanovel.com/",
+  "file": "specs/teanovel.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://thebukuz.com/",
+  "file": "specs/thebukuz.com.yaml",
+  "lang": "ms"
+ },
+ {
+  "url": "https://thenoobtranslator.com/",
+  "file": "specs/thenoobtranslator.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://thesylthorian.com/",
+  "file": "specs/thesylthorian.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://thisseatisbored.com/",
+  "file": "specs/thisseatisbored.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tigertranslations.org/",
+  "file": "specs/tigertranslations.org.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tiramisutl.com/",
+  "file": "specs/tiramisutl.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tl.rulate.ru/",
+  "file": "specs/tl.rulate.ru.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://www.toasteful.com/",
+  "file": "specs/toasteful.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tomotranslations.com/",
+  "file": "specs/tomotranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://toonily.com/",
+  "file": "specs/toonily.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://transcendentaltls.com/",
+  "file": "specs/transcendentaltls.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://translatinotaku.net/",
+  "file": "specs/translatinotaku.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://translation.craneanime.xyz/",
+  "file": "specs/translation.craneanime.xyz.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://transweaver.com/",
+  "file": "specs/transweaver.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://truyencom.com/",
+  "file": "specs/truyencom.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://truyenfull.live/",
+  "file": "specs/truyenfull.live.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://truyenfull.today/",
+  "file": "specs/truyenfull.today.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://truyenfull.vn/",
+  "file": "specs/truyenfull.vn.yaml",
   "lang": "vi"
  },
  {
-  "url": "https://docln.net/",
-  "file": "sources/vi/lnhakone.py",
+  "url": "https://truyenhoan.com/",
+  "file": "specs/truyenhoan.com.yaml",
   "lang": "vi"
+ },
+ {
+  "url": "https://truyenyy.mobi/",
+  "file": "specs/truyenyy.mobi.yaml",
+  "lang": "vi"
+ },
+ {
+  "url": "https://trxs.cc/",
+  "file": "specs/trxs.cc.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://www.tseirptranslations.com/",
+  "file": "specs/tseirptranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tslilyarchive.store/",
+  "file": "specs/tslilyarchive.store.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://tsundoku.com.br/",
+  "file": "specs/tsundoku.com.br.yaml",
+  "lang": "pt"
+ },
+ {
+  "url": "https://tunovelaligera.com/",
+  "file": "specs/tunovelaligera.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://turtleraine.com/",
+  "file": "specs/turtleraine.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://tw.hjwzw.com/",
+  "file": "specs/tw.hjwzw.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://twkan.com/",
+  "file": "specs/twkan.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://twomoonslibrary.com/",
+  "file": "specs/twomoonslibrary.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.uaa.com/",
+  "file": "specs/uaa.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://unlimitednovelfailures.mangamatters.com/",
+  "file": "specs/unlimitednovelfailures.mangamatters.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://unrivalled.site/",
+  "file": "specs/unrivalled.site.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://uukanshu.cc/",
+  "file": "specs/uukanshu.cc.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://velicresrealm.com/",
+  "file": "specs/velicresrealm.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.versevoyageworld.com/",
+  "file": "specs/versevoyageworld.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://virlyce.com/",
+  "file": "specs/virlyce.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.vmnovels.com/",
+  "file": "specs/vmnovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://volarereads.com/",
+  "file": "specs/volarereads.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://vritrascans.com/",
+  "file": "specs/vritrascans.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wanderinginn.com/",
+  "file": "specs/wanderinginn.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.wattpad.com/",
+  "file": "specs/wattpad.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wbnovel.com/",
+  "file": "specs/wbnovel.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.webfic.com/",
+  "file": "specs/webfic.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://www.webtoons.com/",
+  "file": "specs/webtoons.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wetriedtls.com/",
+  "file": "specs/wetriedtls.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wetruyen.com/",
+  "file": "specs/wetruyen.com.yaml",
+  "lang": "vi"
+ },
+ {
+  "url": "https://whimsicalreads.com/",
+  "file": "specs/whimsicalreads.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://whitemoonlighttranslations.com/",
+  "file": "specs/whitemoonlighttranslations.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://willothewisp.to/",
+  "file": "specs/willothewisp.to.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wntl.net/",
+  "file": "specs/wntl.net.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://wondernovels.com/",
+  "file": "specs/wondernovels.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://woopread.com/",
+  "file": "specs/woopread.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wordrain69.com/",
+  "file": "specs/wordrain69.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.wordstotellfeelingstoshow.com/",
+  "file": "specs/wordstotellfeelingstoshow.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wtr-lab.com/",
+  "file": "specs/wtr-lab.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://wujizun.com/",
+  "file": "specs/wujizun.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wuxia.click/",
+  "file": "specs/wuxia.click.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.wuxiabox.com/",
+  "file": "specs/wuxiabox.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://wuxiadreams.com/",
+  "file": "specs/wuxiadreams.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://wuxiasky.net/",
+  "file": "specs/wuxiasky.net.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wuxiasociety.com/",
+  "file": "specs/wuxiasociety.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://wuxiaspot.com/",
+  "file": "specs/wuxiaspot.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.wuxiaworld.com/",
+  "file": "specs/wuxiaworld.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://wuxiaworld.eu/",
+  "file": "specs/wuxiaworld.eu.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://wuxiaworld.ru/",
+  "file": "specs/wuxiaworld.ru.yaml",
+  "lang": "ru"
+ },
+ {
+  "url": "https://wuxiaworld.site/",
+  "file": "specs/wuxiaworld.site.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://xbanxia.com/",
+  "file": "specs/xbanxia.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.xbiquge345.com/",
+  "file": "specs/xbiquge345.com.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://xiaowaz.fr/",
+  "file": "specs/xiaowaz.fr.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://xperimentalhamid.com/",
+  "file": "specs/xperimentalhamid.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://xtraordinarytl.com/",
+  "file": "specs/xtraordinarytl.com.yaml",
+  "lang": "en"
+ },
+ {
+  "url": "https://yaoimangaonline.com/",
+  "file": "specs/yaoimangaonline.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://yumeneijiworks.com/",
+  "file": "specs/yumeneijiworks.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://zetrotranslation.com/",
+  "file": "specs/zetrotranslation.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://zhi-end.blogspot.co.id/",
+  "file": "specs/zhi-end.blogspot.co.id.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://zhuzhiteahouse.com/",
+  "file": "specs/zhuzhiteahouse.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://zirusmusings.net/",
+  "file": "specs/zirusmusings.net.yaml",
+  "lang": "en"
  }
 ]

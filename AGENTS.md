@@ -158,7 +158,7 @@ layer above them.
 ### The live harness
 
 `livetest/` runs the same paths against **real Cloudflare deployments**, using every
-host in lightnovel-crawler's source index as the corpus. It is not part of `poe test`
+site lightnovel-crawler reads as the corpus. It is not part of `poe test`
 — it needs the network, and some scenarios need a local tor-pool and a real browser.
 See [livetest/README.md](livetest/README.md).
 

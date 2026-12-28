@@ -61,6 +61,11 @@ They score a request, and where it came from is part of the score. Under Attack 
 left out because it challenges every visitor, and the behavioural model because it is
 possessed: moving would throw away what it reads. Layer 1 has its own rule."""
 
+_NAMED_BY_THE_SITE: FrozenSet[Layer] = frozenset({Layer.HEADER_ORDER, Layer.AI_BOT_BLOCKER})
+"""Emitted layers whose refusal says what it was about: the headers (Cloudflare 1010), or a
+User-Agent that declares a crawler. Repeating one makes it no more of a scoring verdict, and
+promoting it would advise a managed provider for a header."""
+
 
 @dataclass(frozen=True)
 class Capability:
@@ -460,9 +465,11 @@ class Planner:
         scoring tiers cannot be told apart from outside, so a transport profile
         that keeps being rejected while a stronger tier exists is the only
         available evidence that the zone is running the per-zone composite.
+
+        A layer the site named itself is left alone, however often it recurs.
         """
         layer = diagnosis.layer
-        if layer is None or layer not in FORGEABLE or layer is Layer.AI_BOT_BLOCKER:
+        if layer is None or layer not in FORGEABLE or layer in _NAMED_BY_THE_SITE:
             return None
         if not current.covers(layer):
             return None

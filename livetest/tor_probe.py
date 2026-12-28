@@ -43,7 +43,9 @@ def main() -> None:
     hosts = [
         r["url"]
         for r in rows
-        if (r.get("impersonate") or {}).get("edge") == "cloudflare"
+        # Case-folded because the probe writes the library's display name. Compared with
+        # "cloudflare" as it stood, this matched no host and wrote an empty baseline.
+        if str((r.get("impersonate") or {}).get("edge", "")).lower() == "cloudflare"
         and (r.get("impersonate") or {}).get("ok")
     ]
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else 40

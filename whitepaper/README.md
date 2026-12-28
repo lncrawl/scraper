@@ -59,7 +59,9 @@ Some things to keep in mind:
   they are listed, so put a new one where it is first cited. There is no BibTeX or Biber step.
 - **Measurements** in the evidence section come from the JSON files in
   [`livetest/`](../livetest/README.md). If those are recorded again, update the numbers and the
-  collection dates in the paper.
+  collection dates in the paper. The main experiment is `header_control.json`, and this prints
+  its figures without using the network:
+  `uv run python livetest/header_control.py --report`
 - **Claims about Cloudflare** go out of date quickly. Cite the vendor's own page and the month it
   was read.
 - **Code listings** should run as printed. Run them after changing one.

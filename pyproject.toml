@@ -101,6 +101,7 @@ live-probe = "python livetest/probe.py"
 live-tor = "python livetest/tor_probe.py 45"
 live = "python livetest/scenarios.py"
 live-report = "python livetest/report.py"
+live-clearance = "python livetest/clearance.py"
 live-all = [
     { ref = "live-probe" },
     { ref = "live-tor" },

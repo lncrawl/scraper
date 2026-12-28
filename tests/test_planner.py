@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.diagnosis import Action, Diagnosis
+from scraper.diagnosis import Action, Diagnosis, diagnose
 from scraper.layers import Layer
 from scraper.planner import (
     Capability,
@@ -211,7 +211,7 @@ class TestEscalationGoesSomewhereUseful:
 
     def test_it_stops_at_the_cheapest_tier_that_reaches(self):
         decision = full_planner().react(
-            Diagnosis(Action.ESCALATE, Layer.CDP, "1010"),
+            Diagnosis(Action.ESCALATE, Layer.CDP, "automation detected"),
             Context(tier="direct", exit_reach=RESIDENTIAL),
         )
         assert decision.tier == "clearance"
@@ -260,6 +260,43 @@ class TestPromotion:
             Context(tier="direct", exit_reach=RESIDENTIAL, consecutive_failures=9),
         )
         assert decision.layer is Layer.AI_BOT_BLOCKER
+
+
+class TestARefusedSignature:
+    """Cloudflare 1010 is about the headers, so nothing here may touch the address.
+
+    Diagnosed from the page rather than built by hand, because what is worth pinning is
+    the pair: a layer that reads well in the diagnosis can still react badly here.
+    """
+
+    @staticmethod
+    def react(planner: Planner, **context):
+        settings = {"tier": "direct", "exit_reach": RESIDENTIAL}
+        return planner.react(
+            diagnose(status=403, body="<p>Error 1010</p>"), Context(**{**settings, **context})
+        )
+
+    @pytest.mark.parametrize("planner", [direct_only(), full_planner()])
+    def test_a_better_address_is_not_tried(self, planner: Planner):
+        # What the two Bot Fight layers would have done with it.
+        decision = self.react(planner, can_improve=True)
+        assert decision.move not in (Move.RELOCATE, Move.ROTATE)
+
+    def test_without_a_stronger_tier_it_stops_and_says_which_code(self):
+        decision = self.react(direct_only())
+        assert decision.move is Move.STOP
+        assert decision.layer is Layer.HEADER_ORDER
+        assert "1010" in decision.reason
+        assert "browser solver" not in decision.reason
+
+    def test_repeating_it_does_not_make_it_the_per_zone_model(self):
+        # Promotion is for refusals that cannot be told apart, and this one is labelled.
+        decision = self.react(full_planner(promote_after=1), consecutive_failures=9)
+        assert decision.layer is Layer.HEADER_ORDER
+
+    def test_the_next_run_does_not_start_at_the_browser(self):
+        # Read as layer 7 it did, for a site whose defences had not asked for one.
+        assert full_planner().start(binding=Layer.HEADER_ORDER).name == "direct"
 
 
 class TestStopping:
@@ -318,7 +355,7 @@ class TestStopping:
     def test_a_layer_genuinely_out_of_reach_still_gets_the_hint(self):
         # The hint is right when the capability is actually absent.
         decision = direct_only().react(
-            Diagnosis(Action.ESCALATE, Layer.CDP, "1010"),
+            Diagnosis(Action.ESCALATE, Layer.CDP, "automation detected"),
             Context(tier="direct", attempt=2),
         )
         assert decision.move is Move.STOP

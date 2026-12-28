@@ -1,6 +1,6 @@
 [
  {
-  "url": "https://chrysanthemumgarden.com/",
+  "url": "https://www.256wx.org/",
   "status": 200,
   "action": "accept",
   "layer": null,
@@ -8,327 +8,7 @@
   "detail": ""
  },
  {
-  "url": "https://novelfull.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://novelfull.net/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.novelhall.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://dummynovels.com/",
-  "status": 401,
-  "action": "refuse",
-  "layer": 19,
-  "layer_name": "L19 Identity-provider gate",
-  "detail": "authentication required (HTTP 401)"
- },
- {
-  "url": "https://freewebnovel.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://novelringan.com/",
-  "status": 404,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": "HTTP 404"
- },
- {
-  "url": "https://www.mangaread.org/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://mostnovel.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.lightnovelpub.org/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://lightnovelpub.org/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.novelmtl.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.webnovel.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://m.webnovel.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://centralnovel.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://novelmania.com.br/",
-  "status": 403,
-  "action": "escalate",
-  "layer": 12,
-  "layer_name": "L12 Super Bot Fight Mode",
-  "detail": "scored as automated"
- },
- {
-  "url": "https://yukinovel.me/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.fanfiction.net/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://snowycodex.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://sonicmtl.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.sonicmtl.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://wbnovel.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.chereads.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://novelzec.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.lightnovelworld.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://lazygirltranslations.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://lightnovelsonl.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://wordrain69.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://ranobes.top/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.novelupdates.com/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://wuxia.city/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.asianhobbyist.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://darktranslation.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://illusia.com.br/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://re-library.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://noblemtl.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://wtr-lab.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://wuxiaworldsite.co/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://novelgo.id/",
-  "status": 403,
-  "action": "solve",
-  "layer": 9,
-  "layer_name": "L9 Managed JavaScript challenge",
-  "detail": "challenge served with 403"
- },
- {
-  "url": "https://mangabuddy.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://dragontea.ink/",
-  "status": 403,
-  "action": "escalate",
-  "layer": 12,
-  "layer_name": "L12 Super Bot Fight Mode",
-  "detail": "scored as automated"
- },
- {
-  "url": "https://www.69shuba.com/",
+  "url": "https://www.52shuku.net/",
   "status": 200,
   "action": "accept",
   "layer": null,
@@ -344,7 +24,7 @@
   "detail": ""
  },
  {
-  "url": "https://genesistls.com/",
+  "url": "https://www.69shuba.com/",
   "status": 200,
   "action": "accept",
   "layer": null,
@@ -352,7 +32,327 @@
   "detail": ""
  },
  {
-  "url": "https://dobytranslations.com/",
+  "url": "https://69shuba.cx/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://aerialrain.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.akatsuki-novels.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.akknovel.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://allnovelfull.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://allnovelfull.net/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://americanfaux.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://ameryedge.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://archiveofourown.org/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://asianhobbyist.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.asianovel.net/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://asurascans.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://athenatls.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://atsu.moe/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://awanderingpotato.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://babelnovel.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://bacalightnovel.co/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://baka-tsuki.org/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://banxia.cc/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://bedboundedpotato.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://bednovel.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.biquge365.net/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.bixiange.top/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.blleattl.site/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://bloodcoretl.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://blreads.tech/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://blume-verse.com/",
+  "status": 503,
+  "action": "retry",
+  "layer": null,
+  "layer_name": null,
+  "detail": "origin unavailable"
+ },
+ {
+  "url": "https://www.botitranslation.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://bytetranslations.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://centralnovel.com/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://chereads.com/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://chireads.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://www.cindertl.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://citrusaurora.com/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://comizy.io/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://creativenovels.com/",
+  "status": 503,
+  "action": "retry",
+  "layer": null,
+  "layer_name": null,
+  "detail": "origin unavailable"
+ },
+ {
+  "url": "https://www.crimsontranslations.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://cyborg-tl.com/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
+  "url": "https://czbooks.net/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://darktranslation.com/",
+  "status": 200,
+  "action": "accept",
+  "layer": null,
+  "layer_name": null,
+  "detail": ""
+ },
+ {
+  "url": "https://demontranslations.com/",
   "status": 200,
   "action": "accept",
   "layer": null,

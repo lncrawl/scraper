@@ -34,13 +34,16 @@ one-paragraph summary per layer. Print it with
 `refuse`: layers 18 and 19 read a secret the caller either holds or does not, so grinding
 against them is an infinite retry loop against a wall.
 
-**Not every layer is nameable from a response.** `diagnose` produces thirteen of these
-nineteen, and the gap is not an omission. Layers 2 to 5 are indistinguishable from outside. A
+**Not every layer is nameable from a response.** `diagnose` produces fourteen of these
+nineteen, and the gap is not an omission. Layers 2 to 4 are indistinguishable from outside. A
 403 does not say which part of the handshake it disliked, and it does not matter, because the
-remedy is the same for all four (that is what makes them one barrier). Layer 14 is reached by
-_promotion_ rather than diagnosis: it is what repeated failure after the emit remedy means,
-and that judgement needs history, so it belongs to `Planner`. Layer 17 announces nothing at
-all. It is found by `TopicGuard` reading content, not by reading a status.
+remedy is the same for all of 2 to 5 (that is what makes them one barrier). Layer 5 is named
+by one thing only, Cloudflare's error 1010, which refuses the headers or the `User-Agent`.
+Layer 7 is read by scripts on the page, and what comes back is a challenge or a score that
+does not mention it. Layer 14 is named where a product such as DataDome announces itself. On
+Cloudflare it is reached by _promotion_ instead: it is what repeated failure after the emit
+remedy means, and that judgement needs history, so it belongs to `Planner`. Layer 17 announces
+nothing at all. It is found by `TopicGuard` reading content, not by reading a status.
 
 ## Layers 2 to 5 are one barrier
 

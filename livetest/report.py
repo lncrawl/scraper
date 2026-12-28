@@ -237,7 +237,7 @@ hostile to Tor on this corpus. The model treats a Tor exit as clearing nothing a
 which is conservative rather than measured — and the consequence is that a browser solver
 buys more here than a residential proxy would.</p>"""
 
-    return f"""<p>Every base URL in lncrawl's source index was probed twice — once with a
+    return f"""<p>The sites lncrawl reads were each probed twice — once with a
 plain <code>requests</code> session, once with the impersonating transport — and each
 response classified by the library's own diagnosis. That pairing is the measurement: the
 only difference between the two requests is the network signature.</p>
@@ -467,7 +467,7 @@ assertions and the values observed.</p>
 
 <h2>Reproducing this</h2>
 <div class="rerun">
-<pre>uv run poe live-probe    # classify every host in lncrawl's source index (~4 min)
+<pre>uv run poe live-probe    # classify every host in targets.json (~2 min)
 uv run poe live-tor      # classify Cloudflare hosts through tor-pool
 uv run poe live          # run every scenario
 uv run poe live-report   # rebuild this page

@@ -188,9 +188,10 @@ LAYERS: Dict[Layer, LayerInfo] = {
             "Request header order",
             Trait.EMIT,
             Stance.SATISFY,
-            "The order in which the request headers are sent, including the HTTP/2 "
-            "pseudo-headers. Headers with the right values in the wrong order still "
-            "stand out.",
+            "The request headers and the order in which they are sent, including the "
+            "HTTP/2 pseudo-headers. Headers with the right values in the wrong order "
+            "still stand out, and a missing or unusual User-Agent can be refused "
+            "outright.",
         ),
         _info(
             Layer.BROWSER_JS,

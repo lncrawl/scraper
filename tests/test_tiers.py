@@ -226,6 +226,48 @@ class TestArchiveTier:
         response = ArchiveTier(transport, retry_after=0.0).send(call_for())
         assert response.status_code == 200
 
+    def _captures_answer(self, *replies: requests.Response) -> FakeTransport:
+        """A transport whose index works and whose captures answer with *replies*."""
+        return FakeTransport([make_response(body=self._index([[stamp(1), URL]])), *replies])
+
+    def test_an_outage_at_the_archive_is_not_the_sites_answer(self):
+        """Found live: S17 got a 503 page for a capture the index had just listed.
+
+        Returned as it was, it read as the site being down, and the retries stayed on the
+        archive until they ran out.
+        """
+        transport = self._captures_answer(make_response(503, "Service Unavailable"))
+        with pytest.raises(TierUnavailable, match="HTTP 503"):
+            ArchiveTier(transport, retry_after=0.0).send(call_for())
+        assert len(transport.calls) == 3, "the index once, and the capture twice"
+
+    def test_a_capture_is_asked_for_again_after_one_outage(self):
+        transport = self._captures_answer(
+            make_response(503, "Service Unavailable"), make_response(body="<html>archived</html>")
+        )
+        response = ArchiveTier(transport, retry_after=0.0).send(call_for())
+        assert "archived" in response.text
+
+    @pytest.mark.parametrize("status", [403, 404, 429])
+    def test_a_refusal_by_the_archive_is_neither_returned_nor_repeated(self, status: int):
+        # A 404 here would tell the caller that the page does not exist, and asking a
+        # throttled archive again only prolongs it.
+        transport = self._captures_answer(make_response(status, "no"))
+        with pytest.raises(TierUnavailable, match=f"HTTP {status}"):
+            ArchiveTier(transport, retry_after=0.0).send(call_for())
+        assert len(transport.calls) == 2
+
+    def test_a_capture_that_never_arrives_is_the_archives_failure(self):
+        index = self._index([[stamp(1), URL]])
+
+        def serve(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+            if "cdx" in url:
+                return make_response(body=index, url=url)
+            raise requests.ConnectionError("reset")
+
+        with pytest.raises(TierUnavailable, match="ConnectionError"):
+            ArchiveTier(FakeTransport(handler=serve), retry_after=0.0).send(call_for())
+
     def test_an_age_limit_is_reported_differently_from_an_empty_index(self):
         # Two different problems: one is a caller policy, the other is coverage.
         index = self._index([[stamp(400), URL]])

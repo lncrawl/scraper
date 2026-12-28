@@ -1,6 +1,6 @@
 {
  "what": "Why does a browser that clears on the desktop clear almost nothing in a container?",
- "answer": "Two independent causes. The dominant one is the clock: a container is UTC, and a browser whose timezone disagrees with where its address geolocates is read as automation. Correcting it took Firefox from 1/6 to 6/6. The second is the one A3b found — Debian's chromium omits the `Google Chrome` brand from Sec-CH-UA — and it survives the clock fix, so both are real and neither explains the other.",
+ "answer": "Two independent causes. The dominant one is the clock: a container is UTC, and a browser whose timezone disagrees with where its address geolocates is read as automation. Correcting it took Firefox from 1/6 to 5/6, and a full font set on top of it to 6/6. The second is the one A3b found — Debian's chromium omits the `Google Chrome` brand from Sec-CH-UA — and it survives the clock fix, so both are real and neither explains the other.",
  "how": "Six challenged hosts, the same ones headless.json used for its container arms, so every number here is comparable to those. Each arm is one container on an arm64 host, 60s deadline per host. Egress IP was confirmed identical to the host's, so the address is not a variable.",
  "measured": "2026-08-01",
  "corrects": "headless.json's container arms concluded the Sec-CH-UA brand gap was why nothing cleared in a container. Every one of those arms ran under the container's default UTC clock, so the brand was never isolated from the timezone — and the timezone is the larger of the two.",

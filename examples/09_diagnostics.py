@@ -44,7 +44,7 @@ with Scraper(config=ScraperConfig(remember=True)) as scraper:
             print("   -> check the configuration, not the target")
         elif exc.layer is Layer.IP_REPUTATION:
             print("   -> configure a residential or mobile exit")
-        elif exc.layer in (Layer.MANAGED_CHALLENGE, Layer.TURNSTILE, Layer.CDP):
+        elif exc.layer in (Layer.MANAGED_CHALLENGE, Layer.TURNSTILE):
             print("   -> configure a browser solver")
     except Blocked as exc:
         trait = exc.layer_info.trait.value if exc.layer_info else "unattributed"

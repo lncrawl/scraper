@@ -15,8 +15,8 @@ republishes it whenever a rebuilt `report.html` lands on `main`.
 ## Running it
 
 ```bash
-uv run poe live-targets    # rebuild the host list from lncrawl's source index
-uv run poe live-probe      # classify all ~500 hosts, two clients each (~4 min)
+uv run poe live-targets    # rebuild the host list from lncrawl's published sources
+uv run poe live-probe      # classify all ~430 hosts, two clients each (~2 min)
 uv run poe live-tor        # classify Cloudflare hosts through tor-pool (~2 min)
 uv run poe live            # every scenario (~2 min)
 uv run poe live-report     # rebuild report.html
@@ -36,7 +36,7 @@ The browser tier runs separately, under its own interpreter — see below.
 | File | |
 | --- | --- |
 | `pool.py` | Reaching the local tor-pool: whether it checks credentials at all, and against one that does, an operator login and a `proxy`-scoped token **minted on demand**. |
-| `targets.py` | Reads lncrawl's `sources/_index.json` into a de-duplicated host list. |
+| `targets.py` | Lists the sites of [lncrawl/sources](https://github.com/lncrawl/sources), from its published archive or from a checkout named by `LNCRAWL_SOURCES`. Leaves out sites that are turned off, and all but five blogs each on WordPress.com and Blogspot. |
 | `probe.py` | Hits every host with a plain **and** an impersonated client, and records the library's own diagnosis of each response. The pairing is the measurement. |
 | `tor_probe.py` | The same classification through the local tor-pool, on one sticky session. |
 | `scenarios.py` | The scenarios. Each declares the layers it exercises and what a pass proves. |
@@ -51,7 +51,7 @@ The browser tier runs separately, under its own interpreter — see below.
 | `compare.py` | A/B against a previous release. Spawns `arm_v1.py` / `arm_v026.py` under each version's own interpreter, grades both with one classifier. |
 | `compare_analyze.py` | Reads `compare.json` and answers whether the new version is better, head to head. No network. |
 | `profile_sweep.py` | Which impersonation profile wins, across the corpus. How the default came to be Firefox. |
-| `referer_probe.py` | Sizes one header's effect: same transport, same profile, `Referer` the only difference. |
+| `referer_probe.py` | Sizes one header's effect: same transport, same profile, `Referer` the only difference. Its output marks four hosts `rescued`, and three is the finding: the fourth, `arangscans.com`, failed to resolve on the request without the header, so it was never refused. |
 | `probe.json`, `tor_probe.json`, `results.json`, `clearance.json`, `render.json`, `headless.json`, `solvers.json`, `bidi-corpus.json`, `container.json` | Recorded output. Committed as a baseline — a diff after a change is the fastest way to see what moved. |
 | `state/` | Scraper data dir for the runs (learned memory, browser profiles, downloads). Gitignored; safe to delete. |
 
@@ -60,7 +60,9 @@ The browser tier runs separately, under its own interpreter — see below.
 **Network.** Real sites, and they are being asked for pages.
 
 **tor-pool** on `127.0.0.1` for the exit scenarios (S11–S16, S29). They report
-`inconclusive` with the reason when it is absent, and never run without it.
+`inconclusive` with the reason when it is absent, and never run without it. Its API is looked
+for on port 8080, which the command below publishes, and on 8183, where lightnovel-crawler's
+compose file puts it. Set `TORPOOL_API` for anywhere else.
 
 ```bash
 docker run -d --name tor-pool -p 127.0.0.1:8080:8080 -p 127.0.0.1:9250:9250 \
@@ -136,9 +138,9 @@ decorator returns `""` to run or a reason not to, and the runner records the rea
 without executing the body. A scenario that runs without what it needs still emits
 steps and a verdict, and those read as findings about the library — which is exactly
 how a missing pool credential came to be recorded as a layer-1 reputation block on
-four scenarios. The same rule applies inside a body when a third party goes away: S23
-reports `inconclusive` when the Wayback index rate-limits it, because "the archive
-rescues this host" cannot be tested while the archive is unreachable.
+four scenarios. The same rule applies inside a body when a third party goes away: S17 and
+S23 report `inconclusive` when the Wayback Machine will not serve them, because "the
+archive rescues this host" cannot be tested while the archive is unreachable.
 
 ## Adding a scenario
 

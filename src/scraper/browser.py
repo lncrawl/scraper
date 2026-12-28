@@ -31,9 +31,9 @@ is why asking for it also buys the interactive solve budget.
 **In a container, set the clock before blaming anything else.** A container is UTC
 unless told otherwise, and a browser whose timezone disagrees with where its address
 geolocates is read as automation. Same six challenged hosts, same binary, same egress
-address: **1 of 6 under UTC and 6 of 6 with ``TZ`` matching the exit.** Nothing else
-measured came close — a full font set was worth one host, and the browser's version
-none at all.
+address: **1 of 6 under UTC and 5 of 6 with ``TZ`` matching the exit.** Nothing else
+measured came close — a full font set was worth the sixth host and only once the clock
+was right, and the browser's version none at all.
 
 **The browser build shows through too, and a virtual display does not hide it.**
 Debian's ``chromium`` cleared 1 of the same 6 even with the clock corrected, because

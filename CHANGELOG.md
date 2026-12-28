@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Cloudflare error 1010 is read as a refusal of the headers (layer 5), not of browser automation (layer 7).** Cloudflare documents it as a ban on the browser's signature and names Browser Integrity Check, which reads the headers and the `User-Agent`. The old reading advised a browser solver and, where one was configured, started every later run on that site with it. The address is still not rotated, and a repeated 1010 is not taken for Bot Management.
+- **A failure at the Wayback Machine is no longer taken for the site's answer.** With `archive=True`, its 503 used up every attempt without the live site being asked, its 429 was remembered as the site's rate limit, and its 404 was returned as the page. Each now moves on to the live site.
+
 ## [1.16.0] - 2026-12-28
 
 ### Added
@@ -230,7 +237,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 
-- **In a container, set `TZ` before blaming anything else.** A container runs on UTC, and a browser whose timezone contradicts where its address geolocates reads as automation: same six hosts, same binary, same egress address — 1 of 6 under UTC, 6 of 6 with `TZ` matching the exit. Debian's `chromium`, which `browser.py` and `docs/tiers.md` previously named as the cause, is real but second at 1 of 6 with the clock right.
+- **In a container, set `TZ` before blaming anything else.** A container runs on UTC, and a browser whose timezone contradicts where its address geolocates reads as automation: same six hosts, same binary, same egress address — 1 of 6 under UTC, 5 of 6 with `TZ` matching the exit, and 6 of 6 with a full font set as well. Debian's `chromium`, which `browser.py` and `docs/tiers.md` previously named as the cause, is real but second at 1 of 6 with the clock right.
 - **`validate_url`'s docstring described it backwards.** A scheme-less string does not pass, and that strictness is the point — the other two helpers repair what a person typed, this one checks it.
 
 ## [1.4.0] - 2026-08-01

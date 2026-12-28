@@ -28,7 +28,29 @@ from typing import Dict
 
 import requests
 
-API = os.environ.get("TORPOOL_API", "http://127.0.0.1:8080")
+
+def _api() -> str:
+    """Where the pool's API is: what `TORPOOL_API` says, else whichever known port answers.
+
+    8080 is the container the README starts, and 8183 the one in lightnovel-crawler's compose
+    file. Both publish the proxy on 9250, so while only the first was tried, a pool that was
+    up and in use read as missing and every scenario that needs one went unrun.
+    """
+    named = os.environ.get("TORPOOL_API", "")
+    if named:
+        return named
+    known = ("http://127.0.0.1:8080", "http://127.0.0.1:8183")
+    for url in known:
+        try:
+            # 503 is a pool whose Tor is still connecting, and `ready` says so.
+            if requests.get(f"{url}/health", timeout=2).status_code in (200, 503):
+                return url
+        except requests.RequestException:
+            continue
+    return known[0]
+
+
+API = _api()
 USER = os.environ.get("TORPOOL_USER", "admin")
 PASSWORD = os.environ.get("TORPOOL_PASSWORD", "admin")
 SOCKS = os.environ.get("TORPOOL_SOCKS", "socks5h://127.0.0.1:9250")

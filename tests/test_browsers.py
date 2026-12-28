@@ -66,6 +66,7 @@ def test_finds_chrome_on_the_path(tmp_path, monkeypatch, linux):
     assert browsers.find_chrome() == [binary]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no executable bit to take away")
 def test_a_path_entry_that_is_not_executable_is_not_a_browser(tmp_path, monkeypatch, linux):
     # A same-named directory, or a file without the bit, would otherwise be launched
     # and fail as "the browser exited immediately".

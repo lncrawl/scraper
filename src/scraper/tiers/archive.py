@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from ..exceptions import TierUnavailable
-from ..transport import Transport
+from ..transport import TRANSPORT_ERRORS, Transport
 from .base import Call, Tier
 
 logger = logging.getLogger(__name__)
@@ -109,13 +109,7 @@ class ArchiveTier(Tier):
             raise TierUnavailable(self.name, what, call.url)
 
         timestamp, original = snapshot
-        raw_url = f"{WAYBACK_URL}/{timestamp}{RAW_SUFFIX}/{original}"
-        headers = {
-            name: value
-            for name, value in call.headers.items()
-            if name.lower() in _FORWARDED_HEADERS
-        }
-        response = self.transport.send("GET", raw_url, timeout=self.timeout, headers=headers)
+        response = self._capture(f"{WAYBACK_URL}/{timestamp}{RAW_SUFFIX}/{original}", call)
         # Rewritten so relative links resolve against the real site. Everything
         # downstream — link extraction, the referrer chain, the origin key in
         # memory — keys off this value, and leaving it pointing at the archive
@@ -123,6 +117,42 @@ class ArchiveTier(Tier):
         response.url = original
         response.headers[SOURCE_HEADER] = timestamp
         return response
+
+    def _capture(self, raw_url: str, call: Call) -> requests.Response:
+        """The stored page, or :class:`TierUnavailable` when the archive will not give it.
+
+        The index lists only captures that were a 200, so any other answer is the
+        archive's own: an outage, a rate limit, a capture it withdrew. Passed on, it was
+        read as the site's. A 503 was retried here until the attempts ran out, so an
+        outage at the archive hid a site that was up. A 429 was written to the site's
+        memory as its rate limit, and a 404 told the caller the page does not exist.
+
+        An outage is retried once, as the index is. The rest will not change in seconds.
+        """
+        headers = {
+            name: value
+            for name, value in call.headers.items()
+            if name.lower() in _FORWARDED_HEADERS
+        }
+        problem = ""
+        for attempt in (0, 1):
+            if attempt:
+                time.sleep(self.retry_after)
+            try:
+                response = self.transport.send(
+                    "GET", raw_url, timeout=self.timeout, headers=headers
+                )
+            except TRANSPORT_ERRORS as exc:
+                problem = type(exc).__name__
+                continue
+            if response.status_code == 200:
+                return response
+            problem = f"HTTP {response.status_code}"
+            if response.status_code < 500:
+                break
+        raise TierUnavailable(
+            self.name, f"the archive did not serve its capture ({problem})", call.url
+        )
 
     def latest(self, url: str) -> Optional["tuple[str, str]"]:
         """The most recent acceptable capture of *url*, as ``(timestamp, url)``."""

@@ -1063,6 +1063,25 @@ class TestTierUnavailable:
             assert scraper.knows(URL).binding is None
             assert scraper.knows(URL).tier == "direct"
 
+    def test_a_throttle_by_the_archive_is_not_held_against_the_site(self):
+        # The archive's 429 used to come back as the site's, so the site was slowed down
+        # and its memory said that it reads behaviour, over a request it never saw.
+        index = f'[["timestamp", "original"], ["20260101000000", "{URL}"]]'
+
+        def serve(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+            if "/cdx/" in url:
+                return make_response(body=index, url=url)
+            if "web.archive.org" in url:
+                return make_response(429, "slow down", url=url)
+            return make_response(body=PAGE, url=url)
+
+        with scraper_for(FakeTransport(handler=serve), archive=True) as scraper:
+            assert scraper.get(URL).status_code == 200
+            learned = scraper.knows(URL)
+            assert learned.binding is None
+            assert learned.failures == 0
+            assert learned.tier == "direct"
+
 
 class TestSigning:
     def test_a_configured_key_signs_every_request(self):
@@ -1272,23 +1291,28 @@ class TestWiringFaults:
 
         assert _Scraper._peek(Unreadable()) == ""  # noqa: SLF001
 
-    def test_a_wait_the_server_asked_for_is_actually_waited_out(self):
+    def test_a_wait_the_server_asked_for_is_actually_waited_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
         # A 503 with a retry-after is the origin naming when it will be back, and it
         # is not a detection event — retrying immediately spends an attempt on a
         # certainty and looks like exactly the impatience the behavioural layer reads.
-        calls = {"n": 0}
+        #
+        # The sleeps are added up rather than timed. The Windows clock moves in steps of
+        # about 16ms, so a real 50ms wait could measure as 47 and fail this at random.
+        slept: List[float] = []
+        asked_after: List[float] = []
+        monkeypatch.setattr(time, "sleep", slept.append)
 
         def serve(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
-            calls["n"] += 1
-            if calls["n"] == 1:
-                return make_response(503, "maintenance", url=url, headers={"retry-after": "0.05"})
+            asked_after.append(sum(slept))
+            if len(asked_after) == 1:
+                return make_response(503, "maintenance", url=url, headers={"retry-after": "7"})
             return make_response(body=PAGE, url=url)
 
-        started = time.monotonic()
         with scraper_for(FakeTransport(handler=serve)) as scraper:
             assert scraper.get(URL).status_code == 200
-        assert calls["n"] == 2
-        assert time.monotonic() - started >= 0.05
+        assert asked_after == [0, 7], "seconds slept before each of the two requests"
 
     def test_an_abort_while_queued_behind_another_request_is_honoured(self):
         # Concurrency is capped per address, so a request can be waiting on a slot
