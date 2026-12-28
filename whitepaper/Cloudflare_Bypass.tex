@@ -6,8 +6,13 @@
 % When something changes:
 %   - update \revisiondate below
 %   - add a line to the "Changes in This Revision" appendix
-%   - figures quoted from livetest/ must match the JSON recorded there
-%   - no em-dashes in the text
+%   - figures quoted from livetest/ must match the JSON recorded there; the main
+%     experiment is header_control.json, and header_control.py --report prints its figures.
+%     The first run is header_control_first.json. There the paper counts one site differently
+%     from the report: requiemtls.com sent the Python connection with browser headers a
+%     compressed challenge page, which the script took for content
+%   - \bibitem entries are numbered in list order, so keep them in order of first citation
+%   - formal register, British spelling, no em-dashes
 
 \documentclass[10pt,a4paper,twocolumn]{article}
 
@@ -34,13 +39,14 @@
 \usepackage{listings}
 \usepackage{caption}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,decorations.pathreplacing}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
 \usepackage[hyphens]{url}
 \usepackage[colorlinks=true]{hyperref}
 
-% Shared palette: light blue reads an emitted artifact, slate reads a possessed property.
+% Shared palette for diagrams: light blue is emitted, the slates are accrued and secret.
 \definecolor{emit}{RGB}{209,227,242}
-\definecolor{possess}{RGB}{199,209,219}
+\definecolor{accrued}{RGB}{199,209,219}
+\definecolor{secret}{RGB}{168,183,199}
 \definecolor{neutral}{RGB}{224,224,224}
 \definecolor{start}{RGB}{237,242,250}
 \definecolor{good}{RGB}{222,237,224}
@@ -48,6 +54,13 @@
 \definecolor{stop}{RGB}{240,222,222}
 \definecolor{wire}{RGB}{120,130,140}
 \definecolor{link}{RGB}{31,90,160}
+% Series colours of the outcome chart, checked for colour-blind separation in this order.
+\definecolor{chartone}{HTML}{257DE0}
+\definecolor{charttwo}{HTML}{F47230}
+\definecolor{chartthree}{HTML}{00B894}
+\definecolor{chartfour}{HTML}{F2A600}
+\definecolor{chartink}{HTML}{191919}
+\definecolor{chartmuted}{HTML}{666666}
 \definecolor{codebg}{RGB}{245,247,250}
 \definecolor{codekw}{RGB}{0,95,155}
 \definecolor{codestr}{RGB}{165,50,40}
@@ -83,10 +96,16 @@
   {-3.0ex plus -1ex minus -.2ex}{1.6ex plus .2ex}{\normalfont\Large\bfseries\raggedright}}
 \renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
   {-2.6ex plus -1ex minus -.2ex}{1.0ex plus .2ex}{\normalfont\large\bfseries\raggedright}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-2.2ex plus -.8ex minus -.2ex}{0.7ex plus .2ex}{\normalfont\normalsize\bfseries\raggedright}}
 \makeatother
 \setlength{\emergencystretch}{2em}
 \newcommand{\code}[1]{\texttt{#1}}
-\newcommand{\Pev}{P_{\text{evade}}}
+% \layer{number}{title} starts a layer; \layerref{number} links to it. The numbers are used by
+% the software as well, so they do not change when the text is reordered.
+\newcommand{\layer}[2]{\subsubsection*{Layer #1: #2}\phantomsection\label{layer:#1}%
+  \addcontentsline{toc}{subsubsection}{Layer #1: #2}}
+\newcommand{\layerref}[1]{\hyperref[layer:#1]{Layer~#1}}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 
 \tikzset{
@@ -99,7 +118,8 @@
 \title{\bfseries A Layered Model of Modern Web Bot Protection\\
   and the Structural Limits of Its Circumvention}
 \author{Sudipto Chandra\\ \textit{Independent Researcher}}
-\date{June 2026, revised \revisiondate}
+% Left empty on purpose. Without this line LaTeX prints the day of the build.
+\date{}
 
 \begin{document}
 
@@ -110,24 +130,25 @@
 \begin{minipage}{0.92\textwidth}
 \small
 \begin{center}\textbf{Abstract}\end{center}
-Commercial bot-mitigation services no longer base their decisions on a single signal. They
-combine many detectors into one trust score, and a request is admitted only when none of them
-objects strongly. This paper analyses that architecture layer by layer, using Cloudflare as the
-running example. For each detection mechanism we describe how it works, what remains possible
-for an automated client, and, where applicable, why no reliable circumvention exists. Two ideas
-organise the analysis. The first is that admission behaves like a conjunction, so the
-probability that a strategy passes is bounded by its weakest layer, and improving any other
-layer buys nothing until that one stops being the minimum. The second concerns what each
-detector reads. Some inspect an artifact the client \emph{emits}, such as a TLS
-\code{ClientHello} or a header order; these are reproducible in principle, because the artifact
-carries no secret. Others inspect a property the client must \emph{possess}, such as accumulated
-behavioural history or a private signing key; these resist forgery by construction. The paper
-maps the stack onto this distinction as nineteen layers and surveys the open-source tooling that
-addresses them. This revision adds measurements from a live corpus of 315 sites, where a faithful
-transport profile was served by 53 hosts that refused a plain client and refused by 2 that did
-not. It also covers what changed in the second half of 2026: challenge clearance that can be
-withdrawn when a session's behaviour looks wrong, a working-group draft for signed agents, and
-court decisions on scraping under the CFAA and the DMCA.
+Commercial bot-mitigation services combine many detectors, and a request is served only if none of
+them stops it. This paper examines which of these detectors an automated client can satisfy, and for
+what reasons, taking Cloudflare as the principal example. It first describes admission as a
+conjunction, which implies that the probability of being served cannot exceed the probability of
+passing the detector that the client is most likely to fail. It then classifies detectors by the
+property that they observe. Properties that a client \emph{emits}, such as a TLS handshake, can be
+copied; state that it has \emph{accrued}, such as reputation or history, must be earned or rented; and
+a \emph{secret}, such as a signing key, is useful only if the verifier recognises its holder. Accrued
+state and secrets protect a site only to the extent that they are \emph{bound} to that holder.
+Nineteen detection layers are described in these terms and related to measurement studies published up
+to \revisiondate. An experiment on 207 live sites then varies the connection behaviour of a client
+independently of its headers. A Python client was served by 125 sites, and giving it the TLS and HTTP
+fingerprint of a browser left that number unchanged. Replacing only its \code{User-Agent} raised the
+number to 157 when the new name was that of a browser and to 168 when it was an invented application
+name, compared with 165 for a complete browser profile. In this sample, the check that stopped the client
+most often was the easiest to satisfy, and it appears to reject the default name of a library, not the
+absence of a browser. The direction of the effect was the same in an earlier run from a different address,
+but its size was not. The paper concludes with recommendations for those who collect public data and those
+who operate sites, and with a summary of the legal position.
 
 \smallskip
 \noindent\textbf{Keywords:} web scraping, bot detection, TLS fingerprinting, browser automation,
@@ -140,687 +161,985 @@ HTTP message signatures, Cloudflare.
 
 \section{Introduction}
 
-Automated retrieval of web content supports a range of legitimate activities, including price
-monitoring, academic research, accessibility tooling, archival, and competitive intelligence.
-The environment in which it operates has changed considerably. A decade ago, avoiding detection
-meant little more than rotating a few IP addresses and setting a plausible \code{User-Agent}. A
-modern mitigation provider may instead evaluate a dozen or more signals on every request and fold
-them into a single trust score.
+Automated programs read the public web for research, price monitoring, accessibility, archiving, and
+personal reading, among other purposes. The conditions under which they operate have changed
+considerably. A decade ago, avoiding detection was largely a matter of rotating a few addresses and
+setting a plausible \code{User-Agent}. A current mitigation service may evaluate a dozen or more
+signals for each request and continue to observe the client after the page has loaded.
 
-Automated traffic is no longer the smaller share. Cloudflare reports that bots made 60\% of the
-requests for HTML content on its network during 2026, and that on sites with steady traffic
-automated requests grew by 94\% over the year while human requests grew by 27\% \cite{radar}. We
-use Cloudflare as the running example because it is the provider our own corpus met most often:
-162 of the 315 hosts in Section~\ref{sec:evidence} answered from its edge.
+By some measures, automated traffic now exceeds human traffic. Cloudflare reports that bots made 60\%
+of the requests for HTML content on its network during 2026 \cite{radar}.
+Cloudflare serves as the principal example in this paper because its products are documented in detail
+and because it was the provider encountered most often in our sample, in which it answered for 138 of
+the 239 live sites described in Section~\ref{sec:evidence}.
 
-The paper makes four contributions: a composite-scoring model that frames evasion as a
-non-compensatory conjunction of detectors, from which an asymmetry between attacker and defender
-effort follows (Section~\ref{sec:model}); the emit/possess distinction, which we argue predicts
-circumvention difficulty better than the usual network-versus-browser split
-(Section~\ref{sec:axis}); a layer-by-layer survey of current detection mechanisms and the tooling
-that addresses them (Sections~\ref{sec:layers} and~\ref{sec:summary}); and measurements from a
-live corpus that test parts of the first two (Section~\ref{sec:evidence}).
-Section~\ref{sec:patterns} turns the material into reference patterns for practitioners,
-Section~\ref{sec:dead} records techniques that no longer work, and Section~\ref{sec:legal} sets
-out the legal and ethical limits on legitimate practice.
+The paper makes the following contributions:
 
-The scope is deliberately narrow. We consider only the retrieval of publicly accessible content,
-and exclude authentication bypass, credential abuse, and any activity that circumvents access
-controls protecting non-public data.
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item a model of admission as a conjunction of detectors, with exact bounds on the benefit of
+  improving any one of them (Section~\ref{sec:model});
+\item a classification of detectors by the property that they observe and by the degree to which that
+  property is bound to its holder (Sections~\ref{sec:reads} and~\ref{sec:binding});
+\item a description of nineteen detection layers and of the approaches that remain viable at each
+  (Section~\ref{sec:layers});
+\item an experiment on live sites that separates the connection behaviour of a client from the
+  content of its headers, together with a statement of its limitations (Section~\ref{sec:evidence}).
+\end{itemize}
 
-\section{The Composite-Scoring Model}
+Section~\ref{sec:practice} derives practical recommendations, Section~\ref{sec:legal} reviews the
+legal constraints, and Section~\ref{sec:discussion} discusses the circumstances in which the model
+may be incorrect.
+
+\paragraph{Scope.} The paper considers only the retrieval of content that is open to the public.
+Authentication bypass, credential abuse, and any activity that defeats access controls on non-public
+data are excluded.
+
+\paragraph{Terminology.} A site \emph{serves} a client when it returns the requested content,
+\emph{challenges} it when it returns a test in place of that content, and \emph{refuses} it when it
+returns neither. A client \emph{clears} a challenge when it passes the test and is subsequently
+served. A \emph{profile} is the set of connection behaviours and headers copied from a particular
+browser release. An \emph{identity} comprises everything that a client presents as belonging together,
+namely its address, profile, \code{User-Agent}, and cookies.
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{External measurement of defences.} Azad et al.\ tested fifteen anti-bot services and found
+that more than 75\% of the protected sites stopped basic bots, whereas less commonly automated
+browsers gained access to as many as 82\% of them \cite{azad}. Gundelach et al.\ visited 10{,}000
+sites with four browser configurations. Headless Chromium was blocked on 15\% of the sites, compared
+with 7\% for the other configurations, and signals at the header level were sufficient to explain
+75\% of the blocks that affected headless Chromium alone \cite{gundelach}.
+
+The study closest to the experiment reported here is that of Chen et al., who kept the browser engine,
+the address, and the TLS fingerprint fixed and varied only the declared name on 4{,}705 sites
+\cite{cloaking}. The name of the Python \code{requests} library was refused on between 13\% and 23\% of
+the sites, depending on the network from which the request was sent. A client that declared itself to be
+Chrome without running a full browser was refused on 10\% of the sites that served an ordinary browser.
+The experiment in this paper is smaller, but it varies the connection and the headers independently, so
+that the effect of the TLS and HTTP fingerprint can be separated from that of the name.
+
+\paragraph{Measurement of client populations.} Li et al.\ operated 100 decoy sites for seven months and
+found that most of the clients that claimed to be Chrome or Firefox were neither, and that many of them
+matched common HTTP libraries and command-line tools \cite{goodbot}. Recent studies have applied the
+same method to AI agents and found that fingerprints collected at several layers distinguish agent
+frameworks from one another and from human users \cite{fpagent,kang,llmbot}.
+
+\paragraph{Imitation of protocols.} In the context of censorship circumvention, Houmansadr et al.\
+argued that the imitation of a protocol fails because a convincing copy must also reproduce its side
+channels, errors, and implementation defects \cite{parrot}. Frolov and Wustrow obtained a similar
+result for TLS: many circumvention tools, including some designed to resemble browsers, could be
+identified by their handshakes, and the copies became outdated as browsers changed \cite{frolov}. From
+the perspective of the defender, Jarad and Bicakci trained a classifier on JA4 fingerprints that
+separated records labelled as bots from the remainder almost perfectly, although they note that
+emulation of the full protocol stack limits its effectiveness \cite{jarad}.
+
+\paragraph{Behavioural detection.} Detectors of mouse movement have reached 93\% accuracy on a single
+trajectory, including trajectories produced by generative models \cite{acien}, although such models
+have also been used to evade detection \cite{iliou}. Two studies from 2026 refine these results.
+Choudhary et al.\ detected every session of an AI agent in their tests, including sessions that
+replayed human movement, because the automation framework that drove them, Playwright, did not produce
+the raw pointer and wheel events of a physical device \cite{choudhary}.
+Nilforushan et al.\ found that modifications to the browser and modifications to behaviour were each
+detectable when applied separately, and that only the combination passed every check they applied
+\cite{darkagent}. The latter result is what a conjunctive model predicts.
+
+\paragraph{Relation to this paper.} Each of these studies measures one kind of detector or one
+population of clients. The model proposed here relates their results to one another. It accounts for
+the observation that improving one property may have no effect until another check has been satisfied,
+for the reuse of a solved challenge, for the trade in trusted browser profiles, and for the distinct
+status of cryptographic signatures.
+
+\section{A Model of Admission}
 \label{sec:model}
 
-A modern mitigation engine runs a set of detectors $\{d_1, \dots, d_n\}$ on each request and
-combines their outputs into a single trust score. The score determines one of three outcomes: a
-high score returns the content with a \code{200 OK}; an intermediate score returns a challenge,
-either a JavaScript interstitial or a widget; a low score returns a block, typically a \code{403}
-(Figure~\ref{fig:pipeline}).
+\subsection{Admission as a Conjunction}
+\label{sec:bound}
+
+A mitigation service reaches one of three outcomes for each request: it serves the page, issues a
+challenge, or refuses the request (Figure~\ref{fig:pipeline}). Several mechanisms contribute to this
+decision, and some of them are decisive on their own. Cloudflare's heuristics engine normally assigns
+a bot score of 1 when a heuristic matches, regardless of the remaining properties of the request, and a rule
+written by the site operator may refuse a request on any condition. Other mechanisms contribute to a
+score between 1 and 99, in which low values indicate automation and which the operator compares with a
+threshold \cite{botscore}.
 
 \begin{figure*}[t]
 \centering
 \begin{tikzpicture}[node distance=0.28cm]
   \node[box, fill=start, minimum width=1.6cm] (req) {Incoming\\request};
-  \node[box, fill=emit, minimum width=3.1cm, right=1.5cm of req, yshift=1.35cm] (ip) {IP reputation};
-  \node[box, fill=emit, minimum width=3.1cm, below=of ip] (tls) {TLS / HTTP / headers};
-  \node[box, fill=emit, minimum width=3.1cm, below=of tls] (js) {Browser and automation};
-  \node[box, fill=possess, minimum width=3.1cm, below=of js] (beh) {Behaviour over a session};
+  \node[box, fill=accrued, minimum width=3.3cm, right=1.5cm of req, yshift=1.35cm] (ip)
+    {Address reputation};
+  \node[box, fill=emit, minimum width=3.3cm, below=of ip] (tls) {TLS, HTTP, and headers};
+  \node[box, fill=emit, minimum width=3.3cm, below=of tls] (js) {Browser and automation};
+  \node[box, fill=accrued, minimum width=3.3cm, below=of js] (beh) {Behaviour over a session};
   \node[box, fill=neutral, minimum width=2.2cm] (score) at ($(tls.east)!0.5!(js.east)+(2.5,0)$)
-    {Composite\\trust score};
-  \node[box, fill=caution, minimum width=2.8cm, right=2.6cm of score] (chal)
+    {Rules, and score\\against threshold};
+  \node[box, fill=caution, minimum width=2.8cm, right=2.4cm of score] (chal)
     {\textbf{Challenge}\\interstitial or widget};
-  \node[box, fill=good, minimum width=2.8cm, above=0.7cm of chal] (allow) {\textbf{Allow}\\\code{200 OK}};
-  \node[box, fill=stop, minimum width=2.8cm, below=0.7cm of chal] (block) {\textbf{Block}\\\code{403}};
+  \node[box, fill=good, minimum width=2.8cm, above=0.7cm of chal] (allow)
+    {\textbf{Serve}\\the page};
+  \node[box, fill=stop, minimum width=2.8cm, below=0.7cm of chal] (block)
+    {\textbf{Refuse}\\typically \code{403}};
   \node[tag, above=0.1cm of ip] {detectors};
   \foreach \d in {ip,tls,js,beh} {
     \draw[flow] (req.east) -- (\d.west);
     \draw[flow] (\d.east) -- (score.west);
   }
-  \draw[flow] (score.east) -- node[tag, sloped, above] {high} (allow.west);
-  \draw[flow] (score.east) -- node[tag, above] {mid} (chal.west);
-  \draw[flow] (score.east) -- node[tag, sloped, below] {low} (block.west);
-  \draw[flow] (chal) -- node[tag, right] {solved} (allow);
+  \draw[flow] (score.east) -- node[tag, sloped, above] {trusted} (allow.west);
+  \draw[flow] (score.east) -- node[tag, above] {uncertain} (chal.west);
+  \draw[flow] (score.east) -- node[tag, sloped, below] {automated} (block.west);
+  \draw[flow] (chal) -- node[tag, right] {cleared} (allow);
   \draw[flow] (chal) -- node[tag, right] {failed} (block);
   \draw[flow, dashed] (allow.north) -- ++(0,0.3) -| node[tag, above, pos=0.25]
-    {re-scored during the session} (score.north);
+    {reassessed during the session} (score.north);
 \end{tikzpicture}
-\caption{The composite-scoring pipeline. Detector outputs are combined into one trust score,
-  which is mapped to one of three outcomes. An intermediate score yields a challenge, whose result
-  then routes to allow or block. The dashed path is newer: where session verification is armed,
-  admission is provisional and later behaviour can bring the challenge back
-  (Section~\ref{sec:l8}). Lighter cells read emitted artifacts, the darker cell a possessed
-  property.}
+\caption{The decision process for a request. Light cells observe properties that the client emits, and
+  darker cells observe state that it has accrued (Section~\ref{sec:reads}). The dashed path was introduced in 2026.
+  Where continuous session verification is enforced, admission is provisional, and later behaviour can lead to a
+  further challenge (\layerref{8}).}
 \label{fig:pipeline}
 \end{figure*}
 
-\subsection{A Bound on Evasion Probability}
-
-The bound that follows depends on one assumption about how the score behaves. We treat it as
-approximately \emph{non-compensatory}: a strong result on most detectors does not offset a single
-strongly anomalous one. Cloudflare's documentation describes a mechanism with this property. Its
-bot score runs from 1 to 99, where low means automated, and a high-confidence match in the
-heuristics engine sets the score to 1 outright \cite{botscore}. However human the rest of the
-request looks, one such match decides it. The machine-learning part of the score is closer to a
-weighted judgement, so real scoring is not perfectly non-compensatory.
-
-Under the assumption, let $p_i$ be the probability that a strategy passes detector $d_i$.
-Admission requires passing every detector that can trigger a block on its own, so
+Each of these mechanisms can be represented as an event: passing a given heuristic, satisfying a given
+operator rule, remaining on the permitted side of the score threshold, and clearing a challenge if one
+is issued. The client is served only if all $n$ events occur. For a given client and a given site, let
+$p_i$ denote the probability, over repeated requests, that the $i$-th event occurs. Then
 \begin{equation}
-  \Pev \;\lesssim\; \min\bigl(p_1, p_2, \dots, p_n\bigr).
+  \max\Bigl(0,\ \textstyle\sum_i p_i - (n-1)\Bigr) \;\le\; P(\text{served}) \;\le\; \min_i\, p_i .
   \label{eq:bound}
 \end{equation}
 
-Equation~\eqref{eq:bound} is elementary: a conjunction is no more likely than its least likely
-conjunct. It needs no assumption of independence, and it is an upper bound rather than an
-estimate. If the detectors were independent, the true value would be the product of the $p_i$,
-which is lower. If they are strongly correlated, it approaches the minimum. The value of the
-bound is interpretive, and it has two practical consequences. If a strategy fails some detector,
-improving a different one does not raise $\Pev$ until the first stops being the minimum; effort
-spent elsewhere is wasted. Conversely, a defender who adds even one detector with $p_i \approx 0$
-drives $\Pev$ toward zero whatever the strategy scores on the rest. The two sides are therefore
-not symmetric in effort: an attacker must raise the minimum across all active layers, whereas a
-defender need only introduce one layer that is close to impassable.
+These are the Fr\'echet bounds for a conjunction of events \cite{frechet}, and they hold for any
+dependence between the detectors. Within the learned component of the score, a favourable signal may
+compensate for an unfavourable one. Such compensation takes place inside a single event, however, and
+does not affect Eq.~\eqref{eq:bound}.
 
-\subsection{What Each Detector Reads: Emit versus Possess}
-\label{sec:axis}
+The dependence between the events determines where the true value lies within this interval. If the
+events are independent, the probability of being served equals the product of the $p_i$. If they tend
+to succeed and fail together, it approaches the upper bound, and the group behaves as a single
+detector.
 
-Detection is often divided into network-level and browser-level checks. That division describes
-where a check sits, but it does not predict how hard the check is to defeat. A more useful
-question is what kind of thing each detector reads.
+Eq.~\eqref{eq:bound} holds for any set of events and cannot be refuted by itself. What can be tested is
+which checks act as separate events. Section~\ref{sec:findings} examines this question for the
+connection and the headers. The proportions of sites reported there are estimates of $P(\text{served})$
+averaged over the sample.
 
-A detector may read an \emph{emitted artifact}: something the client transmits at connection
-time, such as the bytes of a TLS \code{ClientHello}, the ordering of HTTP/2 frames, or the
-sequence of request headers. The artifact carries no secret and records no history, so anything a
-genuine browser emits can, in principle, be reproduced by a client built to do so. Detectors of
-this kind are reliable against naive clients but offer little against a faithful imitator.
+\subsection{The Benefit of Improving One Detector}
+\label{sec:effort}
 
-Alternatively, a detector may read a \emph{possessed property}: something the client must hold
-continuously and cannot fabricate on demand, such as accumulated behavioural history or a private
-cryptographic key. These resist forgery not through obscurity but because reproducing them
-amounts to actually being what the check tests for.
+The detector with the smallest $p_i$ is referred to as the \emph{limiting} detector, and its
+probability is denoted by $p_k$. The bound has three implications.
+
+First, the benefit of improving any other detector is limited. As long as $p_k$ is unchanged, such an
+improvement can raise the probability of being served to at most $p_k$. When a client almost always
+fails the limiting detector, so that $p_k \approx 0$, improvements elsewhere have no practical effect;
+Section~\ref{sec:findings} presents an example. When $p_k$ is moderate, improving a second weak
+detector may still be worthwhile.
+
+Second, the positions of the client and the defender are asymmetric. The client must pass every active
+detector, whereas the defender needs to add only one detector that the client fails.
+
+Third, the same conjunction applies to human visitors. If a person passes detector $i$ with
+probability $h_i$, the probability that the person is wrongly stopped is at least $\max_i (1-h_i)$ and
+at most $\sum_i (1-h_i)$, and it never decreases when a detector is added. A detector that largely
+repeats an existing one may therefore stop few additional bots, while its own errors still exclude
+additional visitors.
+
+\subsection{Classification by Observed Property}
+\label{sec:reads}
+
+Detection methods are commonly divided into network-level and browser-level checks. This division
+describes the location of a check but provides little information about the difficulty of satisfying
+it. The classification used here is based on the property that the detector observes. A useful
+criterion is the cost of a \emph{second} identity to a client that already possesses one
+(Figure~\ref{fig:reads}).
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=0.92cm, y=1cm]
-  \shade[left color=emit, right color=possess, draw=black!45] (0,0) rectangle (8.6,0.4);
-  \node[tag, anchor=west] at (0.05,0.2) {emit};
-  \node[tag, anchor=east] at (8.55,0.2) {possess};
-  \foreach \x/\t in {1.0/{TLS, HTTP,\\headers}, 3.9/{automation\\channel}, 6.3/{session\\behaviour}} {
-    \draw[wire] (\x,0.4) -- (\x,0.75);
-    \node[font=\scriptsize, align=center, anchor=south] at (\x,0.73) {\t};
+\begin{tikzpicture}[node distance=0.14cm]
+  \tikzset{
+    col/.style={draw=black!45, rounded corners=2pt, align=center, font=\scriptsize,
+                text width=2.28cm, inner sep=3.5pt},
+    rowtag/.style={font=\scriptsize\itshape, text=black!65}
   }
-  \foreach \x/\t in {2.3/{browser\\fingerprint}, 5.0/{IP reputation,\\clearance cookie},
-                     7.6/{request\\signature}} {
-    \draw[wire] (\x,0) -- (\x,-0.35);
-    \node[font=\scriptsize, align=center, anchor=north] at (\x,-0.33) {\t};
-  }
+  \node[col, fill=emit, minimum height=0.55cm] (e1) {\textbf{Emitted}};
+  \node[col, fill=accrued, right=of e1, minimum height=0.55cm] (a1) {\textbf{Accrued}};
+  \node[col, fill=secret, right=of a1, minimum height=0.55cm] (s1) {\textbf{Secret}};
+  \node[col, below=0.14cm of e1, minimum height=1.75cm] (e2)
+    {TLS handshake\\HTTP frames\\header order\\browser properties};
+  \node[col, below=0.14cm of a1, minimum height=1.75cm] (a2)
+    {address reputation\\account age\\session history};
+  \node[col, below=0.14cm of s1, minimum height=1.75cm] (s2)
+    {signing key\\password\\hardware-held key};
+  \node[rowtag, below=0.12cm of a2] (q) {Cost of a second identity};
+  \node[col, below=0.12cm of q, minimum height=1.05cm] (a3) {the same time or\\money again};
+  \node[col, left=of a3, minimum height=1.05cm] (e3) {none\\(can be copied)};
+  \node[col, right=of a3, minimum height=1.05cm] (s3) {recognition by\\the verifier};
 \end{tikzpicture}
-\caption{The emit/possess spectrum. Checks toward the left are reproducible by a faithful
-  imitator; checks toward the right resist forgery. The clearance cookie has moved rightwards
-  during 2026, since it can now be withdrawn on behaviour.}
-\label{fig:spectrum}
+\caption{Three categories of observed property, distinguished by the cost of a second identity.}
+\label{fig:reads}
 \end{figure}
 
-This distinction has a direct architectural consequence. The transport-and-header layers (Layers
-2 to 5: TLS fingerprinting, the post-quantum key share, HTTP frame fingerprinting, and header
-order) all read emitted artifacts, and they are correlated: a client built to reproduce one
-browser's network stack tends to pass all of them at once. In the bound of
-Eq.~\eqref{eq:bound} they behave as a single term, so adding another emit-reading check of the
-same kind barely moves $\Pev$, whereas adding one possess-reading check can lower it sharply.
-Figure~\ref{fig:spectrum} places the layers along this axis.
+An \emph{emitted} artefact is something that the client transmits, such as the bytes of its TLS
+handshake, the order of its headers, or the values that a script reports about its screen. Because the
+check depends only on the content of the message, any client that sends the same message passes, and a
+second identity costs nothing.
 
-\paragraph{What the axis leaves out.} Three kinds of defence are not reads at all. A \emph{trap}
-waits for the client to do something a person would not (Layer 17). \emph{Operator code} may check
-anything (Layer 15). And a \emph{cost} makes each request expensive: Bot Fight Mode issues
-challenges meant to consume processor time \cite{bfm}, and self-hosted gateways such as Anubis
-\cite{anubis} put a proof of work in front of a whole site. A cost neither identifies the client
-nor asks what it holds. It is payable by anyone, and it deters in proportion to volume.
+\emph{Accrued} state is accumulated over time and recorded by another party. Examples are the
+reputation of an address, the age of an account, and the history of a session. It cannot be produced on
+demand, but it can be earned, purchased, or rented at approximately the same cost each time.
 
-\section{The Detection Layers}
+A \emph{secret} is something of which a client can prove possession but which is useful only if the
+verifier recognises it, such as a registered signing key or a password. A client may generate a key for
+itself, but a second identity still requires the verifier to recognise a second key.
+
+This classification requires some qualification. An artefact that can be reproduced in principle is not
+necessarily reproduced in practice, and the objection of Houmansadr et al.\ \cite{parrot} remains valid
+for imitations written by hand. Current impersonating clients avoid much of this difficulty because they
+are built on the TLS library used by Chrome itself \cite{curlimp} and therefore reproduce much of its
+behaviour directly, but they still become outdated. In addition, behaviour belongs to two categories. A
+single mouse movement is an emitted event and can be synthesised, whereas the record of a session,
+assessed against what is normal for the site, is accrued.
+
+\subsection{Binding of Accrued State and Secrets}
+\label{sec:binding}
+
+Accrued state and secrets make a detector durable only if they remain with their holder. If the
+underlying object can be exported, the recipient of a copy needs only to present it, and for that
+recipient it has become an emitted artefact. Table~\ref{tab:binding} applies this criterion to several
+common objects.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Objects that a client may hold, what each is bound to, and the value of a copy.}
+\label{tab:binding}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.35cm} L L@{}}
+\toprule
+\textbf{Object} & \textbf{Bound to} & \textbf{Value of a copy} \\
+\midrule
+Address reputation & The address & Rentable by the hour \\
+Aged browser profile & Nothing, unless the site adds a check & Usable by other agents; transfer between machines untested \cite{broken} \\
+Challenge clearance & The visitor and device \cite{clearance} & Little without the same identity \\
+Clearance under session verification & The same, and later behaviour \cite{clearance} & Lost if behaviour becomes anomalous \\
+Request signature & The components it covers, until it expires \cite{rfc9421} & Replayable until it expires \\
+Device-bound session & A key held in hardware \cite{dbsc} & None once the short-lived cookie expires \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The strongest evidence for this point comes from independent work. Ousat et al.\ found that an
+established browser profile and account largely determined whether an agent passed reCAPTCHA and that,
+once such an environment had been prepared, it worked for most combinations of agent and defence in
+their testbed \cite{broken}. The history was genuine and had taken time to accumulate, but it was not
+tied to the agent that had accumulated it.
+
+Binding also accounts for the direction of recent developments. Continuous session verification ties a
+clearance to subsequent behaviour, and device-bound sessions tie a cookie to a key that cannot leave
+the machine. In both cases the result becomes more difficult to transfer, although the check itself is
+no more secret than before.
+
+\subsection{Defences Outside the Classification}
+\label{sec:outside}
+
+Four kinds of defence do not observe a property of the client in this sense. A \emph{trap} relies on
+the client performing an action that a person would not perform (\layerref{17}). A \emph{declaration}
+asks the client to identify itself (\layerref{16}). \emph{Operator code} may test any condition
+(\layerref{15}). Finally, some defences impose a \emph{cost} on each request. Bot Fight Mode issues
+computationally expensive challenges \cite{bfm}, and self-hosted gateways such as Anubis place a proof
+of work in front of an entire site \cite{anubis}. A cost does not identify the client, and its
+deterrent effect is proportional to the volume of requests. Its principal weakness was described for
+electronic mail by Laurie and Clayton, who calculated that a proof of work demanding enough to stop
+spammers would also stop some legitimate senders \cite{pow}.
+
+\section{The Nineteen Layers}
 \label{sec:layers}
 
-We define nineteen detection layers and treat each separately, in the order they appear over a
-request's lifetime, from network transport up to cryptographic identity. For each we describe the
-mechanism, classify it on the emit/possess axis, and state what remains viable at the end of
-2026. Where consecutive layers share a single circumvention, we say so rather than merging them,
-because their mechanisms differ even when the practical answer does not.
-
-The numbering is an organising device of our own. The underlying mechanisms, product names such
-as Turnstile and Bot Fight Mode, and fingerprinting techniques such as JA3 and JA4 are drawn from
-Cloudflare's documentation and the wider security literature; they are not presented here as an
-official taxonomy.
-
-\subsection{Layer 1: IP Reputation}
-\label{sec:l1}
-
-Every source address is scored against threat intelligence that draws on datacenter ASN ranges,
-Tor exit lists, the reputation of residential-proxy pools, and carrier-grade NAT (CGNAT)
-classification. In the emit/possess framing this layer is mixed. The address is freely chosen and
-so is emitted, but the reputation attached to it was built up over time, and an adversary can rent
-it but not fabricate it. The remaining difficulty is economic. Datacenter ranges are cheap to
-block because little human traffic originates there. Mobile-carrier ranges are costly to block,
-because one CGNAT address fronts many real subscribers.
-
-Two qualifications apply to the usual ranking of mobile, then residential, then static ISP, then
-datacenter and Tor. First, a residential address is no longer a safe harbour. Cloudflare has
-operated a model aimed specifically at residential-proxy traffic since 2024; it classifies
-individual requests rather than addresses, and combines behavioural and latency features
-\cite{resproxy}. Second, a poor address is a handicap rather than a verdict. Through a Tor exit,
-33 of 45 Cloudflare-fronted hosts in our corpus still served their content
-(Section~\ref{sec:evidence}).
-
-\subsection{Layer 2: TLS Handshake Fingerprinting (JA3/JA4)}
-
-Every HTTPS client opens with a TLS \code{ClientHello} that exposes, in cleartext, the offered
-versions, the cipher-suite list, the extensions, and the supported groups. JA3 \cite{ja3} hashes
-these fields in the order they arrive. That stopped being stable in early 2023, when Chromium
-began to shuffle its extension order on every connection \cite{ja4signals}. JA4 \cite{ja4} was
-designed around the change: it sorts ciphers and extensions before hashing, adds the signature
-algorithms to keep the result distinctive, and records ALPN and the presence of SNI.
-
-This layer reads a purely emitted artifact: the handshake carries no secret, so it records exactly
-what the client chose to send (Figure~\ref{fig:hello}). Ordinary Python clients such as
-\code{requests}, \code{httpx}, and \code{aiohttp} emit a handshake that resembles no browser and
-are identified within the first round trip. Imitation has to reproduce behaviour, not one captured
-byte string. A client that claims to be Chrome and sends its extensions in the same order every
-time is doing something Chrome does not.
-
-The same family of fingerprints also reaches below TLS. JA4T reads the TCP options of whichever
-machine opened the connection \cite{ja4t}, so behind a proxy it describes the proxy, not the
-client.
-
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[node distance=0.12cm]
-  \tikzset{row/.style={box, fill=emit, minimum width=6.1cm, minimum height=0.52cm}}
-  \node[row, fill=start] (h) {\textbf{TLS \code{ClientHello}} (emitted at connection time)};
-  \node[row, below=0.2cm of h] (a) {Offered and supported versions};
-  \node[row, below=of a] (b) {Cipher suites};
-  \node[row, below=of b] (c) {Extensions (Chromium shuffles the order)};
-  \node[row, below=of c] (d) {Key share: \code{X25519MLKEM768}};
-  \node[row, below=of d] (e) {ALPN and SNI (ECH may encrypt SNI)};
-  \draw[decorate, decoration={brace, amplitude=4pt}, draw=wire]
-    ($(a.north east)+(0.1,0)$) -- ($(e.south east)+(0.1,0)$)
-    node[midway, right=5pt, font=\scriptsize, align=left] {read by\\\textbf{JA3, JA4}};
-\end{tikzpicture}
-\caption{What a TLS fingerprinter reads. None of these fields carries a secret, which is why every
-  row counts as an emitted artifact. JA3 hashes the lists in arrival order; JA4 sorts them first.
-  The key share is treated separately as Layer 3, because its absence dates a profile.}
-\label{fig:hello}
-\end{figure}
-
-\subsection{Layer 3: Post-Quantum Key Share and ECH}
-
-This layer is part of the same \code{ClientHello} but is worth isolating, because it separates
-clients that pass classical TLS fingerprinting. The hybrid group \code{X25519MLKEM768}, which
-combines X25519 with ML-KEM-768 from FIPS~203 \cite{fips203}, has been offered by default since
-Chrome 131 \cite{kyber}.\footnote{Chrome first deployed a draft group based on Kyber.
-It is incompatible with the final one, and Chrome replaced it instead of offering
-both, so a profile that still offers it is dated as well.} It is
-now the norm: over 2026 the share of human HTTPS connections to Cloudflare protected by
-post-quantum key agreement rose from about 60\% to nearly 73\% \cite{radar}. A client that claims
-to be current Chrome but omits the key share contradicts its own \code{User-Agent}.
-
-A related signal is Encrypted Client Hello (ECH), which encrypts the server name using Hybrid
-Public Key Encryption \cite{rfc9180}. It became a Proposed Standard as RFC~9849 in March 2026
-\cite{rfc9849}. The specification lets a client that has no ECH configuration for a server send a
-placeholder extension instead, so its complete absence is informative even on sites that do not
-support it. Both signals are emitted artifacts. Their function is to penalise stale profiles, not
-to offer structural protection, which is why keeping the imitated browser current matters as much
-as choosing it well.
-
-\subsection{Layer 4: HTTP/2 and HTTP/3 Frame Fingerprinting}
-
-Above the TLS handshake, the HTTP transport itself is fingerprintable. Browsers open HTTP/2 with a
-characteristic frame order (\code{SETTINGS}, then \code{WINDOW\_UPDATE}, then \code{HEADERS}) and
-with version-specific \code{SETTINGS} values. Setting \code{http2=True} in \code{httpx} corrects
-the protocol version but not these values or their order, so a naive HTTP/2 client is still
-distinguishable from a browser. Current browsers also prefer HTTP/3 over QUIC
-\cite{rfc9000,rfc9114} where the server advertises it, and QUIC carries transport parameters of
-its own, while JA4 marks a QUIC handshake as such. Like the TLS layers, this reads an emitted artifact.
-
-\subsection{Layer 5: Header-Order Fingerprinting}
-
-The final transport-level check reads the order of request headers rather than their values.
-Browser engines emit headers in a version-specific sequence, and under HTTP/2 the pseudo-headers
-(\code{:method}, \code{:path}, \code{:scheme}, \code{:authority}) precede the regular headers in a
-browser-specific arrangement. A client with a correct \code{User-Agent} but an anomalous order is
-flagged even when every individual value is correct. This is an emitted artifact in its purest
-form.
-
-\paragraph{A single answer for Layers 2 to 5.} Although these layers read different parts of the
-request, one faithful client reproduces all of them at once, which is why a defender gains little
-by stacking them. The practical tool is \code{curl\_cffi} \cite{curlcffi}, a Python binding over
-the maintained fork of \code{curl-impersonate} \cite{curlimp}. It reproduces a browser's TLS
-signature, key share, HTTP/2 frames, and header order in one call, and HTTP/3 fingerprints since
-version 0.15, although not every target has one:
-
-\begin{lstlisting}
-from curl_cffi import requests
-
-# The bare alias follows the newest profile
-# the installed release knows about.
-r = requests.get(url, impersonate="chrome")
-\end{lstlisting}
-
-One caveat is itself an instance of Eq.~\eqref{eq:bound}. Pinning an old profile such as
-\code{chrome120} becomes a signal in its own right: that browser is three years old and predates
-the standard key share of Layer 3. The alias avoids this only if the package itself is kept up to
-date. For the same reason, passing a hand-written \code{headers} dictionary overrides the order
-that impersonation would otherwise set, and defeats the purpose.
-
-Which browser is imitated matters much less than whether one is. Across 150 hosts, the Firefox,
-Safari, Edge, and Chrome profiles were served by 85, 84, 82, and 81 respectively, a spread too
-small to rank them.
-
-\subsection{Layer 6: Browser and JavaScript Fingerprinting}
-\label{sec:l6}
-
-When a challenge or a protected page loads, injected JavaScript collects device signals. These
-include canvas and WebGL output, audio processing, fonts, the \code{navigator.webdriver} flag
-(true under stock Playwright, Selenium, and Puppeteer), permission states, plugin lists, screen
-geometry, and engine timing \cite{laperdrix}. The check reads an emitted artifact, but a
-high-dimensional and tightly coupled one: a convincing surface must stay consistent across dozens
-of probes.
-
-Consistency matters more than any single value. In a study of half a million requests from twenty
-bot services, rules that looked only for contradictions between attributes reduced evasion of two
-commercial detectors by 48\% and 45\% \cite{fpinc}. Our own measurements agree. A containerised
-Firefox cleared one of six challenged sites with its clock on UTC, and five of six once the clock
-matched the region of its address. Conversely, one signal often cited as decisive was not: forcing
-Chrome onto a software WebGL renderer changed none of the six results we tested it on.
-
-A separate hazard for proxied browsers is the WebRTC address leak, where a STUN request reaches
-the network directly and exposes the host's real address. Chromium prevents it with
-a policy flag, Firefox with a preference:
-
-\begin{lstlisting}[language={}]
-# Chromium
---webrtc-ip-handling-policy=disable_non_proxied_udp
-# Firefox
-media.peerconnection.enabled = false
-\end{lstlisting}
-
-The frequently copied \code{-{}-disable-webrtc}, which an earlier version of this paper also
-recommended, is not a flag Chrome has. With it, a real Chrome still sent packets around its proxy;
-with the policy flag it sent none.
-
-Open-source options at this layer are Camoucat \cite{camoucat}, known until recently as Camoufox, a
-modified Firefox under active development again and currently issuing pre-releases; Patchright \cite{patchright}, a patched
-replacement for Playwright; and, for lighter targets, SeleniumBase. The stealth plugin of
-\code{playwright-extra} has had no commits since July 2024.
-
-\subsection{Layer 7: Automation-Channel Detection}
-\label{sec:l7}
-
-The Chrome DevTools Protocol (CDP) is the control channel that Playwright, Puppeteer, and most
-other tools use to drive Chrome. Detectors look for side effects that survive surface patches such
-as setting \code{navigator.webdriver} to false. Like Layer 1, this layer sits between the two
-categories: what leaks is emitted, but it is a consequence of being driven at all, not a byte
-sequence that can be copied from a browser that is not.
-
-The best-known signal here has been removed. A page could log an error object whose \code{stack}
-property had a getter; with the \code{Runtime} domain enabled, the inspector read the property and
-ran the getter. Two V8 changes in May 2025 stopped previews from running such code, and the signal
-went quiet for ordinary automation as well as for stealth tools \cite{castle}. Variants that still
-work have been claimed since, without published measurements. The lesson is that individual
-channel artifacts are short-lived on both sides, and detectors have responded by weighting
-behaviour and consistency instead.
-
-The most effective approach is to emit less. \code{nodriver} \cite{nodriver} and its actively
-released fork Zendriver \cite{zendriver} speak CDP directly, without WebDriver or a general
-automation framework in between; the channel is the same, but fewer domains are enabled on it.
-Patchright avoids \code{Runtime.enable} and runs scripts in isolated contexts. Camoucat drives
-Firefox through its Juggler protocol, with engine-level differences as the remaining risk. A
-minimal client that enables no CDP domain at all cleared 12 of 16 challenged hosts in our tests,
-against 11 for \code{nodriver}. Firefox under WebDriver BiDi shows how much one flag can weigh:
-with \code{navigator.webdriver} visible, as the specification requires, it cleared 10 of 46
-hosts, and with it hidden, 29.
-
-\subsection{Layer 8: Behavioural and Machine-Learning Signals}
-\label{sec:l8}
-
-This is the layer that changed most in 2026. Three mechanisms now overlap.
-
-\emph{Network-wide scoring.} Cloudflare's supervised model, now called Adaptive Intelligence,
-accounts for the majority of its bot detections. It reads headers, session characteristics, and
-browser signals, and is retrained far more often than the fixed versions it replaced
-\cite{engines}. Aggregates over the past hour of global traffic also feed the score, so a request
-is judged partly by what else shares its fingerprint \cite{ja4signals}.
-
-\emph{Per-site baselines.} In September 2025 Cloudflare described behavioural models built for
-each customer, which learn normal traffic for a zone and flag deviations, using session paths and
-request sequence. It reported that 34\% of the requests its scraping detection flagged would have
-been missed by the existing bot score \cite{percustomer}. The older unsupervised anomaly engine
-has been retired in favour of these detections \cite{engines}.
-
-\emph{Continuous session verification.} Precursor, introduced in July 2026, injects a script that
-keeps collecting interaction signals for as long as the visitor stays: pointer movement, the
-rhythm of typing, focus changes, and page visibility. Reloading the page or taking a new challenge
-does not reset the record \cite{precursorblog}. In its armed mode the result can change both the
-bot score and the visitor's challenge clearance \cite{precursordocs}. It was announced as part of
-Enterprise Bot Management, and it supersedes the one-time JavaScript detections of earlier
-products.
-
-This is a genuine possess-reading layer: the property is accumulated, specific to the site, and
-non-portable. Effective practice is therefore to accrue it honestly rather than fake it: irregular
-intervals between requests, arrival through the site's own pages, persistent cookies and profiles
-kept with one address, and one to three concurrent sessions per address. Precursor adds a limit
-that such practice does not remove. A client that sends plain HTTP requests generates no
-interaction at all, and where a site has armed session verification that silence is itself the
-evidence.
-
-\subsection{Layer 9: Managed Challenge}
-\label{sec:l9}
-
-When the score is uncertain rather than clearly bad, Cloudflare returns a challenge instead of a
-block. The page runs JavaScript, evaluates the result, and on success issues a
-\code{cf\_clearance} cookie. Its default lifetime is 30 minutes, set by the operator through
-Challenge Passage \cite{passage}. Every challenge page carries the response header
-\code{cf-mitigated: challenge}, which is the documented way to recognise one \cite{detect}.
-
-Cloudflare states that the cookie is tied to the visitor and device it was issued to
-\cite{clearance}. It does not publish which inputs are checked. In practice a clearance fails when
-it is replayed from another address, or under a different \code{User-Agent} or TLS fingerprint,
-which is what places this layer between the categories: the response is emitted, but the cookie is
-only useful to a client that goes on holding the identity that earned it. The operational
-consequence is that the solve and the requests that follow must share one identity, and a proxy
-that rotates between them invalidates the result.
-
-The dominant pattern has therefore been to solve once and reuse: a real browser passes the
-challenge, and lighter requests continue under the same identity until the cookie expires. This
-now holds only where session verification is not armed. Cloudflare's documentation describes
-clearance as both time-bound and behaviour-bound: Precursor may reduce or invalidate it, and
-challenge the visitor again, before the cookie has expired \cite{clearance}. On the emit/possess
-axis the layer has moved toward possession, and we expect the pattern to keep losing value as
-adoption grows.
-
-\subsection{Layer 10: Turnstile}
-
-Turnstile is Cloudflare's replacement for CAPTCHA \cite{turnstile}. It runs client-side checks
-before showing any puzzle and is often invisible. It resembles the managed challenge but its
-product is different. By default it issues a \emph{token}, which the site must validate from its
-own server, which is valid for five minutes, and which can be redeemed only once
-\cite{turnstileval}. A token therefore cannot be solved once and reused; each protected action
-needs its own. Only where the operator has enabled pre-clearance does the widget also issue a
-\code{cf\_clearance} cookie, to which the pattern of Layer 9 applies \cite{clearance}. Turnstile
-most often guards forms and sign-in, which are outside the scope of this paper.
-
-\subsection{Layer 11: Bot Fight Mode}
-
-The next layers are configuration tiers an operator enables rather than distinct techniques. Bot
-Fight Mode, on the free plan, is the simplest, but it is not purely a header check. It matches
-known bot patterns, answers them with computationally expensive challenges, and enables
-JavaScript detections that the operator cannot turn off \cite{bfm}. A faithful transport profile
-avoids the pattern match, which is usually the binding part. A client that does trigger a
-challenge faces Layer 6 and a cost besides.
-
-\subsection{Layer 12: Super Bot Fight Mode}
-
-On paid plans, Super Bot Fight Mode lets the operator choose an action for each category of
-traffic: definitely automated, likely automated, and verified bots. It can also protect static
-resources and enable JavaScript detections \cite{sbfm}. Both modes use the same technology as Bot
-Management. The part that reads headers and transport is the same in kind as Layer 11, and the
-client must also present consistent \code{Sec-Fetch-*} metadata. Where JavaScript detections are
-on, Layer 6 applies as well.
-
-\subsection{Layer 13: Under Attack Mode}
-
-Under Attack Mode is a manual switch, off by default, meant for a site under active attack. It
-shows an interstitial to visitors regardless of reputation \cite{uam}, so no request passes on its
-transport fingerprint alone. The gate is that of Layer 9 and inherits both its answer and its
-limits. A site in this state is struggling, and the considerate response is to come back later.
-
-\subsection{Layer 14: Bot Management}
-
-Bot Management is the enterprise product and the hardest layer short of cryptographic identity. It
-combines the prior layers into the granular score of Section~\ref{sec:model}, adds the per-site
-detections of Layer 8, and lets the operator write rules against the result. It reads both emitted
-and possessed signals, which is why no single technique answers it, and because baselines and
-rules differ per zone, what works against one deployment may fail against another. A heavily tuned
-zone is the case where a managed service, or a conversation with the operator, becomes the
-rational choice.
-
-\subsection{Layer 15: Workers Custom Detection}
-
-The most open-ended layer is not a product but the operator's own code. A Worker can run arbitrary
-logic at the edge: honeypot endpoints, custom rate limits, or a bespoke challenge. Its
-emit/possess character depends entirely on what the operator chooses to check. No generic bypass
-exists by definition, and each case needs its own analysis.
-
-\subsection{Layer 16: AI Crawler Policies}
-
-Two layers target AI crawlers specifically. The one-click block introduced in July 2024
-\cite{aindependence} has become a set of policies that treat search, agent, and training traffic
-separately, with blocking, blocking only on pages with ads, or allowing as the choices. New
-domains allow all three by default \cite{aipolicies}.
-
-The policy names declared crawlers such as GPTBot and CCBot, so it reads a declaration. It is
-tempting to conclude that any client with a browser \code{User-Agent} passes, and an earlier
-version of this paper did. That is only half true. The policies also cover matching unverified
-bots, and Cloudflare reports that its global model scores such crawlers as automated even when
-they disguise their \code{User-Agent}, because the change has no effect on the score
-\cite{aindependence}. Removing the declaration takes a client out of this layer and leaves it in
-front of Layers 12 and 14. It also gives up the benefit of honesty: in one measurement about one
-site in five refused a declared agent that it would have served as a browser, but verified agents
-passed most of those refusals \cite{cloaking}.
-
-\subsection{Layer 17: AI Labyrinth}
-
-AI Labyrinth, introduced in March 2025 \cite{labyrinth}, does not fit the emit/possess axis,
-because it is a trap rather than a check on the request. Where a site has opted in, hidden
-\code{nofollow} links lead suspected scrapers into a maze of pre-generated decoy pages. Two harms
-occur at once. The first is data poisoning: the scraper's store fills with plausible but
-irrelevant content. The second is identification: following the links marks the visitor as
-automated with high confidence, and its details are recorded and used on behalf of other Cloudflare
-customers who block AI bots \cite{labdocs}.
-
-What makes this awkward is the absence of feedback. The documentation is explicit that the
-labyrinth neither blocks nor challenges, so a scraper can appear to be working while collecting
-noise. Avoidance is behavioural: do not follow \code{nofollow} or hidden links, build URL lists
-from content a person could see, and check that retrieved pages remain on topic. The last check
-needs care. A vocabulary-based version of ours once rejected three genuine chapters because their
-prose shared few words with the table of contents, so such a verdict is best treated as a warning.
-
-\subsection{Layer 18: Web Bot Auth}
-\label{sec:l18}
-
-Web Bot Auth, proposed by Cloudflare in May 2025 \cite{wbablog} and added to its verified-bots
-programme soon after \cite{wbaverified}, is the first layer that reads a possessed secret at the
-protocol level. An agent signs selected components of each request with a private key under HTTP
-Message Signatures, RFC~9421 \cite{rfc9421}, and publishes the matching public key. No amount of
-TLS, header, or behavioural emulation substitutes for the secret.
-
-Four qualifications are important for an accurate picture.
-
-\emph{It fails open.} A valid signature identifies the request, but an unsigned one is not thereby
-blocked; it falls back to the rest of the stack. The layer becomes an admission gate only on a
-site that requires a signature.
-
-\emph{It is not yet a standard.} The work moved from an individual draft to an IETF working group.
-The current document is the second revision of the group's draft, dated 29 October 2026, written by
-authors from Cloudflare and Google and intended for the Standards Track \cite{wbadraft}. Deployment
-trails it, and the two are currently incompatible in one respect. The draft requires a
-\code{Signature-Agent} header on every signed request, in dictionary form. Cloudflare's
-documentation still follows earlier drafts, expects a quoted string, and states that the
-dictionary form will fail to verify \cite{wbadocs}. An implementer has to choose per verifier.
-
-\emph{It proves less than it seems to.} The draft says plainly that a valid signature shows a
-holder of the key signed the message. It does not show that the agent is benign or that the
-request is authorised.
-
-\emph{It cannot be forged, but it can be replayed.} A signature that covers only the authority
-verifies for any path on that host until it expires. Cloudflare performs no \code{nonce}
-validation and recommends an expiry of about a minute \cite{wbadocs}.
-
-Support now extends to AWS WAF \cite{awswaf} and Akamai \cite{akamai}; Amazon's AgentCore Browser
-can sign its requests, in preview \cite{agentcore}; and Visa's Trusted Agent Protocol and
-Mastercard's Agent Pay build on it \cite{payments}. Where a signature is required there is no
-bypass, and the only legitimate route is to register as a verified agent.
-
-\subsection{Layer 19: Cloudflare Access}
-
-Cloudflare Access gates content behind an identity provider, using SSO, OAuth, or a one-time code.
-This is authentication rather than anti-bot protection, and circumventing it without credentials
-would be unauthorised access. Where content sits behind a login, the only legitimate route is
-retrieval with a properly obtained account.
-
-\section{Summary of Layers}
-\label{sec:summary}
-
-Table~\ref{tab:layers} brings the nineteen layers together. Layers that read a purely emitted
-artifact, the transport-and-header layers (2 to 5) and the header part of the lighter enforcement
-tiers (11, 12), are reliably passable with current tooling. IP reputation (1) is passable too, but
-economically rather than technically. The challenge layers (9, 13) are passable by holding one
-identity from the solve onwards, and only for as long as the session's behaviour is not itself
-under examination. Turnstile (10) must be answered each time. Browser fingerprinting (6) reads an
-emitted but tightly coupled artifact, so it is mostly but not trivially passable. The layers that
-read a partly or wholly possessed property (7, 8) are only partly solved, and the composite that
-contains them (14) is correspondingly inconsistent. Operator code (15) and AI Labyrinth (17) sit
-outside the axis. Only the two layers that rest on a possessed secret, a mandated signature (18)
-and authentication (19), admit no technical bypass at all.
+For the purposes of this paper, the protection stack is divided into nineteen layers. The numbering is
+our own, while the mechanisms and product names are taken from Cloudflare's documentation and from the
+literature cited. Each description states what the layer does, which property it observes, and what
+remains viable for an automated client. Table~\ref{tab:layers} summarises the layers.
 
 \begin{table*}[t]
 \centering
 \footnotesize
-\caption{Consolidated view of the detection mechanisms under the emit/possess framework. Each row
-  is one layer, described in its own subsection of Section~\ref{sec:layers} under the same number.
-  The final column reflects the state of open-source tooling in \revisiondate.}
+\caption{The nineteen layers. \emph{Observes} uses the terminology of Section~\ref{sec:reads}. \emph{Open}
+  states whether a client that uses open-source tools and the approach shown can expect to pass: \emph{yes};
+  \emph{partly}, if such clients passed in some of the cases examined and not in others; \emph{depends}, if the
+  outcome is determined by the settings of the operator; and \emph{no}, if the agreement of the site is required.
+  \emph{Basis} records the evidence for that assessment: our own measurements (Section~\ref{sec:evidence}),
+  published studies, vendor documentation, or the construction of the mechanism itself. The rows are grouped as in
+  the text, so that Layer 13 follows Layer 10.}
 \label{tab:layers}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabularx}{\textwidth}{@{}r l l l L l@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}r l l L l l@{}}
 \toprule
-\textbf{Layer} & \textbf{Mechanism} & \textbf{Reads} & \textbf{Difficulty} &
-\textbf{Best approach} & \textbf{Passable?} \\
+ & \textbf{Layer} & \textbf{Observes} & \textbf{Best approach} & \textbf{Open} & \textbf{Basis} \\
 \midrule
-1  & IP reputation               & Hybrid             & Medium        & One held address of a good kind             & Yes, at a price \\
-2  & TLS (JA3, JA4)              & Emit               & Medium        & \code{curl\_cffi} profile                   & Yes \\
-3  & Post-quantum key share, ECH & Emit               & Low to medium & \code{curl\_cffi}, kept up to date          & Yes, if current \\
-4  & HTTP/2 and HTTP/3 frames    & Emit               & Medium        & \code{curl\_cffi} profile                   & Yes \\
-5  & Header order                & Emit               & Medium        & \code{curl\_cffi}, no custom header set     & Yes \\
-6  & Browser and JavaScript      & Emit, coupled      & High          & Real browser with consistent settings       & Mostly \\
-7  & Automation channel          & Emit to possess    & High          & Minimal CDP client                          & Partly \\
-8  & Behaviour and ML            & Possess            & High          & Accrue history; low concurrency             & Partly \\
-9  & Managed challenge           & Emit, then held    & Medium        & Solve once and reuse on one identity        & Yes, unless armed \\
-10 & Turnstile                   & Emit, single use   & Medium to high & A real browser, each time                  & Per action \\
-11 & Bot Fight Mode              & Emit and cost      & Low           & \code{curl\_cffi} profile                   & Usually \\
-12 & Super Bot Fight Mode        & Emit               & Low to medium & Profile with correct \code{Sec-Fetch-*}     & Usually \\
-13 & Under Attack Mode           & Emit, then held    & Medium        & As Layer 9, or wait                         & As Layer 9 \\
-14 & Bot Management              & Emit and possess   & Very high     & Whole stack, managed service, or permission & Inconsistently \\
-15 & Workers custom detection    & Arbitrary          & Variable      & Per-site analysis                           & Site-specific \\
-16 & AI crawler policies         & Declaration        & Low           & Declare honestly; seek verification         & Only the label \\
-17 & AI Labyrinth                & Trap               & Low if careful & Follow only visible links                  & By not triggering it \\
-18 & Web Bot Auth                & Possess, secret    & N/A           & Register and sign                           & \textbf{No}, if mandated \\
-19 & Cloudflare Access           & Authentication     & N/A           & An account                                  & \textbf{No} \\
+1  & IP reputation               & Accrued, rentable    & One stable address of good reputation    & Partly              & Studies, measured \\
+2  & TLS fingerprint             & Emitted              & Current browser profile                  & Yes                 & Measured as a group \\
+3  & Post-quantum key share, ECH & Emitted              & As Layer 2, kept up to date              & Yes                 & Measured as a group \\
+4  & HTTP/2 and HTTP/3 frames    & Emitted              & As Layer 2                               & Yes                 & Measured as a group \\
+5  & Header order and values     & Emitted              & As Layer 2, without custom headers       & Yes                 & Measured \\
+\addlinespace
+6  & Browser and JavaScript      & Emitted              & Real browser with consistent settings    & Partly              & Measured, studies \\
+7  & Automation channel          & Emitted              & Minimal control channel                  & Partly              & Measured, studies \\
+8  & Behaviour                   & Accrued              & One continuous history at low volume     & Partly              & Studies \\
+\addlinespace
+9  & Managed challenge           & Emitted, then bound  & Clear once and retain the identity       & Partly              & Measured \\
+10 & Turnstile                   & Emitted, single use  & Real browser for each use                & Partly              & Studies \\
+13 & Under Attack Mode           & As Layer 9           & As Layer 9, or wait                      & Partly              & Construction \\
+\addlinespace
+11 & Bot Fight Mode              & Emitted, and a cost  & Current browser profile                  & Partly              & Studies \\
+12 & Super Bot Fight Mode        & Emitted              & Current browser profile                  & Depends             & Documentation \\
+14 & Bot Management              & Emitted and accrued  & All of the above, or permission          & Depends             & Documentation \\
+15 & Workers custom code         & Anything             & Case by case                             & Depends             & Construction \\
+\addlinespace
+16 & AI crawler policies         & A declaration        & Declare and seek verification            & Depends             & Studies \\
+17 & AI Labyrinth                & None (a trap)        & Follow only visible links                & Yes                 & Documentation \\
+\addlinespace
+18 & Web Bot Auth                & Secret               & Register and sign                        & No, if required     & Construction \\
+19 & Cloudflare Access           & Secret               & An account or a service token            & No                  & Construction \\
 \bottomrule
 \end{tabularx}
 \end{table*}
 
-\section{Evidence from a Live Corpus}
+\subsection{Network Address}
+
+\layer{1}{IP Reputation}
+
+The reputation of a source address depends on the network to which it belongs, its record of abuse, and
+whether it is known to be a proxy or a Tor exit. A client may choose its address freely, but the
+reputation of that address has been accrued, in part through the activity of others. It can be rented
+but cannot be fabricated, and the obstacle that it presents is therefore economic.
+
+Mobile addresses are commonly regarded as the most favourable, followed by residential addresses and
+then by data centre and Tor addresses. The evidence for this ranking is mixed.
+
+\emph{Residential addresses.} Cloudflare operates a model aimed at residential-proxy traffic, which uses
+behaviour and latency to classify individual requests \cite{resproxy}. It also identifies the addresses
+used by proxy networks from information collected in the browser \cite{percustomer}. Latency is a fragile
+signal on its own. In one study, simple traffic scheduling reduced the recall of detectors based on
+round-trip time from 99\% to 8\%, although the method proposed by the authors was considerably more robust
+\cite{beyondrtt}.
+
+\emph{Tor and data centre addresses.} A study from 2016 found that 3.67\% of the top 1{,}000 sites
+blocked Tor \cite{khattak}. In a later crawl from four networks, Tor had by far the highest failure rate
+\cite{blindmen}. A subsequent study by the same group compared three networks and found 72 sites that
+failed only from the cloud provider, 11 that failed only from the residential connection, and two that
+failed only from the university \cite{jueckstock}. In our own comparison, 37 of 45 sites served a client
+that arrived through Tor, the same number that served it directly (Section~\ref{sec:findings}).
+
+\emph{Effect on legitimate users.} Carrier-grade NAT places many subscribers behind a single address.
+Cloudflare found that such addresses were rate limited three times as often as others, although the
+proportion of bots behind them was lower on average \cite{cgnat}.
+
+The origin of rented addresses raises a separate question, which is discussed in
+Section~\ref{sec:legal}.
+
+\subsection{Connection and Headers}
+\label{sec:connection}
+
+\layer{2}{TLS Fingerprint}
+
+Every HTTPS client begins a connection with a \code{ClientHello} message, which states in cleartext the
+protocol versions, cipher suites, and extensions that it supports. JA3 computes a hash over five fields
+in the order in which they arrive \cite{ja3}. The result ceased to be stable in early 2023, when
+Chromium began to permute its extension order on every connection \cite{ja4signals}. JA4 was designed to
+accommodate this change: it sorts the lists of cipher suites and extensions before hashing them and
+includes fields that JA3 ignores \cite{ja4}. Table~\ref{tab:hello} compares the two fingerprints.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Fields of the \code{ClientHello} used by each fingerprint, according to the published
+  definitions \cite{ja3,ja4}. ALPN is the extension in which a client lists the application protocols that it
+  supports.}
+\label{tab:hello}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}L l l@{}}
+\toprule
+\textbf{Field} & \textbf{JA3} & \textbf{JA4} \\
+\midrule
+Transport               & No            & TCP, QUIC, or DTLS \\
+Version                 & Legacy field  & Highest supported \\
+Server name present     & Not separately & Yes \\
+Cipher suites           & In order      & Count, sorted hash \\
+Extension types         & In order      & Count, sorted hash \\
+Supported groups        & In order      & No \\
+Point formats           & In order      & No \\
+Signature algorithms    & No            & In order \\
+ALPN                    & No            & Part of first value \\
+Key share contents      & No            & No \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The property observed at this layer is purely emitted. Common Python clients such as \code{requests},
+\code{httpx}, and \code{aiohttp} send a handshake that resembles no browser and can be identified
+before the first request is read. A successful imitation must reproduce the behaviour of a browser as
+well as the content of a single message, since a client that claims to be Chrome but sends its
+extensions in the same order on every connection behaves in a way that Chrome does not.
+
+The same family of fingerprints extends below TLS. JA4T describes the TCP options of the machine that
+opened the connection \cite{ja4t}, which is the proxy whenever one is used.
+
+\layer{3}{Post-Quantum Key Share and ECH}
+
+Two more recent components of the same message indicate the age of a client. The first is the hybrid
+group \code{X25519MLKEM768}, which combines X25519 with ML-KEM-768 \cite{rfc10024}. Chrome has offered
+it by default since version 131, in which it replaced an incompatible draft based on Kyber
+\cite{kyber}. Its use is now widespread: the share of human HTTPS connections to Cloudflare that employ
+post-quantum key agreement rose from about 60\% to nearly 73\% during 2026 \cite{radar}. A client that
+claims to be a current version of Chrome but offers only the draft group, or neither group, contradicts
+its own \code{User-Agent}.
+
+The second component is Encrypted Client Hello, which conceals the server name \cite{rfc9849} by means
+of Hybrid Public Key Encryption \cite{rfc9180}. A browser that has no configuration for a given server
+may send a placeholder extension instead. If a browser normally does so, the absence of the extension
+exposes a client that claims to be that browser.
+
+Both signals are emitted. The new group appears in the list that JA3 hashes, and the ECH extension
+affects both fingerprints, so this layer overlaps with \layerref{2}. It is treated separately because it
+indicates the age of a client. It penalises outdated profiles and provides no protection beyond that.
+Keeping the imitated browser current is consequently as important as the choice of browser.
+
+\layer{4}{HTTP/2 and HTTP/3 Frames}
+
+An HTTP/2 client opens the connection with \code{SETTINGS} and flow-control values that differ between
+implementations. Shuster and Segal showed in 2017 that these values, together with the stream
+priorities and the order of the pseudo-headers, identify the client \cite{h2fp}. Enabling HTTP/2 in a
+general-purpose library corrects the protocol version but none of these values. HTTP/3 runs over QUIC
+\cite{rfc9114,rfc9000}, which carries transport parameters of its own. All of these properties are
+emitted.
+
+\layer{5}{Header Order and Values}
+
+Browsers send their headers in an order that is stable for a given version, and the same is true of the
+pseudo-headers in HTTP/2. A client whose \code{User-Agent} is correct but whose header order is not can
+be detected even though every individual value is valid.
+
+The most conspicuous value is the client name in the \code{User-Agent}, which determined more outcomes
+in our experiment than all other properties of the connection and the headers combined
+(Section~\ref{sec:findings}). Cloudflare's Browser Integrity Check, which is enabled by default,
+challenges requests whose \code{User-Agent} is missing or non-standard \cite{bic}.
+
+\paragraph{Use of a single tool.} An impersonating client reproduces Layers 2 to 5 in a single call,
+which may suggest that they form one barrier. In our experiment they did not. Changing the connection
+alone (Layers 2 to 4) gained no sites, whereas replacing the \code{User-Agent} alone with that of a
+browser gained 37 and lost five. Once the browser's headers were in place, its connection gained a further
+12 sites and lost two. A client that claims to be a browser should nevertheless use one tool for all four
+layers, because some sites appear to compare the headers with the connection
+(Section~\ref{sec:findings}). The usual open-source choice is \code{curl\_cffi}
+\cite{curlcffi}, a Python binding for the maintained fork of \code{curl-impersonate} \cite{curlimp}.
+
+The benefit is lost if an old profile is pinned or if the headers are overridden. A profile such as
+\code{chrome120} announces a browser that is three years old and predates the key share described under
+\layerref{3}. The unversioned alias \code{chrome} follows the newest profile known to the installed
+release and avoids this problem only while the package is kept up to date. Headers passed by hand replace
+the values that the profile would have supplied, and any header that the profile does not contain is
+appended at the end.
+
+\subsection{Browser and Automation}
+
+\layer{6}{Browser and JavaScript}
+
+When a challenge or a protected page loads, injected JavaScript collects properties of the device,
+including canvas and WebGL output, audio processing, fonts, and screen geometry \cite{laperdrix}, together
+with signs of automation such as \code{navigator.webdriver} \cite{gundelach}. All of these properties are
+emitted, but they are numerous and closely related, and a convincing imitation must remain consistent
+across dozens of probes.
+
+A single value can be decisive. Once the string \code{HeadlessChrome} had been replaced in its
+\code{User-Agent}, a headless instance of Chrome cleared the challenge on 27 of 46 sites at the first
+attempt, the same number as a visible instance. Contradictions between values also matter. In a study of
+half a million requests from twenty bot services, rules that examined only contradictions between
+attributes reduced the evasion of two commercial detectors by 48\% and 45\% \cite{fpinc}.
+
+A browser that uses a proxy may also reveal its real address through WebRTC, because the requests with
+which WebRTC discovers that address can bypass the proxy. Chromium and Firefox both provide a setting that
+prevents this.
+
+Open-source options at this layer include Camoucat \cite{camoucat}, a modified version of Firefox that
+was formerly known as Camoufox, and Patchright \cite{patchright}, a patched replacement for Playwright.
+
+\layer{7}{Automation Channel}
+
+Playwright, Puppeteer, and most other tools control Chrome through the Chrome DevTools Protocol (CDP),
+and detectors look for the side effects of that control. These side effects are emitted, but they arise
+from the act of control itself, and an ordinary browser offers no equivalent from which they could be
+copied.
+
+Individual artefacts tend to be short-lived. The best-known example logged an error object whose
+\code{stack} property had a getter, which the inspector invoked when the \code{Runtime} domain was
+enabled. Two changes to V8 in May 2025 disabled this technique. The signal disappeared for ordinary
+automation, whereas the leading stealth tools had already been avoiding it \cite{castle}. Other signals
+remain. The strongest recent result, that of Choudhary et al., relies on pointer and wheel events that a
+physical device produces and Playwright does not \cite{choudhary}. Ousat et al.\ likewise found that
+Turnstile was considerably more sensitive than reCAPTCHA to the manner in which the browser was controlled
+\cite{broken}.
+
+The viable approach at this layer is to reduce the number of artefacts produced. \code{nodriver}
+\cite{nodriver} and its actively maintained fork Zendriver \cite{zendriver} communicate over CDP
+directly and enable fewer domains, while Patchright avoids \code{Runtime.enable} and executes its
+scripts in isolated contexts. In our tests, a minimal client that enabled no CDP domain cleared 12 of 16
+challenges, compared with 11 for \code{nodriver}, a difference that is not significant at this sample
+size. A single flag had a much larger effect. Firefox controlled through WebDriver BiDi, a standard
+automation protocol, cleared 10 of 46 sites while \code{navigator.webdriver} was visible, as the
+specification requires, and 29 when it was hidden.
+
+\subsection{Behaviour}
+
+\layer{8}{Behaviour and Machine Learning}
+
+This layer underwent the greatest change during 2026 and now comprises three overlapping mechanisms.
+
+\emph{Network-wide scoring.} A supervised model, currently named Adaptive Intelligence, accounts for the
+majority of Cloudflare's bot detections \cite{botscore}. It evaluates features of the request and is
+retrained on traffic from the whole network. Enterprise customers who enable automatic updates receive
+the current model, while others remain on a fixed version \cite{engines}. Aggregates of global traffic
+over the past hour are also available for each JA4 fingerprint \cite{ja4signals}, so that a request is
+judged partly by the other traffic that shares its fingerprint.
+
+\emph{Per-site baselines.} Since 2025 Cloudflare has built models for individual customers that learn the
+normal traffic of a site. It reported that the bot score alone would have missed 34\% of the requests
+flagged by its scraping detection \cite{percustomer}. The documented detections group traffic by network
+and by JA4 fingerprint \cite{scrapedet}. A change of address therefore does not avoid them if the
+fingerprint remains unusual for the site.
+
+\emph{Continuous session verification.} Precursor, which Cloudflare began to offer to all customers in
+July 2026 \cite{botslog}, supersedes its earlier JavaScript detections \cite{precursordocs}. It injects a
+script that records pointer movement, typing rhythm, focus changes, and page visibility for the duration of
+the visit. Neither reloading the page nor completing a new challenge resets the record
+\cite{precursorblog}. Where the operator chooses to enforce the result, it can alter both the bot score and
+the clearance of the visitor \cite{precursordocs}.
+
+A single sample of behaviour is emitted, whereas a history is accrued, specific to the site, and
+difficult to transfer. Independent studies support this distinction. In a comparison of seven AI browsing
+agents, fingerprints revealed little about agents that shared a browser, while typing, scrolling, and
+pointer behaviour distinguished them from human users and from one another. The free controls that
+Cloudflare offers against AI bots stopped one of the seven \cite{fpagent}. In another study, an evasive agent
+that passed every check still left the timing between its actions as a detectable signal \cite{darkagent}.
+
+The viable approach is to accumulate a consistent history at low volume, with irregular intervals between
+requests, navigation through the site's own pages, a stable combination of cookies and address, and very
+few concurrent sessions. Continuous session verification imposes a limit that this approach does not
+remove. A client that sends plain HTTP requests generates no interaction, and where verification is
+enforced the absence of interaction may itself be treated as evidence of automation.
+
+\subsection{Challenges}
+
+\layer{9}{Managed Challenge}
+
+When a request is suspicious but not conclusively automated, Cloudflare can return a challenge. The page
+executes JavaScript, evaluates the result, and, if the test is passed, sets a \code{cf\_clearance} cookie
+that is valid for 30 minutes by default \cite{passage}. Every challenge page carries the header
+\code{cf-mitigated: challenge}, which is the documented means of recognising one \cite{detect}.
+
+The response to the challenge is emitted, but the resulting cookie is bound. Cloudflare states that the
+cookie is tied to the visitor and device to which it was issued \cite{clearance} but does not publish the
+inputs that it checks. The authors of one widely used solver report that a clearance presented under a
+different \code{User-Agent} is challenged again \cite{flaresolverr}. We have not measured these inputs
+individually. As a precaution, the address, \code{User-Agent}, and TLS profile should be treated as bound
+together, in which case a proxy that rotates after the challenge invalidates the clearance that the client
+has just obtained.
+
+The established procedure is to clear the challenge once in a browser and to reuse the clearance for
+lighter requests that present the same identity. In our test on one site, a single browser visit was
+followed by three plain requests that met no further challenge. The procedure has limits. A clearance does
+not satisfy a challenge of a higher level \cite{clearance} or a rate limiting rule \cite{passage}, and where
+Precursor is enforced a clearance may be reduced or withdrawn before it expires \cite{clearance}.
+
+Some challenges can be avoided without a browser. Of the 43 sites that challenged a Python client in the
+main experiment, 22 served the requested page to a browser profile that executed no JavaScript.
+
+\layer{10}{Turnstile}
+
+Turnstile is Cloudflare's replacement for CAPTCHA. It examines the browser before displaying anything and
+is often invisible \cite{turnstile}. By default it produces a \emph{token} that the site must validate
+from its own server, that remains valid for five minutes, and that is intended for a single use. Reuse is
+normally rejected, although the detection of it is not immediate \cite{turnstileval}.
+Where the operator has enabled pre-clearance, the widget also sets a \code{cf\_clearance} cookie, to which
+the discussion of \layerref{9} applies \cite{clearance}.
+
+In practice the barrier is partly economic. In one study from 2026, six of seven paid solving services
+supported Turnstile and passed it on every attempt in the authors' testbed \cite{broken}. Turnstile is most
+often used to protect forms and sign-in pages, which are outside the scope of this paper.
+
+\layer{13}{Under Attack Mode}
+
+Under Attack Mode is enabled manually by an operator whose site is being flooded with requests. It
+presents an interstitial page to visitors \cite{uam}, and a connection profile is
+therefore insufficient on its own. The interstitial is subject to the same considerations as
+\layerref{9}. Because a site in this state is already under strain, the considerate course is to return
+later.
+
+\subsection{Product Tiers and Operator Code}
+
+The layers in this group introduce no new techniques. They determine which of the preceding techniques are
+enabled and what happens when one of them matches. They are numbered separately because clients encounter
+them as distinct products.
+
+\layer{11}{Bot Fight Mode}
+
+On the free plan, Bot Fight Mode matches known bot patterns, responds with computationally expensive
+challenges, and enables JavaScript detections that the operator cannot disable \cite{bfm}. Its effect
+depends on the source address. In a study from 2026 that enabled it together with the block on AI bots, it
+admitted plain HTTP libraries from university addresses even though they identified themselves, and the
+authors concluded from their logs that it blocked only traffic from known data centres \cite{llmbot}.
+
+\layer{12}{Super Bot Fight Mode}
+
+On paid plans, the operator selects an action for each category of traffic that the plan distinguishes, such
+as definitely automated traffic and verified bots. The mode can be extended to static resources, and
+JavaScript detections can be enabled \cite{sbfm}. Without those detections, the assessment depends mainly on
+Layers 1 to 5; when they are enabled, \layerref{6} applies as well.
+
+\layer{14}{Bot Management}
+
+The enterprise product exposes the full score described in Section~\ref{sec:bound}, adds the per-site
+detections of \layerref{8}, and allows the operator to write rules that use both. It evaluates emitted and
+accrued signals. Because baselines and rules differ between sites, an approach that succeeds on one may fail
+on another. Where a site is heavily customised, contacting the operator is often the most reasonable course.
+
+\layer{15}{Workers Custom Code}
+
+A Worker can execute arbitrary logic at the edge, such as a decoy endpoint, a rate limit, or a custom
+challenge. The property that it observes is chosen by the operator, and no general approach exists.
+
+\subsection{Controls Aimed at AI Crawlers}
+
+\layer{16}{AI Crawler Policies}
+
+The single-click block introduced in July 2024 \cite{aindependence} has been extended to a set of policies
+for search, agent, and training traffic. Each category can be allowed, blocked, or blocked only on pages
+that carry advertisements. The documentation states that new domains allow all three by default
+\cite{aipolicies}, whereas a notice published by Cloudflare states that, from September 2026, new domains
+block agent and training traffic on pages with advertisements \cite{botslog}. Liu et al.\ found
+that the original option blocked 17 AI user agents and that, in October 2024, it was enabled on 5.7\% of
+the leading Cloudflare sites whose setting they could infer \cite{somesite}.
+
+The policy acts on a declaration, which may suggest that any client with a browser \code{User-Agent}
+passes. This is only partly correct. The policies also cover unverified bots that match them, and
+Cloudflare reports that its global model scores such crawlers as automated even when they disguise their
+\code{User-Agent} \cite{aindependence}. A client that omits the declaration therefore avoids this layer but
+remains subject to the others.
+
+Omitting the declaration also forfeits its advantages. In one measurement, about one site in five refused
+a declared agent that it would have served as a browser, but the fetcher of one vendor, which could be
+recognised by its published address, received 77\% of the pages that had refused the declaration alone
+\cite{cloaking}.
+
+\layer{17}{AI Labyrinth}
+
+AI Labyrinth \cite{labyrinth} is a trap. On sites that have enabled it, hidden \code{nofollow} links lead
+suspected scrapers into a series of generated pages. The scraper collects plausible but irrelevant text,
+and details of its visit are recorded and used on behalf of other customers who block AI bots
+\cite{labdocs}.
+
+The trap provides no feedback. Because it neither blocks nor challenges the client, a scraper may appear to
+function normally while it collects irrelevant material. Avoiding the trap depends on the conduct of the
+crawler, which should ignore \code{nofollow} and hidden links, construct its list of URLs from links that a
+person could see, and verify that the retrieved pages remain on topic.
+
+\subsection{Identity}
+
+\layer{18}{Web Bot Auth}
+
+Web Bot Auth, which Cloudflare proposed in May 2025 \cite{wbablog} and subsequently added to its
+verified-bots programme \cite{wbaverified}, verifies possession of a secret. An agent signs selected parts
+of each request with a private key, using HTTP Message Signatures \cite{rfc9421}, and publishes the
+corresponding public key, which the verifier must recognise. Emulation cannot substitute for the key. The
+mechanism nevertheless has several limitations.
+
+\emph{Enforcement.} An unsigned request is not refused on that ground alone and is assessed by the
+remaining layers. The mechanism acts as a barrier only on sites that require a signature. Such a site is
+expected to answer with status \code{403} and the header \code{Accept-Signature} \cite{wbadraft}.
+
+\emph{Standardisation.} The specification is still an IETF working-group draft \cite{wbadraft}, and
+Cloudflare's own deployment differs from it. The draft requires the \code{Signature-Agent} header to be in
+dictionary form,
+whereas the Cloudflare documentation expects a quoted string and states that the dictionary form will fail
+verification \cite{wbadocs}. An implementer must therefore choose the form that each verifier accepts.
+
+\emph{Meaning of a signature.} A valid signature demonstrates control of a key. According to the draft, it
+does not show that the agent is benign or that the request is authorised.
+
+\emph{Replay.} A signature cannot be forged without the key, but it can be replayed. One that covers only
+the authority component is valid for any path on the host until it expires. Cloudflare does not validate the
+\code{nonce} parameter and states that an expiry of one minute is often sufficient \cite{wbadocs}. The agent
+payment schemes of Visa and Mastercard, which build on the same mechanism, require a nonce for this reason
+\cite{payments}. This is an instance of the principle described in Section~\ref{sec:binding}: the key is
+bound to its holder, while an individual signature is bound only by the components that it covers.
+
+Support has since been added to AWS WAF for sites delivered through CloudFront \cite{awswaf} and to Akamai
+\cite{akamai}, and the Amazon AgentCore Browser can sign its requests as a preview feature
+\cite{agentcore}. Where a signature is required, registration is the only available route.
+
+\layer{19}{Cloudflare Access}
+
+Cloudflare Access places content behind an identity provider and can issue service tokens to automated
+systems \cite{access}. It is an authentication mechanism, and circumventing it without credentials would
+constitute unauthorised access. The only legitimate route is an account or a token granted by the operator.
+
+\section{Experimental Evidence}
 \label{sec:evidence}
 
-The first version of this paper argued from mechanism alone. The reference implementation
-\cite{repo} records measurements against real deployments, and this section reports what they do
-and do not support.
-
-\subsection{Method}
-
-The corpus is the set of 315 hosts in the source index of an open-source novel reader: fiction and
-comic sites of all sizes, in several languages. Each was requested once with the
-\code{requests} library and once with an impersonating transport. Both sent the same
-browser-style first-contact headers, so the comparison isolates the connection itself. One classifier labelled every
-response, and \emph{served} means a \code{200} that it did not recognise as a challenge or a
-redirect stub. Follow-up experiments used
-harder subsets: the browser comparisons ran on hosts that had served a challenge, and the referrer
-comparison on hosts that an earlier run had not retrieved, so their success rates should not be read
-as rates for the whole corpus. All data was collected between 29 July and 1
-August 2026, without a proxy unless stated. Paired comparisons use an exact sign test on the hosts
-where the two arms disagree.
+This section reports measurements made with the reference implementation that accompanies this paper, and
+the limits of what they support. The scripts and the recorded data are available in its repository
+\cite{repo}.
 
 \begin{table*}[t]
 \centering
 \footnotesize
-\caption{Paired measurements from the live corpus. ``Split'' counts the hosts where only the first
-  or only the second condition succeeded. The $p$ value is a two-sided exact sign test on that
-  split; it is omitted where the sample does not suit one.}
+\caption{Paired comparisons. \emph{Succeeded} gives the number of sites for the first and the second
+  condition. \emph{Split} gives the number of sites at which only the first, or only the second, succeeded, and $p$ is
+  the result of a two-sided exact sign test on that split.}
 \label{tab:evidence}
 \begin{tabularx}{\textwidth}{@{}l L r r r r@{}}
 \toprule
-\textbf{Layers} & \textbf{Condition compared} & \textbf{Hosts} & \textbf{Succeeded} & \textbf{Split} & $\boldsymbol{p}$ \\
+\textbf{Layers} & \textbf{Conditions compared} & \textbf{Sites} & \textbf{Succeeded} & \textbf{Split} & $\boldsymbol{p}$ \\
 \midrule
-2 to 5 & Browser transport profile, against a plain client                & 315 & 226 against 175 & 53 : 2 & $<10^{-12}$ \\
-2 to 5 & The same, on hosts behind Cloudflare                             & 162 & 122 against 83  & 39 : 0 & $<10^{-11}$ \\
-2 to 5 & Firefox profile, against Chrome profile                          & 150 & 85 against 81   & 4 : 0  & 0.13 \\
-6      & Headless Chrome with a corrected \code{User-Agent}, against headed & 46 & 28 against 27  & 1 : 0  & 1.00 \\
-6, 7   & Firefox with \code{navigator.webdriver} hidden, against visible  & 46  & 29 against 10   & 19 : 0 & $<10^{-5}$ \\
-6      & Container clock matching the address, against UTC                & 6   & 5 against 1     &        &  \\
-8      & First request with a referrer, against without                   & 85  & 42 against 38   & 4 : 0  & 0.13 \\
-1      & Served through a Tor exit                                        & 45  & 33              &        &  \\
+2 to 4 & Browser versus Python connection, both with Python headers        & 207 & 125 and 125 & 0 : 0  & 1.00 \\
+2 to 4 & Browser versus Python connection, both with browser headers       & 207 & 165 and 155 & 12 : 2 & 0.01 \\
+5      & Browser versus Python \code{User-Agent}, both with the Python connection       & 207 & 157 and 125 & 37 : 5 & $<10^{-6}$ \\
+5      & Invented versus Python \code{User-Agent}, both with the Python connection      & 207 & 168 and 125 & 44 : 1 & $<10^{-11}$ \\
+5      & Invented versus browser \code{User-Agent}, both with the Python connection     & 207 & 168 and 157 & 11 : 0 & $<0.001$ \\
+5      & Browser versus Python headers, both with the Python connection           & 207 & 155 and 125 & 34 : 4 & $<10^{-6}$ \\
+2 to 5 & Browser versus Python connection and headers                    & 207 & 165 and 125 & 44 : 4 & $<10^{-8}$ \\
+2 to 5 & Complete browser profile versus browser \code{User-Agent} only  & 207 & 165 and 157 & 10 : 2 & 0.04 \\
+2 to 5 & Complete browser profile versus invented \code{User-Agent} only & 207 & 165 and 168 & 3 : 6  & 0.51 \\
+2 to 5 & Firefox versus Chrome profile                             & 139 & 85 and 81   & 4 : 0  & 0.13 \\
+\addlinespace
+6      & Headless Chrome with a replaced \code{User-Agent} versus visible Chrome & 46  & 27 and 27   & 1 : 1  & 1.00 \\
+6, 7   & Firefox with \code{navigator.webdriver} hidden versus visible & 46 & 29 and 10   & 19 : 0 & $<10^{-5}$ \\
+7      & Minimal CDP client versus \code{nodriver}                         & 16  & 12 and 11   & 1 : 0  & 1.00 \\
+\addlinespace
+1      & Direct connection versus Tor exit                               & 45  & 37 and 37   & 1 : 1  & 1.00 \\
+8      & First request with versus without a referrer                      & 61  & 19 and 19   & 3 : 3  & 1.00 \\
 \bottomrule
 \end{tabularx}
 \end{table*}
 
+\subsection{Method}
+\label{sec:method}
+
+\paragraph{Main experiment.} Before any JavaScript is executed, a script differs from a browser in how it
+connects (Layers 2 to 4) and in the content of its headers (Layer 5). The experiment varied these two
+factors separately. Each site received one request from each of the following clients:
+
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item the Python \code{requests} library with its own connection behaviour and headers, including a
+  \code{User-Agent} that names the library;
+\item an impersonating client that connects as Chrome does but sends the headers of \code{requests};
+\item \code{requests} with only its \code{User-Agent} replaced by that of Chrome;
+\item \code{requests} with every header that the Chrome profile sends;
+\item the impersonating client in its normal configuration, which combines the connection behaviour and the
+  headers of Chrome;
+\item \code{requests} with only its \code{User-Agent} replaced by an invented application name,
+  \code{my-app/1.0}, which refers neither to a library nor to a browser;
+\item an unmodified installation of \code{requests}.
+\end{enumerate}
+
+The first six also carried the same referrer and fetch metadata, the headers in which a browser describes how
+a request was initiated. The \code{requests} library does not send these by default, and the last client was
+included in order to show whether they matter. The requests were sent in random order, with a short pause
+between them.
+
+\paragraph{Repetition.} The experiment was conducted twice, from two different network addresses whose type and
+reputation were not assessed. The first run included only the first five clients, and at about 60 sites the
+fourth of them could not decode the page that it received. The second run corrected this fault and is the one
+reported below. The first is used to examine whether the results can be reproduced.
+
+\paragraph{Sample.} The sample consists of the 315 fiction and comic sites listed by an open-source novel
+reader. The sites vary in size and are written in several languages. Of these, 47 answered none of the first
+five clients and 29 were parked domains or empty pages, which leaves 239 live sites, 138 of them behind
+Cloudflare. The results reported below are for the 207 sites that answered every request without a rate
+limit or a server error, of which 129 were behind Cloudflare. Including the other 32 sites does not
+materially change the effect of the \code{User-Agent}, and it changes the split for the connection alone
+from 0:0 to 2:1.
+
+\paragraph{Outcomes.} A site is counted as having \emph{served} the client if it returned status \code{200}
+with a page that was not a challenge, a parking page, or an empty shell. Comparisons are paired by site and
+use a two-sided exact sign test on the sites at which the two conditions disagree. Five sites appear to be
+expired domains at which some of the placeholder pages were counted as served; excluding these sites changes
+no total by more than three.
+
+\paragraph{Smaller experiments.} Each of the smaller experiments in Table~\ref{tab:evidence} tests a single
+claim, and the results should not be interpreted as rates for the whole sample. The browser comparisons were
+conducted on sites that had issued a challenge, and the referrer comparison on sites that had previously
+been difficult to retrieve. The comparison with Tor used a single exit and 45 sites behind Cloudflare that
+had previously served the browser profile directly. The requests sent through Tor carried no referrer or
+fetch metadata, whereas the direct requests did.
+
 \subsection{Findings}
+\label{sec:findings}
 
-\emph{The transport layers bind first, and one change clears them.} A browser profile gained 53
-hosts and lost 2 (Table~\ref{tab:evidence}). This is the clearest support for treating Layers 2 to
-5 as a single term. Choosing between browser families did not produce a significant difference.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.0231cm, y=1cm]
+  % Site counts out of 207, from livetest/header_control.json (sites that answered every request).
+  \node[font=\scriptsize\itshape, text=chartmuted, anchor=west, inner sep=0pt] at (-3.45cm,0.42)
+    {Connection};
+  \node[font=\scriptsize\itshape, text=chartmuted, anchor=west, inner sep=0pt] at (-1.97cm,0.42)
+    {Headers};
+  \foreach \row/\con/\hdr/\a/\b/\c in {0/Python/Python/125/43/39, 1/Browser/Python/125/43/39,
+      2/Python/{Browser name}/157/30/20, 3/Python/{Invented name}/168/23/16,
+      4/Python/Browser/155/34/18, 5/Browser/Browser/165/26/16} {
+    \pgfmathsetmacro{\y}{-0.62*\row}
+    \pgfmathsetmacro{\ab}{\a+\b}
+    \node[font=\scriptsize, text=chartink, anchor=west, inner sep=0pt] at (-3.45cm,\y) {\con};
+    \node[font=\scriptsize, text=chartink, anchor=west, inner sep=0pt] at (-1.97cm,\y) {\hdr};
+    \fill[chartone] ($(0,\y-0.21)$) rectangle ($(\a,\y+0.21)+(-0.03cm,0)$);
+    \fill[charttwo] ($(\a,\y-0.21)+(0.03cm,0)$) rectangle ($(\ab,\y+0.21)+(-0.03cm,0)$);
+    \fill[chartthree] ($(\ab,\y-0.21)+(0.03cm,0)$) rectangle (207,\y+0.21);
+    \node[font=\scriptsize\bfseries, text=white] at ($(0,\y)!0.5!(\a,\y)$) {\a};
+    \node[font=\scriptsize, text=chartink] at ($(\a,\y)!0.5!(\ab,\y)$) {\b};
+    \node[font=\scriptsize, text=chartink] at ($(\ab,\y)!0.5!(207,\y)$) {\c};
+  }
+  \foreach \x/\sw/\t in {-3.45/chartone/Served, -1.97/charttwo/Challenged, 0/chartthree/{Refused or other}} {
+    \fill[\sw] (\x cm,0.82) rectangle ++(0.17cm,0.17);
+    \node[font=\scriptsize, text=chartink, anchor=west, inner sep=2pt] at ($(\x cm,0.905)+(0.18cm,0)$) {\t};
+  }
+\end{tikzpicture}
+\caption{Responses of 207 live sites to six requests that differ only in the connection behaviour of the
+  client and the content of its headers. \emph{Browser name} and \emph{invented name} indicate that only the
+  \code{User-Agent} was replaced.}
+\label{fig:outcomes}
+\end{figure}
 
-\emph{What remains is mostly not a fingerprint.} Of the 89 hosts not served to the impersonated
-client, 24 presented a Cloudflare challenge and 6 a scoring block. The largest group, 34, returned
-a small page whose only content was a JavaScript redirect; the destination is written in the
-script, so following it needs no browser. Another 13 did not answer either client, and 12 gave
-some other answer.
+\emph{Effect of the \code{User-Agent}.} The Python client was served by 125 of the 207 sites (60\%).
+Replacing its \code{User-Agent} with that of Chrome, and nothing else, raised this number to 157 (76\%). Of
+the 37 sites gained, 21 had issued a challenge to the original client. Since the two requests differed only in
+that header and no JavaScript was executed, the difference can be attributed to it. The effect was clear
+behind Cloudflare, where the replacement gained 28 sites and lost two. At the 78 other sites it gained nine and
+lost three, which is not significant ($p = 0.15$). When sites that share a domain are treated as one group, the
+95\% confidence interval for the gain is 9 to 22 percentage points. Sending all of the browser's headers over
+the Python connection produced no further improvement (Figure~\ref{fig:outcomes}, Table~\ref{tab:evidence}).
 
-\emph{Address reputation was not the obstacle we found.} The classifier attributed no response, to
-either client, to Layer 1. Through a Tor exit, the kind of address usually described as reliably blocked, 33 of 45
-Cloudflare-fronted hosts served their content and 10 refused. The network-level emphasis common in
-practitioner advice is not borne out here.
+\emph{Library name or missing browser name.} The gain does not require the name of a browser. With the invented
+application name, the same client was served by 168 sites (81\%), about as many as served the complete browser
+profile. This name was also accepted by 11 sites that stopped the same client when it used the
+browser's name, and the reverse did not occur. In this sample, therefore, the check appears to reject the
+default name of a common library and not every client that fails to resemble a browser. The referrer and fetch
+metadata were not responsible for the outcome of the first client, because the unmodified installation was
+served by the same 125 sites.
 
-\emph{Hiding the window is not what gives a browser away.} Once the word \code{HeadlessChrome} was
-removed from its \code{User-Agent}, a headless Chrome cleared every challenged host that a headed
-one did.
+\emph{Effect of the connection.} When the headers were those of Python, a client that connected as Chrome
+does was served by exactly the same sites as one that connected as Python does. The 95\% upper limit for the
+proportion of sites affected is 1.8\%. When the headers were those of a browser, the browser's connection
+gained 12 sites and lost two, both of which appear to be expired domains. The first run gained the same 12
+sites, so the difference is unlikely to be due to chance variation in the replies. These sites appear to belong
+to only five operators, however, and the effect is not significant when it is counted by operator, even if the
+two expired domains are set aside ($p = 0.06$).
 
-\subsection{Limits}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Results of the two runs on the 194 sites that answered every request in both. The upper part gives
+  the number of sites that served each client. The lower part gives the sites gained and lost by the change
+  stated.}
+\label{tab:runs}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}L r r@{}}
+\toprule
+ & \textbf{First} & \textbf{Second} \\
+\midrule
+Python connection and headers          & 95  & 117 \\
+Browser connection, Python headers     & 95  & 117 \\
+Python connection, browser name        & 141 & 149 \\
+Python connection, browser headers     & 136 & 145 \\
+Browser connection and headers         & 148 & 157 \\
+\addlinespace
+Browser name in place of Python's      & 50 : 4 & 36 : 4 \\
+Browser connection, Python headers     & 0 : 0  & 0 : 0 \\
+Browser connection, browser headers    & 12 : 0 & 12 : 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-The corpus is one kind of site, reached from one connection, over four days. Few of its operators
-are likely to pay for enterprise protection, so Layers 14 and 18 are hardly represented, and the
-data predates any wide adoption of Precursor. The classifier is the author's own, and it cannot
-separate Layers 2 to 5 from one another. The results support the claim that emitted artifacts fall
-together to one faithful client. They are consistent with, but do not establish, the stronger
-claim that the emit/possess distinction predicts difficulty better than the alternatives; that
-would need a corpus where possess-reading layers are common.
+\emph{Reproducibility.} The results for the connection were identical in both runs, whereas the effect of the
+\code{User-Agent} was smaller in the second (Table~\ref{tab:runs}). The difference arises mainly from the
+client that names its library, which was challenged by 70 of the 194 sites in the first run and by 43 in the
+second. An earlier recording of the same sites with a similar client resembles the second run: on the 224 sites
+that answered on all three occasions, that client had been challenged by 37 sites, compared with 73 in the first
+run and 43 in the second. The two runs used different addresses, which is a plausible explanation. They also
+differed in the compression formats that the Python client offered and in the number of requests sent to each
+site, however, so the comparison does not isolate the address. The direction of the effect can be reproduced,
+but its size should not be generalised.
 
-Independent work points the same way. In a controlled study of seven AI browsing agents, browser
-fingerprints alone had limited power to tell apart agents that share a browser, while typing,
-scrolling, and pointer behaviour separated them from people and from each other \cite{fpagent}.
+\emph{Consistency with the model.} These results follow the pattern that a conjunction predicts. At most of
+the sites recovered by a better client, the \code{User-Agent} was the limiting check, and a client that
+fails this check gains nothing from an improved connection. The results do not show, however, that the
+connection and the headers are checked separately. Five sites served the Python connection when it carried only
+the browser's \code{User-Agent}, and served the complete browser profile, but challenged the Python connection
+when it sent all of the browser's headers. Four of them had done the same in the first run. This suggests that
+they compare the headers with the connection. A single score in which the \code{User-Agent} carries a large
+weight would also explain most of the results.
 
-\section{Reference Patterns by Scenario}
-\label{sec:patterns}
+\emph{Adverse effects of a browser profile.} Three sites returned the requested page to the Python client but
+challenged the complete browser profile. All three use Anubis, which by default challenges any client whose
+\code{User-Agent} contains the string ``Mozilla'' and admits others \cite{anubisdoc}. They also served the
+client with the invented name.
 
-Operational practice settles into a small number of patterns. The order in which to try them
-follows from the analysis above: the cheapest come first, and browser automation is a last resort
-(Figure~\ref{fig:choice}).
+\emph{Disguised refusals.} Seven sites answered the Python client with \code{404} or \code{406} and served the
+same URL to the browser profile. When a client uses the default name of a library, a response of ``not found''
+is therefore weak evidence that the page does not exist.
+
+\emph{Remaining failures.} Of the 42 sites that did not serve the full profile, 26 issued a challenge, eight
+refused the request, and eight returned a redirect, a parking page, or an empty page.
+
+\emph{Use of Tor.} In the comparison with Tor, 37 of the 45 sites served the client through a Tor exit and 37
+served it directly. An earlier recording on a different set of 45 sites gave 33 and 37 respectively. These
+results do not show that the use of Tor has no effect, but they do show that Tor is not reliably blocked.
+
+\emph{Effect of other individual values.} With its original \code{User-Agent}, headless Chrome cleared none
+of eight challenges, whereas a visible instance cleared six. Once the \code{User-Agent} had been replaced, the
+two cleared the same number of sites. This agrees with the finding of Gundelach et al.\ that signals at the
+header level explain most of the blocks specific to headless Chromium \cite{gundelach}. Firefox cleared nearly
+three times as many sites when \code{navigator.webdriver} was hidden. Neither the choice between the Firefox
+and Chrome profiles nor the presence of a referrer made a significant difference.
+
+\subsection{Limitations}
+\label{sec:limits}
+
+\emph{Scope.} The sample represents one kind of site, reached from two addresses. Few of the sites are
+likely to pay for enterprise protection, and \layerref{14} and \layerref{18} are consequently almost absent
+from the sample. Where Bot Management is in use, the connection and behavioural checks may be limiting more
+often than they were here.
+
+\emph{Depth.} The main experiment requested only landing pages. A study from 2026 found that refusals of
+standard automation increase beyond the landing page \cite{beyondlanding}. The proportions reported here are
+therefore probably higher than a full crawl would achieve.
+
+\emph{Client names.} Only one invented name was tested, only in the second run, and always together with the
+referrer and fetch metadata of a browser. A name that contains the word ``bot'', that belongs to a known
+crawler, or that is sent without those headers may be treated differently.
+
+\emph{Decoding.} In the first run, the results for the Python connection with browser headers rest, at the sites
+where the page could not be decoded, on the status, headers, and size of the reply. One challenge that had been
+counted as a served page has been reclassified.
+
+\emph{Resolution.} The classifier has not been validated independently. The main experiment cannot distinguish the
+effects of Layers 2, 3, and 4 from one another. The smaller experiments cannot exclude moderate effects. For
+example, where 27 of 46 sites were cleared, the 95\% confidence interval for the rate extends from 44\% to
+72\%. No correction was made for the number of comparisons, so values of $p$ near 0.05 are weak evidence.
+
+\emph{Untested claims.} The results concern emitted artefacts and the conjunction. They do not test the claims
+about accrued state and secrets, which rest on other studies and on the construction of the mechanisms.
+
+\section{Practical Recommendations}
+\label{sec:practice}
+
+\subsection{Order of Approach}
+
+The analysis suggests that the available approaches should be attempted in order of increasing cost
+(Figure~\ref{fig:choice}). An official interface or an archived copy usually avoids the protection applied to
+the site's pages, and a JSON interface often removes the need for a browser.
 
 \begin{figure}[t]
 \centering
@@ -833,12 +1152,12 @@ follows from the analysis above: the cheapest come first, and browser automation
   \node[ask] (a) {Official API,\\feed, or export?};
   \node[ask, below=of a] (b) {Is an archived\\copy enough?};
   \node[ask, below=of b] (c) {JSON behind\\the page?};
-  \node[ask, below=of c] (d) {Serves a\\challenge?};
+  \node[ask, below=of c] (d) {Challenged with a\\browser profile?};
   \node[ask, below=of d] (e) {Does a browser\\clear it?};
   \node[end, fill=good, right=0.75cm of a] (ra) {Use it};
   \node[end, fill=good, right=0.75cm of b] (rb) {Fetch from\\the archive};
   \node[end, fill=good, right=0.75cm of c] (rc) {Request the\\JSON directly};
-  \node[end, fill=emit, right=0.75cm of d] (rd) {Impersonating\\HTTP client};
+  \node[end, fill=emit, right=0.75cm of d] (rd) {Stay with the\\HTTP client};
   \node[end, fill=caution, right=0.75cm of e] (re) {Reuse clearance\\on one identity};
   \node[end, fill=stop, below=0.5cm of e] (rf) {Ask permission, use a\\managed service, or stop};
   \foreach \q/\r/\w in {a/ra/yes, b/rb/yes, c/rc/yes, d/rd/no, e/re/yes}
@@ -846,65 +1165,51 @@ follows from the analysis above: the cheapest come first, and browser automation
   \foreach \q/\r/\w in {a/b/no, b/c/no, c/d/no, d/e/yes, e/rf/no}
     \draw[flow] (\q) -- node[tag, right] {\w} (\r);
 \end{tikzpicture}
-\caption{Choosing an approach, ordered by cost. The first three outcomes avoid the live protection
-  stack entirely, and a browser is reserved for genuine JavaScript challenges.}
+\caption{Selection of an approach in order of increasing cost. A browser is reserved for challenges that
+  remain when a current profile is used.}
 \label{fig:choice}
 \end{figure}
 
-\subsection{Check the Archive First}
-
-The cheapest way past a protected site is often not to touch it. The Internet Archive's Wayback
-Machine serves snapshots from \code{web.archive.org}, usually as static HTML, with a historical
-dimension that the live site cannot offer \cite{cdx}. The drawbacks are staleness and
-incompleteness, and the archive applies rate limits of its own. The CDX API lists what is
-archived, and the \code{id\_} suffix returns the raw capture without the toolbar:
+\paragraph{The archive.} The content of a protected site can often be obtained without visiting it. The
+Wayback Machine serves snapshots, usually as static HTML, and provides historical versions that the live site
+no longer offers. The snapshots may be outdated or incomplete, and the archive applies rate limits of its own.
+Its CDX API lists the available captures \cite{cdx}, a negative \code{limit} selects the most recent ones, and
+the \code{id\_} suffix returns the original page without the archive's toolbar:
 
 \noindent\begin{minipage}{\columnwidth}
 \begin{lstlisting}
 import requests
 
 CDX = "https://web.archive.org/cdx/search/cdx"
+WEB = "https://web.archive.org/web"
 
-def captures(url, since):
+def latest(url):
     params = {
-        "url": url,
-        "from": since,
-        "output": "json",
-        "filter": "statuscode:200",
-        "collapse": "digest",
-        "limit": 200,
+        "url": url, "filter": "statuscode:200",
+        "output": "json", "limit": -1,
     }
     r = requests.get(CDX, params=params,
                      timeout=60)
     r.raise_for_status()
-    return r.json()[1:]
-
-def raw(ts, url):
-    base = "https://web.archive.org/web"
-    r = requests.get(f"{base}/{ts}id_/{url}",
+    ts = r.json()[-1][1]
+    r = requests.get(f"{WEB}/{ts}id_/{url}",
                      timeout=60)
     r.raise_for_status()
     return r.text
 \end{lstlisting}
 \end{minipage}
 
-Rows arrive oldest first, so the last one is the newest capture only when fewer than \code{limit}
-came back; move \code{since} forward otherwise. A negative \code{limit} is documented as the last
-$N$ rows, but we found it returns nothing once a filter is applied.
+\paragraph{The site's own API.} Many applications load their data from a JSON API. Requesting this interface
+directly often removes the need for a browser and is less affected by changes to the design of the page. Such an
+interface is not exempt from protection, however. A challenge can be returned in response to any request and is
+always sent as \code{text/html} \cite{detect}, so the content type should be checked before the response is
+parsed.
 
-\subsection{Look for the Underlying API}
+\subsection{The Baseline Client}
 
-Many applications fetch their data from a JSON API that is separate from the page. Finding the
-call in the browser's network panel and requesting it directly often removes the need for browser
-automation, and it survives a redesign of the page. An API is not automatically exempt from
-protection. A challenge can be served to any request, and it is always sent as \code{text/html}
-whatever was asked for \cite{detect}, so check the content type before parsing.
-
-\subsection{The Baseline HTTP Stack}
-
-For sites that serve no challenge, the baseline is enough: one session, one profile, one address,
-and the headers left to the profile. A proxy is worth adding when there is evidence that the
-address is the problem, not before.
+For most sites in our sample a simple configuration was sufficient. It consists of one session, one current
+profile, one address, and the headers supplied by the profile. A proxy should be added only when there is
+evidence that the address is the cause of a refusal.
 
 \begin{lstlisting}
 from curl_cffi import requests
@@ -917,13 +1222,19 @@ if r.headers.get("cf-mitigated") == "challenge":
 print(r.status_code, len(r.text))
 \end{lstlisting}
 
-\subsection{Solve Once, Reuse While It Lasts}
+Imitation may not be necessary. In our sample, a client that merely replaced the default name of its library
+with an application name was served about as often as the complete profile (Section~\ref{sec:findings}). A client that
+has no reason to resemble a browser can therefore begin with a descriptive name of its own and adopt a profile
+only where that name is refused.
 
-For challenged sites, a real browser passes the challenge and later requests continue under the
-same address, \code{User-Agent}, and TLS fingerprint. Most failures of this pattern come from
-letting one of the three drift. The reference implementation holds them together and reports which
-layer is binding:
+\subsection{Reuse of Clearance}
 
+Where a site continues to issue a challenge, a browser may be able to clear it, and subsequent requests can then
+continue under the same address, \code{User-Agent}, and TLS profile. A change in any of the three may invalidate
+the clearance. The reference implementation keeps them together and reports which layer is limiting, which its
+output calls the binding layer:
+
+\noindent\begin{minipage}{\columnwidth}
 \begin{lstlisting}
 from scraper import (
     CdpSolver, Scraper, ScraperConfig,
@@ -934,192 +1245,298 @@ with Scraper(origin=url, config=config) as s:
     soup = s.get_soup(url)
     print(s.explain(url))
 \end{lstlisting}
+\end{minipage}
 
-Two details are easy to get wrong when building this by hand. Chrome rejects a
-\code{-{}-proxy-server} value that contains a username and password, so an authenticated proxy
-needs another route. And a clearance must be dropped when the site refuses it, not when its cookie
-expires: as Section~\ref{sec:l9} describes, the date on the cookie is only an upper limit.
+A clearance should be discarded as soon as the site refuses it, whatever the expiry date of its cookie. In our
+test, the cookie carried an expiry date one year in the future, although the documented default validity is 30
+minutes, and session verification (\layerref{8}) can end it earlier still.
 
-\subsection{Targets with Tuned Bot Management}
+\subsection{Interpretation of Refusals}
 
-Against a zone where Bot Management is actively tuned, maintaining a bespoke client becomes a
-continuous engineering cost. A managed scraping service is frequently cheaper than the time it
-would take, and asking the operator for access is cheaper still. The rational minimum otherwise is
-everything above at once: a single held address, a current profile, a persistent browser profile,
-irregular pacing, and very low concurrency.
-
-\subsection{Reading a Refusal}
-
-A status code alone does not say what to do. The conventional table, in which a \code{403} rotates
-the address, is wrong more often than it is right: rotation discards an identity that may have
-been fine, along with any clearance and history attached to it. Table~\ref{tab:refusal} maps
-responses to the layer they implicate.
+A status code does not by itself indicate the appropriate response. Changing the address after every \code{403}
+discards an identity that may have been acceptable, together with its clearance and history.
+Table~\ref{tab:refusal} relates common responses to the layers that they implicate.
 
 \begin{table}[t]
 \centering
 \footnotesize
-\caption{What a refusal implicates, and the first thing to try.}
+\caption{Common responses, their likely meaning, and the first action to take.}
 \label{tab:refusal}
 \setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.35cm} L L@{}}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.42cm} L L@{}}
 \toprule
-\textbf{Response} & \textbf{Meaning} & \textbf{First response} \\
+\textbf{Response} & \textbf{Meaning} & \textbf{First action} \\
 \midrule
-Header \code{cf-mitigated} & Challenge page \cite{detect} & Browser, same identity \\
-\code{200}, tiny body & Redirect stub or challenge & Read it before parsing \\
-\code{403}, no code & Score or operator rule & Check the profile first \\
-\code{1006} to \code{1009} & Address or country banned & Another address, or stop \\
-\code{1010} & Browser signature refused \cite{e1010} & Fix headers and \code{User-Agent} \\
-\code{1020} & A security rule matched \cite{e1020} & Find out which; do not assume the address \\
-\code{429}, \code{1015} & Rate limit \cite{e1015} & Slow down, keep the address \\
-\code{401}, asks for a signature & Layer 18 & Register, or stop \\
-\code{503} & Usually the origin itself & Retry later \\
+Header \code{cf-mitigated} & Challenge page \cite{detect} & Try a current profile, then a browser \\
+\code{200}, very small body & Challenge, redirect, or parked domain & Inspect it before parsing \\
+\code{403}, no code & Score or operator rule & Use a current profile \\
+\code{403} with header \code{Accept-Signature} & \layerref{18} \cite{wbadraft} & Register, or stop \\
+\code{404} or \code{406} to the default name of a library & Possibly a disguised refusal & Repeat with another name or a browser profile \\
+\code{1006} to \code{1009} & Address or country banned & Stop, or use another address \\
+\code{1010} & Client signature refused \cite{e1010} & Send a descriptive \code{User-Agent} \\
+\code{1020} & Blocked by a security feature \cite{e1020} & Report the Ray ID to the operator \\
+\code{429}, \code{1015} & Rate limit \cite{e1015} & Reduce the rate and keep the address \\
+\code{503} & Usually a fault at the origin & Retry later \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Error \code{1010} deserves a note, because it is often read as detection of the automation channel.
-Cloudflare documents it as a ban based on the browser's signature. The one cause it names is
-Browser Integrity Check, which examines request headers and objects to a missing or non-standard
-\code{User-Agent} \cite{bic,e1010}. That is a matter for Layers 2 to 5, not for the browser that
-Layer 7 would suggest.
+Error \code{1010} is often interpreted as detection of the automation channel. Cloudflare documents it as a ban
+based on the browser's signature and refers to Browser Integrity Check, which examines request headers. Its advice
+to automated clients is to send a \code{User-Agent} that describes the application, and it states that they do not
+need to impersonate a browser \cite{bic,e1010}. The error therefore concerns \layerref{5} and does not indicate
+detection at \layerref{7}.
 
-\section{Techniques That No Longer Work}
+\subsection{Obsolete Techniques}
 \label{sec:dead}
 
-Several once-standard techniques are now detected reliably or are structurally inadequate, and
-each failure traces back to a specific layer.
+The following techniques are no longer effective or are counterproductive.
 
 \begin{itemize}
 \setlength{\itemsep}{1pt}
-\item \emph{Solving the challenge in Python.} Libraries in the style of \code{cloudscraper} have
-  fallen behind repeated changes to the challenge format, and cannot run what Layer 6 measures.
-\item \emph{Raw \code{requests} or \code{httpx}.} The wrong TLS signature, HTTP/2 frames, and
-  header order (Layers 2 to 5).
-\item \emph{Pinned impersonation profiles.} Anomalous in their own right once the browser they copy
-  is out of use (Layer 3).
-\item \emph{Randomising ciphers or headers.} This produces a fingerprint that belongs to no browser
-  and changes under any clearance bound to it.
-\item \emph{The \code{playwright-extra} stealth plugin.} Unmaintained since 2024 (Layer 6).
-\item \emph{Rotating proxies on a timer.} This breaks clearance reuse and resets the history that
-  Layer 8 reads.
-\item \emph{Reusing Turnstile tokens.} They are single-use by design (Layer 10).
-\item \emph{Refreshing to reset suspicion.} Session verification persists across reloads (Layer 8).
+\item \emph{Solving the challenge in Python.} Libraries modelled on \code{cloudscraper} have not kept pace with
+  changes to the challenge and cannot produce the properties measured at \layerref{6}.
+\item \emph{Pinned profiles.} A pinned profile becomes anomalous once the browser that it copies is no longer in
+  general use (\layerref{3}).
+\item \emph{Randomised ciphers or headers.} The result corresponds to no real browser and alters the identity to
+  which any clearance is bound.
+\item \emph{Rotation of proxies at fixed intervals.} Rotation prevents the reuse of a clearance and discards the
+  history observed at \layerref{8}.
+\item \emph{Reuse of Turnstile tokens.} Each token is intended for a single use (\layerref{10}).
+\item \emph{Reloading the page to reset suspicion.} Session verification persists across reloads
+  (\layerref{8}).
+\item \emph{The stealth plugin of \code{playwright-extra}.} The plugin has received no commits since March 2023.
 \end{itemize}
 
-FlareSolverr is still maintained, but its results depend heavily on the browser and address behind
-it.
+\subsection{Recommendations for Site Operators}
+
+The model also yields recommendations for those who operate protected sites.
+
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \emph{Reliance on client names.} In our sample the \code{User-Agent} was the check that determined the
+  outcome most often. It is also the easiest to satisfy, because an invented name was usually accepted, and it
+  mainly excludes clients that have kept the default name of their library.
+\item \emph{Redundant checks.} A check that observes the same property as an existing one stops few additional
+  bots and may still exclude legitimate visitors (Section~\ref{sec:effort}).
+\item \emph{Binding of sessions and clearances.} A session or clearance that is valid from any location can be
+  transferred. One that is tied to a device key or to continued behaviour has less value to a purchaser.
+\item \emph{Effect on legitimate visitors.} The cost of address and consistency checks falls on users of shared
+  mobile addresses, Tor, and uncommon browsers.
+\item \emph{A sanctioned route.} A feed, an export, or a policy for signed agents gives well-behaved clients a
+  reason to identify themselves. Clients have no incentive to do so if identification leads only to refusal.
+\item \emph{Clarity of refusals.} A refusal presented as ``not found'' misleads compliant clients and complicates
+  diagnosis for both parties.
+\end{itemize}
 
 \section{Legal and Ethical Considerations}
 \label{sec:legal}
 
-The ability to circumvent a technical control is not a legal entitlement to do so. This section
-summarises public reporting on the principal decisions; it is not legal advice.
+The technical ability to pass a control does not confer a legal right to do so. This section summarises public
+reporting on the principal decisions and does not constitute legal advice.
 
-\paragraph{Unauthorised access.} Computer-misuse statutes, including the CFAA in the United States
-and the Computer Misuse Act in the United Kingdom, may attach risk where access circumvents a
-protection measure. In \emph{hiQ Labs v. LinkedIn} the Ninth Circuit found it likely that the CFAA
-does not reach data open to the public \cite{hiq}. That ruling is often cited as if it settled the
-matter in hiQ's favour. It did not. The district court later found that hiQ had breached
-LinkedIn's user agreement, and the case ended in December 2022 with a \$500{,}000 consent judgment
-and a permanent injunction against hiQ \cite{hiqend}. In August 2026 the same circuit vacated an
-injunction against Perplexity's shopping agent, holding that it was the user, not the developer of
-the agent, who accessed Amazon's computers. The ruling was preliminary and tied to how that agent
-worked, and it left contract and tort claims open \cite{amazon}.
+\paragraph{Unauthorised access.} Computer-misuse statutes, including the Computer Fraud and Abuse Act (CFAA) in
+the United States and the Computer Misuse Act in the United Kingdom, may create liability where a protection
+measure is bypassed in order to obtain access. In \emph{hiQ Labs v. LinkedIn}, the Ninth Circuit found it likely
+that the CFAA does not extend to data that is open to the public \cite{hiq}. The decision is often cited as having
+resolved the case in favour of hiQ, which is incorrect. The district court subsequently found that hiQ had breached
+LinkedIn's user agreement, and the case ended in December 2022 with a consent judgment of \$500{,}000 and a
+permanent injunction against hiQ \cite{hiqend}. In August 2026 the same circuit vacated a preliminary injunction
+against Perplexity's shopping agent. It considered Amazon unlikely to show that the developer of the agent, as
+opposed to its user, had accessed Amazon's computers \cite{amazon}. The ruling was confined to the facts before the
+court, which later declined to rehear the case \cite{enbanc}.
 
-\paragraph{Circumvention.} Copyright law has a separate prohibition on circumventing technical
-measures, Section 1201 of the DMCA. Google relied on it against a company that scrapes its search
-results. The court dismissed the claims in July 2026 and again in November, for reasons that
-turned on the protected work and the copyright owner's authority, not on whether the conduct was
-acceptable, and Google withdrew the case in December without prejudice \cite{serpapi}. The
-question of whether defeating a bot challenge is circumvention in this sense therefore remains
-open.
+\paragraph{Circumvention.} Section 1201 of the Digital Millennium Copyright Act (DMCA) separately prohibits the
+circumvention of technical measures that protect copyrighted works. Google relied on this provision in an action
+against SerpApi, a company that scrapes its search results. The court considered circumvention adequately alleged but
+dismissed the claims on grounds that concerned the protected works and the authority of the copyright owner
+\cite{serpapidismiss}. Google withdrew the case in December 2026 \cite{serpapi}. In a related action, another court
+allowed Reddit to proceed with claims that SerpApi had circumvented the same system, which relies on JavaScript
+challenges and CAPTCHAs \cite{reddit}. These decisions concern the pleadings. We found no final judgment on whether
+passing a bot challenge constitutes circumvention.
 
-\paragraph{Contract, tort, and data protection.} Many sites prohibit automated access in their
-terms, and as \emph{hiQ} shows, that can carry liability even for public content. Scraping can
-become tortious if its volume impairs a server's ability to serve others. Where the data includes
-personal information, regimes such as the GDPR and the CCPA govern its storage and processing.
+\paragraph{Contract, tort, and data protection.} Many sites prohibit automated access in their terms of use, and
+\emph{hiQ} shows that a breach of those terms can create liability even where the content is public. Two later
+decisions of a district court favoured the scraper. In \emph{Meta v. Bright Data}, the terms were held not to cover the
+collection of public data while logged out \cite{meta}, and in \emph{X Corp. v. Bright Data}, claims based on the terms
+were dismissed because they conflicted with copyright law \cite{xcorp}. Scraping may also be tortious if its volume
+impairs the operation of a server. Where the data includes personal information, its storage and use are governed by
+regimes such as the GDPR and the CCPA.
 
-\paragraph{Conduct.} While \code{robots.txt} is not generally binding, respecting it is an
-established norm that is weighed in assessments of intent. Compliance is measurably uneven: a
-study of 130 self-declared bots found that they comply less as directives become stricter, and
-that AI search crawlers rarely check the file at all \cite{robots}. Behaviour of that kind is part
-of why the defences described here exist. The origin of an address matters too. In January 2026
-Google disrupted IPIDEA, one of the largest residential-proxy networks, saying that devices had
-been enrolled without their owners' knowledge \cite{ipidea}. Anyone renting residential addresses
-should be able to say where they come from.
+\paragraph{Conduct.} A \code{robots.txt} file is generally not legally binding, but compliance with it is an
+established norm. Observance is uneven: a study of 130 self-declared bots found that compliance decreases as
+directives become stricter and that AI search crawlers rarely check the file \cite{robots}. Such behaviour is one
+reason for the existence of the defences described in this paper.
 
-The techniques described here are documented for the legitimate collection of public data. Where
-an official API exists, it should be preferred, because it is faster, more stable, and legally
-clearer.
+The origin of an address is also relevant. A study of residential-proxy services published in 2019 found that many
+of their hosts were likely to have been compromised, whatever the providers stated about consent \cite{resevil}. In
+January 2026 Google disrupted IPIDEA, one of the largest networks of this kind, and reported that some applications
+enrolled the devices of their users without clear disclosure \cite{ipidea}. Those who rent residential addresses should
+be able to establish their provenance.
+
+The techniques described in this paper are intended for the legitimate collection of public data. An official source
+should be preferred where one exists, because it is generally faster, more stable, and legally clearer.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Comparison with the conventional division.} The usual division into network and browser checks predicts
+that the former are easy to satisfy and the latter difficult. Two observations are inconsistent with this
+prediction. The \code{HeadlessChrome} string and the \code{navigator.webdriver} flag both originate in the browser,
+yet a single change removed most of the effect of each. Address reputation is a property of the network, yet no
+change to the client affects it. This evidence is only suggestive, because the examples were selected after the
+results were known.
+
+\paragraph{Limits of the explanation.} The model describes how difficult a check is to satisfy, and it does not
+predict which checks a given site relies on. Our own expectation was incorrect in this respect, since we assumed the
+connection fingerprint to be decisive until it was varied separately.
+
+\paragraph{Testable predictions.} The following predictions could be refuted by further measurement.
+
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item In other samples, a browser's connection fingerprint alone should not help a client that is refused because of
+  its name.
+\item A client that replaces the default name of its library with a descriptive name of its own should be served about
+  as often as one that uses the name of a browser.
+\item On a site where session verification is enforced, a client that clears a challenge and then generates no
+  interaction should lose its clearance before the configured time.
+\item Trust that is not bound to its holder should come to be traded, and binding it should reduce its price.
+\end{itemize}
+
+\paragraph{Outlook.} Several developments during 2026 are consistent with the direction that the model suggests.
+Challenge clearance can now be withdrawn on the basis of behaviour, request signing is being standardised, and Chrome
+has begun to bind login sessions to keys held in hardware \cite{dbsc}. The last of these protects accounts and is not a
+bot check, but it applies the same principle to a cookie. A further line of work examines whether a client could prove
+a useful property, such as good standing or remaining quota, without revealing its identity, by means of anonymous
+credentials based on Privacy Pass \cite{rfc9576,pastbots}. If this approach succeeds, sites may be able to assess the
+conduct of a visitor without having to determine whether the visitor is a person.
 
 \section{Conclusion}
 
-Modern bot protection is a composite of many layers, and Eq.~\eqref{eq:bound} captures the
-asymmetry at its centre: an adversary must raise the minimum across all active layers, whereas a
-defender need add only one that is close to impassable. The emit/possess distinction then
-indicates where durable resistance comes from. The transport layers attract the most attention
-from practitioners, yet they are the shallowest, because they read artifacts that a faithful
-imitator can reproduce and because they fall together. The corpus shows exactly that: changing
-the client's connection profile, and nothing else, recovered 53 of the 140 hosts that had not
-served a plain one.
+Admission to a protected site is a conjunction, and the detector that a client is most likely to fail therefore limits
+the benefit of every other improvement. In our sample, the limiting detector was most often the default name of a
+library in the \code{User-Agent} header. Of the 82 sites that had not served the Python client, 44 were gained by
+replacing this name with an invented one, and 44 by a complete browser profile, whereas changing the connection alone
+gained none.
 
-The first version of this paper predicted that the centre of gravity would shift toward properties
-that cannot be emitted on demand. Three developments since then fit the prediction. Challenge
-clearance, until recently a cookie to be earned once, can now be withdrawn on behaviour. Request
-signing has moved into an IETF working group. And Chrome has begun to bind login sessions to
-hardware-held keys that cannot be exported from the machine \cite{dbsc}; this protects accounts
-and is not a bot check, but it is the same idea applied to the cookie. A further line of work asks
-whether a client could prove something useful, such as good standing or remaining quota, without
-revealing who it is, using anonymous credentials built on Privacy Pass \cite{rfc9576,pastbots}.
-If that succeeds, the relevant question will no longer be whether a visitor is a person, but
-whether it can show that it behaves.
+The durability of a detector depends on the property that it observes. Emitted artefacts can be copied, whether they
+consist of a name or of a TLS handshake. Accrued state costs time or money, but it is effective only if it is bound to
+the party that earned it. A secret is of no use unless the verifier recognises its holder.
 
-The practical order of operations follows. Use an official source if there is one, then the
-archive, then the site's own API; let an impersonating client handle the transport layers
-together; turn to a browser only for a genuine challenge; and treat a mandated signature and a
-login as limits to respect rather than obstacles to defeat.
+For those who collect public data, these results suggest an order of work. An official source should be used where one
+exists, followed by the archive and then by the site's own API. A descriptive client name is worth trying before
+imitation. Where imitation is needed, one client should handle the connection and the headers together, and a browser
+should be used only for challenges that remain. Required signatures and logins should
+be treated as limits to be respected. For those who operate sites, effort is better directed towards binding, and towards
+a sanctioned route for declared clients, than towards a name that any client can change.
 
 \appendix
 \section*{Changes in This Revision}
 \addcontentsline{toc}{section}{Changes in This Revision}
 
-The paper was first issued in June 2026. The \revisiondate{} revision makes these corrections and
-additions.
+This paper was first issued in June 2026. The \revisiondate{} revision reorganises and rewords it and adds the review of
+related work and the experimental evidence. The following claims of the first version have been withdrawn or corrected:
 
 \begin{itemize}
 \setlength{\itemsep}{1pt}
-\item Added the live-corpus measurements of Section~\ref{sec:evidence}.
-\item Layer 1: withdrew the claim that Tor addresses are reliably blocked.
-\item Layer 2: corrected the reason JA4 replaced JA3, and withdrew the claim that repeating one
-  captured \code{ClientHello} is enough to imitate Chrome.
-\item Layer 6: replaced a WebRTC flag that Chrome does not have.
-\item Layer 7: recorded the 2025 loss of the classic CDP signal, and corrected the description of
-  \code{nodriver}.
-\item Layers 8 and 9: added continuous session verification and its effect on clearance reuse.
-\item Layer 10: corrected the claim that Turnstile tokens can be reused.
-\item Layers 11 and 16: corrected the claims that Bot Fight Mode is purely heuristic and that the
-  AI crawler block is avoided by changing the \code{User-Agent}.
-\item Layer 18: updated to the working-group draft, with its limits.
-\item Replaced the status-code advice, including the reading of error \code{1010}.
-\item Rewrote the legal section, including the outcome of \emph{hiQ v. LinkedIn}.
-\item Corrected several references, including the authorship of \code{curl\_cffi} and
-  \code{curl-impersonate}.
+\item that improving any layer other than the weakest is wasted (Section~\ref{sec:effort});
+\item that Layers 2 to 5 behave as a single detector (Section~\ref{sec:findings});
+\item that Tor addresses are reliably blocked (\layerref{1});
+\item that repeating one captured \code{ClientHello} is sufficient to imitate Chrome (\layerref{2});
+\item that Turnstile tokens can be reused (\layerref{10});
+\item that Bot Fight Mode is purely heuristic (\layerref{11}), and that the AI crawler block can be avoided by changing
+  the \code{User-Agent} (\layerref{16});
+\item that error \code{1010} indicates detection of the automation channel (Table~\ref{tab:refusal}).
 \end{itemize}
 
-Product behaviour is cited to vendor documentation as it read in \revisiondate. The 2026 court
-matters are cited to law-firm and press reports, not to the dockets.
+Several related studies are cited as arXiv preprints and may not have undergone peer review. Some of the court decisions
+are cited to reports by law firms and the press.
 
 \begin{thebibliography}{99}
 \footnotesize
 \raggedright
-\setlength{\itemsep}{1pt}
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{1.2pt}
 
 \bibitem{radar} Cloudflare. \emph{A Year in Milliseconds: 2026 Radar Year in Review}. 16 December
   2026. \url{https://blog.cloudflare.com/radar-2026-year-in-review/}
 
+\bibitem{azad} B. A. Azad, O. Starov, P. Laperdrix, and N. Nikiforakis. Web Runner 2049: Evaluating
+  Third-Party Anti-bot Services. In \emph{DIMVA 2020}, LNCS 12223, pages 135 to 159. Springer, 2020.
+  \url{https://doi.org/10.1007/978-3-030-52683-2_7}
+
+\bibitem{gundelach} R. Gundelach, M. M\"uhlhauser, and D. Herrmann. Detecting Bot Detection:
+  Prevalence, Techniques, and Implications for Web Measurement Research. In \emph{Availability, Reliability
+  and Security}, LNCS, pages 275 to 296. Springer, 2026. \url{https://doi.org/10.1007/978-3-032-36874-4_14}
+
+\bibitem{cloaking} M. Chen, Z. Chen, and F. Karray. \emph{Agent-Targeted Cloaking on the Web}.
+  arXiv:2611.38549, 2026. \url{https://arxiv.org/abs/2611.38549}
+
+\bibitem{goodbot} X. Li, B. A. Azad, A. Rahmati, and N. Nikiforakis. Good Bot, Bad Bot:
+  Characterizing Automated Browsing Activity. In \emph{IEEE Symposium on Security and Privacy},
+  pages 1589 to 1605, 2021. \url{https://doi.org/10.1109/SP40001.2021.00079}
+
+\bibitem{fpagent} E. Wang, Z. Shafiq, and Y. Vekaria. \emph{FP-Agent: Fingerprinting AI Browsing
+  Agents}. arXiv:2605.01247, 2026. \url{https://arxiv.org/abs/2605.01247}
+
+\bibitem{kang} D. Kang, H. Jeong, J. Sheffey, P. Datta, and A. Houmansadr. \emph{Whose Agent Are You? Multi-Layer Fingerprinting and Attribution of
+  Autonomous Web Agents}. arXiv:2606.20910, 2026. \url{https://arxiv.org/abs/2606.20910}
+
+\bibitem{llmbot} I. Fayolle, S. Bouhenniche, S. P\'elissier, P. Laperdrix, C. Maurice, and
+  W. Rudametkin. \emph{On the Internet, Nobody Knows You're an LLM Bot: Unmasking Web
+  Agents with Multi-Layer Fingerprinting}. arXiv:2606.30119, 2026.
+  \url{https://arxiv.org/abs/2606.30119}
+
+\bibitem{parrot} A. Houmansadr, C. Brubaker, and V. Shmatikov. The Parrot Is Dead: Observing
+  Unobservable Network Communications. In \emph{IEEE Symposium on Security and Privacy}, pages 65
+  to 79, 2013. \url{https://doi.org/10.1109/SP.2013.14}
+
+\bibitem{frolov} S. Frolov and E. Wustrow. The Use of TLS in Censorship Circumvention. In
+  \emph{NDSS Symposium}, 2019. \url{https://doi.org/10.14722/ndss.2019.23511}
+
+\bibitem{jarad} G. Jarad and K. Bicakci. \emph{When Handshakes Tell the Truth: Detecting Web Bad Bots via TLS
+  Fingerprints}. arXiv:2602.09606, 2026. \url{https://arxiv.org/abs/2602.09606}
+
+\bibitem{acien} A. Acien, A. Morales, J. Fierrez, and R. Vera-Rodriguez. BeCAPTCHA-Mouse: Synthetic
+  Mouse Trajectories and Improved Bot Detection. \emph{Pattern Recognition} 127, article 108643, 2022.
+  \url{https://doi.org/10.1016/j.patcog.2022.108643}
+
+\bibitem{iliou} C. Iliou, T. Kostoulas, T. Tsikrika, V. Katos, S. Vrochidis, and I. Kompatsiaris. Web
+  Bot Detection Evasion Using Generative Adversarial Networks. In \emph{IEEE International
+  Conference on Cyber Security and Resilience}, pages 115 to 120, 2021.
+  \url{https://doi.org/10.1109/CSR51186.2021.9527915}
+
+\bibitem{choudhary} V. Choudhary, L. Schmidt, A. Z. Kenntner, F. Skhab, M. Osswald, and
+  J. Ernstberger. \emph{What Does It Take to Detect an AI Agent? Minimal Feature Sets
+  for Behavioral Detection under Browser Automation}. arXiv:2607.26935, 2026.
+  \url{https://arxiv.org/abs/2607.26935}
+
+\bibitem{darkagent} P. Nilforushan, G. Sugiura, K. Hashemi, P. Zhiani, and M. A. Tayebi. \emph{Are Web Agents Still Detectable? Stress-Testing Bot Defenses with
+  Coordinated Evasion}. arXiv:2611.31962, 2026. \url{https://arxiv.org/abs/2611.31962}
+
 \bibitem{botscore} Cloudflare. \emph{Bot Scores}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/bots/concepts/bot-score/}
+
+\bibitem{frechet} M. Fr\'echet. G\'en\'eralisation du th\'eor\`eme des probabilit\'es totales.
+  \emph{Fundamenta Mathematicae} 25, pages 379 to 387, 1935.
+  \url{https://doi.org/10.4064/fm-25-1-379-387}
+
+\bibitem{curlimp} lwthiker and contributors. \emph{curl-impersonate}. Software; maintained fork by
+  lexiforest. \url{https://github.com/lexiforest/curl-impersonate}
+
+\bibitem{broken} B. Ousat, N. Turkmen, L. Rampersaud, D. Bailey, and A. Kharraz. \emph{Broken Gates: Re-evaluating Web Bot Defenses in the Age of LLM
+  Agents}. arXiv:2607.18659, revised November 2026. \url{https://arxiv.org/abs/2607.18659}
+
+\bibitem{clearance} Cloudflare. \emph{Clearance}. Documentation, accessed December 2026.
+  \url{https://developers.cloudflare.com/cloudflare-challenges/concepts/clearance/}
+
+\bibitem{rfc9421} A. Backman, J. Richer, and M. Sporny. \emph{HTTP Message Signatures}. RFC 9421,
+  IETF, 2024.
+
+\bibitem{dbsc} B. Ackerman, D. Rubery, and G. Ehinger. \emph{Protecting Cookies with Device Bound
+  Session Credentials}. Google, 9 April 2026.
+  \url{https://blog.google/security/protecting-cookies-with-device-bound-session-credentials/}
 
 \bibitem{bfm} Cloudflare. \emph{Bot Fight Mode}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/bots/get-started/bot-fight-mode/}
@@ -1127,52 +1544,85 @@ matters are cited to law-firm and press reports, not to the dockets.
 \bibitem{anubis} Techaro. \emph{Anubis}. Software.
   \url{https://github.com/TecharoHQ/anubis}
 
+\bibitem{pow} B. Laurie and R. Clayton. ``Proof-of-Work'' Proves Not to Work. In \emph{Workshop on the
+  Economics of Information Security}, 2004. \url{https://www.cl.cam.ac.uk/~rnc1/proofwork.pdf}
+
 \bibitem{resproxy} Cloudflare. \emph{Using Machine Learning to Detect Bot Attacks That Leverage
   Residential Proxies}. 24 June 2024.
   \url{https://blog.cloudflare.com/residential-proxy-bot-detection-using-machine-learning/}
 
-\bibitem{ja3} J. Althouse, J. Atkinson, and J. Atkins. \emph{TLS Fingerprinting with JA3 and JA3S}.
-  Salesforce Engineering Blog, 2017.
+\bibitem{percustomer} Cloudflare. \emph{Building Unique, Per-Customer Defenses Against Advanced Bot
+  Threats in the AI Era}. 23 September 2025.
+  \url{https://blog.cloudflare.com/per-customer-bot-defenses/}
+
+\bibitem{beyondrtt} T. Ali, S. Yoosuf, M. Rabhi, M. Al-Sabah, and H. Yun. Beyond RTT: An Adversarially Robust Two-Tiered Approach for Residential
+  Proxy Detection. In \emph{NDSS Symposium}, 2026.
+  \url{https://www.ndss-symposium.org/ndss-paper/beyond-rtt-an-adversarially-robust-two-tiered-approach-for-residential-proxy-detection/}
+
+\bibitem{khattak} S. Khattak, D. Fifield, S. Afroz, M. Javed, S. Sundaresan, V. Paxson, S. J. Murdoch,
+  and D. McCoy. Do You See What I See? Differential Treatment of Anonymous Users. In \emph{NDSS
+  Symposium}, 2016. \url{https://doi.org/10.14722/ndss.2016.23342}
+
+\bibitem{blindmen} J. Jueckstock, S. Sarker, P. Snyder, P. Papadopoulos, M. Varvello, B. Livshits, and
+  A. Kapravelos. \emph{The Blind Men and the Internet: Multi-Vantage Point Web Measurements}.
+  arXiv:1905.08767, 2019. \url{https://arxiv.org/abs/1905.08767}
+
+\bibitem{jueckstock} J. Jueckstock, S. Sarker, P. Snyder, A. Beggs, P. Papadopoulos, M. Varvello,
+  B. Livshits, and A. Kapravelos. Towards Realistic and Reproducible Web Crawl Measurements. In
+  \emph{The Web Conference}, pages 80 to 91, 2021. \url{https://doi.org/10.1145/3442381.3450050}
+
+\bibitem{cgnat} V. Giotsas and M. Fayed. \emph{One IP Address, Many Users: Detecting CGNAT to Reduce
+  Collateral Effects}. Cloudflare, 29 October 2025.
+  \url{https://blog.cloudflare.com/detecting-cgn-to-reduce-collateral-damage/}
+
+\bibitem{ja3} J. Althouse, J. Atkinson, and J. Atkins. \emph{JA3: A Method for Profiling SSL/TLS
+  Clients}. Salesforce, 2017. \url{https://github.com/salesforce/ja3}
 
 \bibitem{ja4signals} Cloudflare. \emph{Advancing Threat Intelligence: JA4 Fingerprints and
   Inter-Request Signals}. 12 August 2024. \url{https://blog.cloudflare.com/ja4-signals/}
 
-\bibitem{ja4} J. Althouse. \emph{JA4+: Network Fingerprinting}. FoxIO, 2023.
-  \url{https://github.com/FoxIO-LLC/ja4}
+\bibitem{ja4} J. Althouse. \emph{JA4: TLS Client Fingerprinting}. FoxIO, 2023.
+  \url{https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md}
 
 \bibitem{ja4t} FoxIO. \emph{JA4T: TCP Fingerprinting}.
   \url{https://foxio.io/blog/ja4t-tcp-fingerprinting}
 
-\bibitem{fips203} National Institute of Standards and Technology. \emph{FIPS 203:
-  Module-Lattice-Based Key-Encapsulation Mechanism Standard}. 2024.
+\bibitem{rfc10024} K. Kwiatkowski, P. Kampanakis, B. Westerbaan, and D. Stebila. \emph{Post-Quantum
+  Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3}. RFC 10024, IETF, August 2026.
+  \url{https://www.rfc-editor.org/info/rfc10024}
 
 \bibitem{kyber} Google. \emph{A New Path for Kyber on the Web}. Google Security Blog, 13 September
   2024. \url{https://security.googleblog.com/2024/09/a-new-path-for-kyber-on-web.html}
 
+\bibitem{rfc9849} E. Rescorla, K. Oku, N. Sullivan, and C. A. Wood. \emph{TLS Encrypted Client
+  Hello}. RFC 9849, IETF, March 2026. \url{https://www.rfc-editor.org/info/rfc9849}
+
 \bibitem{rfc9180} R. Barnes, K. Bhargavan, B. Lipp, and C. Wood. \emph{Hybrid Public Key
   Encryption}. RFC 9180, IETF, 2022.
 
-\bibitem{rfc9849} E. Rescorla, K. Oku, N. Sullivan, and C. A. Wood. \emph{TLS Encrypted Client
-  Hello}. RFC 9849, IETF, March 2026. \url{https://www.rfc-editor.org/info/rfc9849}
+\bibitem{h2fp} E. Shuster and O. Segal. \emph{Passive Fingerprinting of HTTP/2 Clients}. Akamai, Black
+  Hat Europe, 2017.
+  \url{https://www.blackhat.com/docs/eu-17/materials/eu-17-Shuster-Passive-Fingerprinting-Of-HTTP2-Clients.pdf}
+
+\bibitem{rfc9114} M. Bishop. \emph{HTTP/3}. RFC 9114, IETF, 2022.
 
 \bibitem{rfc9000} J. Iyengar and M. Thomson. \emph{QUIC: A UDP-Based Multiplexed and Secure
   Transport}. RFC 9000, IETF, 2021.
 
-\bibitem{rfc9114} M. Bishop. \emph{HTTP/3}. RFC 9114, IETF, 2022.
+\bibitem{bic} Cloudflare. \emph{Browser Integrity Check}. Documentation, updated 17 December 2026.
+  \url{https://developers.cloudflare.com/waf/tools/browser-integrity-check/}
 
 \bibitem{curlcffi} lexiforest and contributors. \emph{curl\_cffi}. Software.
   \url{https://github.com/lexiforest/curl_cffi}
-
-\bibitem{curlimp} lwthiker and contributors. \emph{curl-impersonate}. Software; maintained fork by
-  lexiforest. \url{https://github.com/lexiforest/curl-impersonate}
 
 \bibitem{laperdrix} P. Laperdrix, N. Bielova, B. Baudry, and G. Avoine. Browser Fingerprinting: A
   Survey. \emph{ACM Transactions on the Web} 14(2), article 8, 2020.
   \url{https://doi.org/10.1145/3386040}
 
 \bibitem{fpinc} H. Venugopalan, S. Munir, S. Ahmed, T. Wang, S. T. King, and Z. Shafiq.
-  \emph{FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot
-  Traffic}. arXiv:2406.07647, revised 2025. \url{https://arxiv.org/abs/2406.07647}
+  FP-Inconsistent: Measurement and Analysis of Fingerprint Inconsistencies in Evasive Bot Traffic. In
+  \emph{ACM Internet Measurement Conference}, pages 134 to 149, 2025.
+  \url{https://doi.org/10.1145/3730567.3732919}
 
 \bibitem{camoucat} daijro and contributors. \emph{Camoucat} (formerly Camoufox). Software.
   \url{https://github.com/daijro/camoucat}
@@ -1193,16 +1643,18 @@ matters are cited to law-firm and press reports, not to the dockets.
 \bibitem{engines} Cloudflare. \emph{Bot Detection Engines}. Documentation, updated 5 November 2026.
   \url{https://developers.cloudflare.com/bots/concepts/bot-detection-engines/}
 
-\bibitem{percustomer} Cloudflare. \emph{Building Unique, Per-Customer Defenses Against Advanced Bot
-  Threats in the AI Era}. 23 September 2025.
-  \url{https://blog.cloudflare.com/per-customer-bot-defenses/}
+\bibitem{scrapedet} Cloudflare. \emph{Scraping Detections}. Documentation, updated 3 August 2026.
+  \url{https://developers.cloudflare.com/bots/additional-configurations/detection-ids/scraping-detections/}
+
+\bibitem{botslog} Cloudflare. \emph{Bots Changelog}. Entries of 1 and 13 July 2026.
+  \url{https://developers.cloudflare.com/changelog/product/bots/}
+
+\bibitem{precursordocs} Cloudflare. \emph{Precursor}. Documentation, accessed December 2026.
+  \url{https://developers.cloudflare.com/cloudflare-challenges/precursor/}
 
 \bibitem{precursorblog} B. Wolters. \emph{Introducing Precursor: Detecting Agentic Behavior with
   Continuous Client-Side Signals}. Cloudflare, 13 July 2026.
   \url{https://blog.cloudflare.com/introducing-precursor/}
-
-\bibitem{precursordocs} Cloudflare. \emph{Precursor}. Documentation, accessed December 2026.
-  \url{https://developers.cloudflare.com/cloudflare-challenges/precursor/}
 
 \bibitem{passage} Cloudflare. \emph{Challenge Passage}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/challenge-passage/}
@@ -1211,8 +1663,8 @@ matters are cited to law-firm and press reports, not to the dockets.
   December 2026.
   \url{https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/}
 
-\bibitem{clearance} Cloudflare. \emph{Clearance}. Documentation, accessed December 2026.
-  \url{https://developers.cloudflare.com/cloudflare-challenges/concepts/clearance/}
+\bibitem{flaresolverr} FlareSolverr contributors. \emph{FlareSolverr}. Software.
+  \url{https://github.com/FlareSolverr/FlareSolverr}
 
 \bibitem{turnstile} Cloudflare. \emph{Announcing Turnstile, a User-Friendly, Privacy-Preserving
   Alternative to CAPTCHA}. 2022.
@@ -1222,11 +1674,11 @@ matters are cited to law-firm and press reports, not to the dockets.
   December 2026.
   \url{https://developers.cloudflare.com/turnstile/get-started/server-side-validation/}
 
-\bibitem{sbfm} Cloudflare. \emph{Super Bot Fight Mode}. Documentation, accessed December 2026.
-  \url{https://developers.cloudflare.com/bots/get-started/super-bot-fight-mode/}
-
 \bibitem{uam} Cloudflare. \emph{Under Attack Mode}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/fundamentals/reference/under-attack-mode/}
+
+\bibitem{sbfm} Cloudflare. \emph{Super Bot Fight Mode}. Documentation, accessed December 2026.
+  \url{https://developers.cloudflare.com/bots/get-started/super-bot-fight-mode/}
 
 \bibitem{aindependence} Cloudflare. \emph{Declare Your AIndependence: Block AI Bots, Scrapers and
   Crawlers with a Single Click}. 3 July 2024.
@@ -1236,8 +1688,9 @@ matters are cited to law-firm and press reports, not to the dockets.
   accessed December 2026.
   \url{https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/}
 
-\bibitem{cloaking} M. Chen, Z. Chen, and F. Karray. \emph{Agent-Targeted Cloaking on the Web}.
-  arXiv:2611.38549, 2026. \url{https://arxiv.org/abs/2611.38549}
+\bibitem{somesite} E. Liu, E. Luo, S. Shan, G. M. Voelker, B. Y. Zhao, and S. Savage. Somesite I Used To Crawl: Awareness, Agency and Efficacy in Protecting
+  Content Creators From AI Crawlers. In \emph{ACM Internet Measurement Conference}, pages 78 to 99,
+  2025. \url{https://doi.org/10.1145/3730567.3732913}
 
 \bibitem{labyrinth} Cloudflare. \emph{Trapping Misbehaving Bots in an AI Labyrinth}. 19 March 2025.
   \url{https://blog.cloudflare.com/ai-labyrinth/}
@@ -1251,15 +1704,15 @@ matters are cited to law-firm and press reports, not to the dockets.
 \bibitem{wbaverified} Cloudflare. \emph{Message Signatures Are Now Part of Our Verified Bots
   Program, Simplifying Bot Authentication}. 2025. \url{https://blog.cloudflare.com/verified-bots-with-cryptography/}
 
-\bibitem{rfc9421} A. Backman, J. Richer, and M. Sporny. \emph{HTTP Message Signatures}. RFC 9421,
-  IETF, 2024.
-
 \bibitem{wbadraft} T. Meunier and S. Major. \emph{HTTP Message Signatures for Automated Traffic}.
   Internet-Draft draft-ietf-webbotauth-httpsig-protocol-01, work in progress, 29 October 2026.
   \url{https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/}
 
 \bibitem{wbadocs} Cloudflare. \emph{Web Bot Auth}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/}
+
+\bibitem{payments} Cloudflare. \emph{Securing Agentic Commerce: Helping AI Agents Transact with Visa
+  and Mastercard}. 2025. \url{https://blog.cloudflare.com/secure-agentic-commerce/}
 
 \bibitem{awswaf} Amazon Web Services. \emph{AWS WAF Announces Web Bot Auth Support}. November 2025.
   \url{https://aws.amazon.com/about-aws/whats-new/2025/11/aws-waf-web-bot-auth-support}
@@ -1271,14 +1724,18 @@ matters are cited to law-firm and press reports, not to the dockets.
   documentation, accessed December 2026.
   \url{https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/browser-web-bot-auth.html}
 
-\bibitem{payments} Cloudflare. \emph{Securing Agentic Commerce: Helping AI Agents Transact with Visa
-  and Mastercard}. 2025. \url{https://blog.cloudflare.com/secure-agentic-commerce/}
+\bibitem{access} Cloudflare. \emph{Service Tokens}. Cloudflare One documentation, accessed December 2026.
+  \url{https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/}
 
 \bibitem{repo} S. Chandra. \emph{lncrawl-scraper: Live Verification Harness and Recorded Data}.
   \url{https://github.com/lncrawl/scraper/tree/main/livetest}
 
-\bibitem{fpagent} E. Wang, Z. Shafiq, and Y. Vekaria. \emph{FP-Agent: Fingerprinting AI Browsing
-  Agents}. arXiv:2605.01247, 2026. \url{https://arxiv.org/abs/2605.01247}
+\bibitem{anubisdoc} Techaro. \emph{How Anubis Works}. Documentation, accessed December 2026.
+  \url{https://anubis.techaro.lol/docs/design/how-anubis-works}
+
+\bibitem{beyondlanding} A. H. M. N. Sakib, M. B. Akram, R. Wijewickrama, I. Bilogrevic, and M. Jadliwala. \emph{Beyond the Landing Page: Website Blocking, Tracker Visibility, and Human Alignment
+  in Automated Web Crawls}. arXiv:2611.06197, 2026.
+  \url{https://arxiv.org/abs/2611.06197}
 
 \bibitem{cdx} Internet Archive. \emph{Wayback CDX Server API}.
   \url{https://github.com/internetarchive/wayback/tree/master/wayback-cdx-server}
@@ -1292,34 +1749,50 @@ matters are cited to law-firm and press reports, not to the dockets.
 \bibitem{e1015} Cloudflare. \emph{Error 1015}. Documentation, accessed December 2026.
   \url{https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1015/}
 
-\bibitem{bic} Cloudflare. \emph{Browser Integrity Check}. Documentation, updated 17 December 2026.
-  \url{https://developers.cloudflare.com/waf/tools/browser-integrity-check/}
-
 \bibitem{hiq} \emph{hiQ Labs, Inc. v. LinkedIn Corp.}, No. 17-16783, 31 F.4th 1180 (9th Cir. 2022).
 
 \bibitem{hiqend} J. Neuburger. \emph{hiQ and LinkedIn Reach Settlement in Landmark Scraping Case}.
   Proskauer, 8 December 2022.
   \url{https://newmedialaw.proskauer.com/2022/12/08/hiq-and-linkedin-reach-proposed-settlement-in-landmark-scraping-case/}
 
-\bibitem{amazon} Cooley. \emph{Ninth Circuit Rules on AI Agent `Access' to Third-Party Websites Under
-  CFAA}. 6 August 2026.
-  \url{https://www.cooley.com/news/insight/2026/2026-08-06-ninth-circuit-rules-on-ai-agent-access-to-third-party-websites-under-cfaa}
+\bibitem{amazon} \emph{Amazon.com Services, LLC v. Perplexity AI, Inc.}, No. 26-1444 (9th Cir. 4 August
+  2026).
+  \url{https://www.courthousenews.com/wp-content/uploads/2026/08/amazon-v-perplexity-ninth-circuit-opinion.pdf}
+
+\bibitem{enbanc} \emph{Amazon.com Services, LLC v. Perplexity AI, Inc.}, No. 26-1444, order denying
+  rehearing en banc (9th Cir. September 2026).
+  \url{https://www.courthousenews.com/wp-content/uploads/2026/09/amazon-perplexity-no-rehearing.pdf}
+
+\bibitem{serpapidismiss} PPC Land. \emph{Google Loses DMCA Bid to Treat Search Scraping Like DVD
+  Piracy}. July 2026.
+  \url{https://ppc.land/google-loses-dmca-bid-to-treat-search-scraping-like-dvd-piracy/}
 
 \bibitem{serpapi} PPC Land. \emph{Google Drops Its SerpApi Lawsuit After 363 Days and Two
   Dismissals}. December 2026. On \emph{Google LLC v. SerpApi, LLC}, No. 4:25-cv-10826 (N.D. Cal.).
   \url{https://ppc.land/google-drops-its-serpapi-lawsuit-after-363-days-and-two-dismissals/}
 
-\bibitem{robots} T. Kim, K. Bock, C. Luo, A. Liswood, C. Poroslay, and E. Wenger. \emph{Scrapers
-  Selectively Respect robots.txt Directives: Evidence from a Large-Scale Empirical Study}.
-  arXiv:2505.21733, 2025. \url{https://arxiv.org/abs/2505.21733}
+\bibitem{reddit} Loeb \& Loeb. \emph{Reddit Inc. v. SerpApi LLC}. August 2026.
+  \url{https://www.loeb.com/en/insights/publications/2026/08/reddit-v-serpapi-llc}
 
-\bibitem{ipidea} BleepingComputer. \emph{Google Disrupts IPIDEA Residential Proxy Networks Fueled by
-  Malware}. January 2026.
-  \url{https://www.bleepingcomputer.com/news/security/google-disrupts-ipidea-residential-proxy-networks-fueled-by-malware/}
+\bibitem{meta} Farella Braun + Martel. \emph{Major Decision Affects Law of Scraping and Online Data
+  Collection, Meta Platforms v. Bright Data}. 29 January 2024.
+  \url{https://www.fbm.com/business-litigation/publications/major-decision-affects-law-of-scraping-and-online-data-collection-meta-platforms-v-bright-data/}
 
-\bibitem{dbsc} B. Ackerman, D. Rubery, and G. Ehinger. \emph{Protecting Cookies with Device Bound
-  Session Credentials}. Google, 9 April 2026.
-  \url{https://blog.google/security/protecting-cookies-with-device-bound-session-credentials/}
+\bibitem{xcorp} Skadden. \emph{District Court Adopts Broad View of Copyright Preemption in Data Scraping
+  Case}. May 2024.
+  \url{https://www.skadden.com/insights/publications/2024/05/district-court-adopts-broad-view}
+
+\bibitem{robots} T. Kim, K. Bock, C. Luo, A. Liswood, C. Poroslay, and E. Wenger. Scrapers Selectively
+  Respect robots.txt Directives: Evidence from a Large-Scale Empirical Study. In \emph{ACM Internet
+  Measurement Conference}, pages 541 to 557, 2025. \url{https://doi.org/10.1145/3730567.3764471}
+
+\bibitem{resevil} X. Mi, X. Feng, X. Liao, B. Liu, X. Wang, F. Qian, Z. Li, S. Alrwais, L. Sun, and
+  Y. Liu. Resident Evil: Understanding Residential IP Proxy as a Dark Service. In \emph{IEEE
+  Symposium on Security and Privacy}, pages 1185 to 1201, 2019.
+  \url{https://doi.org/10.1109/SP.2019.00011}
+
+\bibitem{ipidea} Google. \emph{Disrupting the World's Largest Residential Proxy Network}. January 2026.
+  \url{https://cloud.google.com/blog/topics/threat-intelligence/disrupting-largest-residential-proxy-network}
 
 \bibitem{rfc9576} A. Davidson, J. Iyengar, and C. A. Wood. \emph{The Privacy Pass Architecture}.
   RFC 9576, IETF, 2024.

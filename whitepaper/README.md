@@ -49,7 +49,8 @@ built with Tectonic.
 ## Change the paper
 
 1. Edit `Cloudflare_Bypass.tex`.
-2. Update `\revisiondate` near the top, and add a line to "Changes in This Revision" at the end.
+2. Update `\revisiondate` near the top. If a claim is withdrawn, add it to "Changes in This Revision"
+   at the end.
 3. Build it, and look through the pages for text that runs out of its column.
 4. Commit the `.tex` and the `.pdf` together.
 
@@ -58,10 +59,14 @@ Some things to keep in mind:
 - **References** are the `\bibitem` entries at the end of the file. They are numbered in the order
   they are listed, so put a new one where it is first cited. There is no BibTeX or Biber step.
 - **Measurements** in the evidence section come from the JSON files in
-  [`livetest/`](../livetest/README.md). If those are recorded again, update the numbers and the
-  collection dates in the paper. The main experiment is `header_control.json`, and this prints
-  its figures without using the network:
+  [`livetest/`](../livetest/README.md). If those are recorded again, update the numbers in the
+  paper. It does not give the dates of the measurements. The main experiment is
+  `header_control.json`, and this prints its figures without using the network:
   `uv run python livetest/header_control.py --report`
+- **There are two runs of it.** The paper reports the second and compares it with the first,
+  which is `header_control_first.json`. Put that path after `--report` to print its figures. The
+  paper counts one site there differently: it sent the Python connection with browser headers a
+  compressed challenge page, which the script took for content.
 - **Claims about Cloudflare** go out of date quickly. Cite the vendor's own page and the month it
   was read.
 - **Code listings** should run as printed. Run them after changing one.
