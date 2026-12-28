@@ -74,10 +74,11 @@ diagnose(status=200, body=saved_html)  # solve (L9 …): challenge served with a
 diagnose(status=429, headers={"retry-after": "30"})
 diagnose(status=403, body="<p>Error 1020</p>")  # rotate (L1 …)
 diagnose(status=403, body="<p>Error 1010</p>")  # escalate (L5 …) — not the address
+diagnose(status=401)  # refuse (L19 …), unless the page is the check of StackProtect
 diagnose(status=404)  # accept — the site's answer about a path
 ```
 
-Three of those are worth internalising because they are where the conventional reading goes
+Four of those are worth internalising because they are where the conventional reading goes
 wrong:
 
 - **A `200` can be a challenge.** The interstitial is a normal page with a normal status.
@@ -88,6 +89,9 @@ wrong:
   is Browser Integrity Check, which reads the headers and the `User-Agent`. Rotating the exit
   changes nothing, and it is not a sign that a browser's automation was detected. Look first at
   any header your own code sets.
+- **A `401` is a login, with one exception.** StackProtect sends the page of its check with that
+  status. It is told by the page, or by its header where there is none, as after a `HEAD`. Any
+  other `401` still stops the retrieval.
 - **A `404` is not a layer.** It is the site's answer about a path, and attributing it to one
   would retire a healthy address over a typo in a URL.
 
@@ -108,7 +112,7 @@ edge(response.headers, response.text)  # "DataDome", "Cloudflare", "nginx", ""
 ```
 
 The layer numbers are organised around Cloudflare's mechanisms, but the classifier is
-not Cloudflare-only. Thirteen other products announce themselves in a header, a cookie
+not Cloudflare-only. Fourteen other products announce themselves in a header, a cookie
 name or a block page, and each is mapped to what a refusal from it actually means:
 
 | Product              | Recognised by                                                   | A refusal reads as                  |
@@ -120,6 +124,7 @@ name or a block page, and each is mapped to what a refusal from it actually mean
 | Imperva / Incapsula  | `x-iinfo`, `visid_incap_*`, `_Incapsula_Resource`               | L14, and its interstitial is L9     |
 | DDoS-Guard           | `server: ddos-guard`, `__ddg*` cookies                          | L12, and its interstitial is L9     |
 | Anubis               | the `anubis_version` script in its pages                        | L12, and its check page is L9       |
+| StackProtect         | `x-stackprotect-id`, the `sp_challenge_script` in its page      | L12, and its check page is L9       |
 | Sucuri               | `x-sucuri-id`, `server: Sucuri`                                 | L12                                 |
 | AWS WAF              | `x-amzn-waf-action`, `aws-waf-token`                            | L12                                 |
 | F5 BIG-IP            | `TS01…`/`BIGipServer` cookies, "The requested URL was rejected" | L12                                 |

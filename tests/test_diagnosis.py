@@ -19,7 +19,13 @@ from scraper.diagnosis import (
 )
 from scraper.layers import Layer, Trait
 
-from .conftest import ANUBIS_BODY, BLOCK_BODY, CHALLENGE_BODY, TURNSTILE_BODY
+from .conftest import (
+    ANUBIS_BODY,
+    BLOCK_BODY,
+    CHALLENGE_BODY,
+    STACKPROTECT_BODY,
+    TURNSTILE_BODY,
+)
 
 
 def test_a_normal_page_is_content():
@@ -189,6 +195,78 @@ class TestAnubis:
     def test_it_is_named_when_another_edge_is_in_front(self):
         headers = {"server": "cloudflare", "cf-ray": "abc123", "x-amz-cf-id": "x"}
         assert edge(headers, ANUBIS_BODY) == "Anubis"
+
+
+class TestStackProtect:
+    """Found live, over a VPN: two sites sent its check page with a 401.
+
+    Every 401 was a login, so the retrieval stopped at once and told the caller to get an
+    account, for a page that a hidden browser opened in ten seconds.
+    """
+
+    HEADERS = {"server": "cloudflare", "cf-ray": "abc123", "x-stackprotect-id": "1"}
+
+    def test_its_check_page_behind_a_401_is_a_challenge(self):
+        result = diagnose(status=401, headers=self.HEADERS, body=STACKPROTECT_BODY)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.MANAGED_CHALLENGE
+        assert "StackProtect" in result.detail
+
+    def test_the_page_is_enough_without_its_header(self):
+        # A solver has the page and no headers.
+        assert diagnose(status=401, body=STACKPROTECT_BODY).action is Action.SOLVE
+
+    def test_the_title_does_not_matter(self):
+        renamed = STACKPROTECT_BODY.replace("Security Verification", "Sicherheitsprüfung")
+        assert renamed != STACKPROTECT_BODY
+        assert diagnose(status=401, body=renamed).action is Action.SOLVE
+
+    def test_a_browser_on_the_check_page_is_not_finished(self):
+        # A solver asks these and not `diagnose`. Answered no, it closes after its first look,
+        # while the check is still running.
+        assert is_challenge(STACKPROTECT_BODY)
+        assert is_still_challenged(STACKPROTECT_BODY)
+        assert is_interstitial(STACKPROTECT_BODY)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "",
+            "<html><title>Security Verification</title><form>Sign in</form></html>",
+            # A login form can carry a captcha. On a 403 that is a challenge, and here it is not.
+            '<form>Sign in<script src="https://www.google.com/recaptcha/api.js"></script></form>',
+            "<p>Our host puts &lt;script id=&quot;sp_challenge_script&quot; into its check.</p>",
+        ],
+    )
+    def test_a_401_without_it_is_still_a_login(self, body: str):
+        result = diagnose(status=401, headers={"server": "cloudflare"}, body=body)
+        assert result.action is Action.REFUSE
+        assert result.layer is Layer.ACCESS
+
+    def test_an_answer_without_a_page_is_told_by_the_header(self):
+        # A HEAD has no page to read, and `ping` sends one.
+        assert diagnose(status=401, headers=self.HEADERS).action is Action.SOLVE
+
+    def test_its_refusal_is_not_a_challenge(self):
+        # As a Tor exit gets it: the same header, a 403 and nothing in it to pass.
+        result = diagnose(status=403, headers=self.HEADERS)
+        assert result.action is Action.ESCALATE
+        assert result.layer is Layer.SUPER_BOT_FIGHT
+
+    def test_a_pass_belongs_to_the_address(self):
+        """The host lets the address in for 48 hours and sets no cookie that says so.
+
+        The others give the visitor a cookie, and without it the next request is a stranger.
+        """
+        assert diagnose(status=401, body=STACKPROTECT_BODY).by_address
+        assert not diagnose(status=200, body=ANUBIS_BODY).by_address
+        assert not diagnose(status=403, body=CHALLENGE_BODY).by_address
+
+    def test_it_is_named_when_cloudflare_is_in_front(self):
+        assert edge(self.HEADERS, STACKPROTECT_BODY) == "StackProtect"
+        assert edge({"server": "cloudflare", "cf-ray": "abc123"}, STACKPROTECT_BODY) == (
+            "StackProtect"
+        )
 
 
 class TestAJavaScriptOnlyRedirect:

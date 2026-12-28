@@ -46,11 +46,18 @@ from .layers import Layer, Trait, trait
 # same template with `null` there, and no browser gets past a refusal. Markup quoted in an
 # article has its `<` escaped, so it does not match either.
 _ANUBIS_CHALLENGE = '<script id="anubis_challenge" type="application/json">{'
+
+# StackProtect is matched on the script element its check page is built around, for the same
+# reason: the title is "Security Verification", which any page can have. It sends the check
+# with a 401, so without this it is taken for a login and nothing is tried.
+_STACKPROTECT_CHALLENGE = '<script id="sp_challenge_script"'
+_STACKPROTECT_HEADER = "x-stackprotect-id"
 _CHALLENGE_MARKERS = (
     "__cf_chl_",
     "cf_chl_opt",
     "/cdn-cgi/challenge-platform/h/",
     _ANUBIS_CHALLENGE,
+    _STACKPROTECT_CHALLENGE,
 )
 
 # The interstitial's own visible copy, held apart from the markers above because unlike
@@ -181,6 +188,7 @@ class _Vendor(NamedTuple):
         challenge: Markers that mean this product is *serving* an interstitial rather
             than having refused. These are the expensive ones to miss: they arrive with
             a 200, so a caller parses a captcha page and records a successful scrape.
+        by_address: See :attr:`Diagnosis.by_address`.
     """
 
     name: str
@@ -190,6 +198,7 @@ class _Vendor(NamedTuple):
     cookies: Tuple[str, ...] = ()
     body: Tuple[str, ...] = ()
     challenge: Tuple[str, ...] = ()
+    by_address: bool = False
 
 
 # Ordered most specific first: a dedicated bot manager's own header beats a CDN header
@@ -209,6 +218,16 @@ _VENDORS: Tuple[_Vendor, ...] = (
         "Anubis",
         Layer.SUPER_BOT_FIGHT,
         body=('<script id="anubis_version"',),
+    ),
+    # A visitor who passes gets no cookie for it. Their address is let in for 48 hours, by every
+    # site of the hosting company: https://docs.20i.com/web-hosting/what-is-stackprotect
+    _Vendor(
+        "StackProtect",
+        Layer.SUPER_BOT_FIGHT,
+        headers=(_STACKPROTECT_HEADER,),
+        cookies=("__host-stackprotect_",),
+        body=(_STACKPROTECT_CHALLENGE,),
+        by_address=True,
     ),
     _Vendor(
         "DataDome",
@@ -361,6 +380,11 @@ class Diagnosis:
     """Seconds the server asked for, when it said so. Never guessed."""
     location: str = ""
     """Where ``FOLLOW`` should go. Possibly relative; resolve against the request."""
+    by_address: bool = False
+    """With ``SOLVE``: passing lets the address in, and no cookie says so.
+
+    The page is then open to every client on that address, so nothing about the site needs a
+    browser until the check comes back."""
 
     @property
     def ok(self) -> bool:
@@ -514,7 +538,8 @@ def is_interstitial(body: str) -> bool:
     and the script path Cloudflare also adds to pages it has let through.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    return bool(_has(peek, ("cf_chl_opt", _ANUBIS_CHALLENGE))) or _titled_challenge(peek)
+    own = ("cf_chl_opt", _ANUBIS_CHALLENGE, _STACKPROTECT_CHALLENGE)
+    return bool(_has(peek, own)) or _titled_challenge(peek)
 
 
 def _cf_code(body: str) -> Optional[int]:
@@ -583,8 +608,14 @@ def diagnose(
 
     mitigated = head.get("cf-mitigated", "")
     vendor = _identify(head, peek)
+    # The header is for an answer without a page, as to a HEAD. On other statuses it proves
+    # nothing: a Tor exit gets it with an empty 403, and there is no check in that to pass.
+    stackprotect = _STACKPROTECT_CHALLENGE in peek or (
+        status == 401 and _STACKPROTECT_HEADER in head
+    )
     challenged = (
         mitigated == "challenge"
+        or stackprotect
         or bool(_has(peek, _CHALLENGE_MARKERS))
         or _titled_challenge(peek)
         or bool(vendor is not None and _has(peek, vendor.challenge))
@@ -594,6 +625,7 @@ def diagnose(
     turnstile = _has(peek, _TURNSTILE_MARKERS)
     code = _cf_code(peek)
     who = "" if vendor is None else f"{vendor.name} "
+    by_address = vendor is not None and vendor.by_address
 
     # Authentication first: it is the one answer that is never worth a retry, and
     # a signature requirement is advertised the same way a password is.
@@ -605,7 +637,9 @@ def diagnose(
         # own credential. Reported as an authentication problem it would look
         # like the site needs a login, and the actual typo would never surface.
         return Diagnosis(Action.REFUSE, None, "the proxy rejected the credential (HTTP 407)")
-    if status == 401 or _has(peek, _ACCESS_MARKERS):
+    # A 401 is a login unless StackProtect wrote the page. Not `challenged`, which also counts
+    # a captcha widget on a refusal, and a login form can carry one of those.
+    if (status == 401 and not stackprotect) or _has(peek, _ACCESS_MARKERS):
         return Diagnosis(Action.REFUSE, Layer.ACCESS, f"authentication required (HTTP {status})")
 
     # Ahead of the status, because these stubs also arrive as 429 or 403: read by status, a
@@ -629,6 +663,7 @@ def diagnose(
                 Action.SOLVE,
                 Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
                 f"{who}challenge served with a success status",
+                by_address=by_address,
             )
         return Diagnosis(Action.ACCEPT)
 
@@ -664,13 +699,15 @@ def diagnose(
             return Diagnosis(Action.SOLVE, Layer.UNDER_ATTACK, "every visitor is being challenged")
         return Diagnosis(Action.RETRY, None, "origin unavailable", retry_after=_retry_after(head))
 
+    if challenged and status in (401, 403):
+        return Diagnosis(
+            Action.SOLVE,
+            Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
+            f"{who}challenge served with {status}",
+            by_address=by_address,
+        )
+
     if status == 403:
-        if challenged:
-            return Diagnosis(
-                Action.SOLVE,
-                Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
-                f"{who}challenge served with 403",
-            )
         if code in _CF_CODES:
             layer = _CF_CODES[code]
             action = Action.ROTATE if layer is Layer.IP_REPUTATION else Action.ESCALATE

@@ -614,8 +614,9 @@ class SolveResult(NamedTuple):
             reproducing this string cannot work.
         expires_at: UNIX seconds, ``0`` when unknown.
         passed: The browser had the site's own page open, so the cookies count whatever they
-            are called. Without it they count only under a name known from Cloudflare or
-            Anubis, and a solver for any other check has to set it.
+            are called, and so does having none: a check may let the address in instead. Without
+            it they count only under a name known from Cloudflare or Anubis, and a solver for any
+            other check has to set it.
     """
 
     cookies: Dict[str, str]
@@ -625,7 +626,9 @@ class SolveResult(NamedTuple):
 
     @property
     def cleared(self) -> bool:
-        if self.passed and self.cookies:
+        # Cookies are not asked for with it. Found live: a browser was through the check of
+        # StackProtect, which lets the address in, and one of the two sites had set none at all.
+        if self.passed:
             return True
         return bool(passes(self.cookies)) or any(name in self.cookies for name in _SOLVED_COOKIES)
 

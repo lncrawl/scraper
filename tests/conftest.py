@@ -160,6 +160,26 @@ ANUBIS_BODY = """<!doctype html><html lang="en"><head>\
 <footer><p>Protected by <a href="https://github.com/TecharoHQ/anubis">Anubis</a></p></footer>\
 </main></body></html>"""
 
+# Saved from a site on 29 December 2026, which sent it with a 401. Shortened, with the path of
+# the script and the nonce replaced.
+STACKPROTECT_BODY = """<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+    <head>
+            <meta name="robots" content="noindex,nofollow">
+            <meta http-equiv="refresh" content="360">
+            <title>Security Verification</title>
+            <script id="sp_challenge_script" data-cfasync="false" nonce="0a1b" \
+src="/.stackprotect/1234567-00ff-00ff/script"></script>
+</head>
+<body>
+    <noscript><p>Please enable JavaScript and cookies to continue.</p></noscript>
+    <p id="sp_status">To access this website, please wait while we complete a security check.</p>
+    <form action="" method="post" id="sp_form">
+        <input type="hidden" id="sp_proof" name="sp_proof" value="">
+    </form>
+</body>
+</html>"""
+
 
 @pytest.fixture(autouse=True)
 def assume_a_desktop(monkeypatch: pytest.MonkeyPatch) -> None:

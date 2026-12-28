@@ -258,6 +258,7 @@ class Scraper:
         target = url
         hops = 0
         away = False
+        address_let_in = False
 
         while True:
             tier = self._tier(attempt.tier)
@@ -313,10 +314,20 @@ class Scraper:
                 elif diagnosis.ok and response is not None and response.status_code < 400:
                     self._clearance_accepted(profile, call.clearance)
 
+            if diagnosis.action is Action.SOLVE:
+                address_let_in = diagnosis.by_address
+
             if decision.move is Move.PROCEED:
                 assert response is not None
+                reached_by = attempt.tier
+                if address_let_in:
+                    # The browser passed the check for the address, so no request from it needs
+                    # one now. Remembered as a site that does, it would be given another browser
+                    # as soon as this solve counts as old, on an address that is still let in.
+                    self.memory.forget_binding(url)
+                    reached_by = DirectTier.name
                 return self._accept(
-                    url, key, profile, response, tier=attempt.tier, navigation=navigation
+                    url, key, profile, response, tier=reached_by, navigation=navigation
                 )
 
             if decision.move is Move.FOLLOW:

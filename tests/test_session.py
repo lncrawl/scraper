@@ -38,7 +38,13 @@ from scraper.layers import Layer
 from scraper.memory import DECOY_TTL
 from scraper.wire import PageNotLoaded
 
-from .conftest import BLOCK_BODY, CHALLENGE_BODY, FakeTransport, make_response
+from .conftest import (
+    BLOCK_BODY,
+    CHALLENGE_BODY,
+    STACKPROTECT_BODY,
+    FakeTransport,
+    make_response,
+)
 
 PAGE = "<html><body><h1>Chapter One</h1><a href='/next'>next</a></body></html>"
 URL = "https://example.com/novel/chapter-1"
@@ -383,6 +389,83 @@ class TestHowLongAClearanceIsKept:
             assert scraper.get(URL).status_code == 200
         assert len(solver.calls) == (2 if moved else 1)
         assert again.headers_of(-1)["user-agent"] == "Mozilla/5.0 Chrome/140.0.0.0"
+
+
+class AddressSolver(RecordingSolver):
+    """A solver that gets its address let in, and has no cookie to show for it."""
+
+    def __init__(self, let_in: List[str]) -> None:
+        super().__init__()
+        self.let_in = let_in
+
+    def solve(self, url: str, **kwargs: Any) -> SolveResult:
+        super().solve(url, **kwargs)
+        self.let_in.append(url)
+        return SolveResult(cookies={}, user_agent=self.user_agent, passed=True)
+
+
+class TestAnAddressThatIsLetIn:
+    """StackProtect lets the address in for two days, for every client on it."""
+
+    @staticmethod
+    def _site(let_in: List[str]) -> FakeTransport:
+        def handler(method: str, url: str, kwargs: Any) -> Any:
+            if let_in:
+                return make_response(body=PAGE, url=url)
+            return make_response(401, STACKPROTECT_BODY, url=url)
+
+        return FakeTransport(handler=handler)
+
+    def test_a_login_is_not_what_the_caller_is_told_about(self):
+        with scraper_for(self._site([])) as scraper:
+            with pytest.raises(Exhausted, match="browser solver") as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.MANAGED_CHALLENGE
+
+    def test_the_browser_is_not_started_again_once_the_solve_is_old(self):
+        """Nothing dates such a pass, so the solve counts as old after a quarter of an hour.
+
+        The site was remembered as one that needs a browser, and the next request would have
+        started one, on an address that was let in for two days.
+        """
+        let_in: List[str] = []
+        solver = AddressSolver(let_in)
+        with scraper_for(self._site(let_in), browser=solver) as scraper:
+            assert scraper.get(URL).status_code == 200
+            profile = scraper.knows(URL)
+            assert (profile.tier, profile.binding) == ("direct", None)
+            profile.remember_clearance(None)
+            assert scraper.get(URL).status_code == 200
+        assert len(solver.calls) == 1
+
+    def test_nor_by_the_next_process(self, tmp_path: Path):
+        let_in: List[str] = []
+        solver = AddressSolver(let_in)
+        settings = {"browser": solver, "remember": True, "data_dir": tmp_path}
+        for _ in range(2):
+            with scraper_for(self._site(let_in), **settings) as scraper:
+                assert scraper.get(URL).status_code == 200
+                scraper.knows(URL).remember_clearance(None)
+        assert len(solver.calls) == 1
+
+    def test_it_is_when_the_check_comes_back(self):
+        # After the two days, or behind a VPN that moved, which nothing here can notice.
+        let_in: List[str] = []
+        solver = AddressSolver(let_in)
+        with scraper_for(self._site(let_in), browser=solver) as scraper:
+            scraper.get(URL)
+            let_in.clear()
+            assert scraper.get(URL).status_code == 200
+        assert len(solver.calls) == 2
+
+    def test_a_pass_with_a_cookie_is_still_remembered_as_needing_a_browser(self):
+        transport = FakeTransport(
+            [make_response(403, CHALLENGE_BODY, url=URL), make_response(body=PAGE, url=URL)]
+        )
+        with scraper_for(transport, browser=RecordingSolver()) as scraper:
+            scraper.get(URL)
+            profile = scraper.knows(URL)
+        assert (profile.tier, profile.binding) == ("clearance", Layer.MANAGED_CHALLENGE)
 
 
 class TestAClearanceFromElsewhere:

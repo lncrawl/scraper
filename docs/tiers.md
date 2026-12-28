@@ -83,6 +83,13 @@ solvers put the page the browser is on through `diagnose()`, with its real statu
 counts when that is the site's own page. A solver of your own says so with
 `SolveResult(..., passed=True)`. Without it, only the cookies of Cloudflare and Anubis are known.
 
+**A pass can belong to the address and leave no cookie.** StackProtect, the check of the hosting
+company 20i, [lets the address in for 48 hours](https://docs.20i.com/web-hosting/what-is-stackprotect),
+on all the sites it hosts. So a solve with the site's page open counts with an empty jar as well, and
+the site is remembered as reached by `direct`. Later requests from that address start no browser, in
+this process or the next, until the check comes back. Behind a VPN that moves to another address it can
+come back at once.
+
 **One browser answers for every request that is waiting on a site**, in all scrapers of one
 `SharedState`. They use what it earned. If it earned nothing they fail with it, so somebody who
 closed the window is not shown the next one for each of them.

@@ -412,7 +412,7 @@ class ExitPool:
             logger.warning(
                 "tor-pool named port %d for a browser and nothing answers there. If the pool "
                 "runs in a container, publish one port per instance from SESSION_PORT_BASE up. "
-                "A pool that was made larger while it runs needs a restart with that size.",
+                "A pool older than 0.5.1 that was made larger while it runs needs a restart.",
                 port,
             )
             return None

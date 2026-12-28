@@ -39,7 +39,7 @@ from scraper.cdp import CdpSolver, ChromeBackend
 from scraper.exceptions import Aborted, MissingDependency, TierUnavailable
 from scraper.wire import PageNotLoaded, PipeSocket, ProtocolError, WsClient
 
-from .conftest import ANUBIS_BODY, FakeTransport, make_response
+from .conftest import ANUBIS_BODY, STACKPROTECT_BODY, FakeTransport, make_response
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = '<!doctype html><html><body><div id="app"></div></body></html>'
@@ -746,6 +746,80 @@ class TestAnubis:
         def answer(method: str, url: str, kwargs: Dict[str, Any]) -> Any:
             shown = (kwargs.get("cookies") or {}).get("anp-anubis-auth")
             return make_response(body=CLEARED_PAGE if shown == "pass" else ANUBIS_BODY, url=url)
+
+        config = make_config(
+            transport=FakeTransport(handler=answer),
+            browser=CdpSolver(executable="/usr/bin/chrome", settle=0.0),
+        )
+        with Scraper(origin="https://site.test", config=config) as scraper:
+            for page in range(3):
+                assert "Chapter 12" in scraper.get(f"https://site.test/{page}").text
+        assert len(captured["processes"]) == 2, "one to learn the User-Agent, one for the check"
+
+
+def stackprotect_site(let_in: List[str], looks: int = 3) -> Callable[[Dict[str, Any]], Any]:
+    """A site that lets the browser's address in after *looks* looks at its check.
+
+    Noted in *let_in*, which is all that a pass leaves behind: there is no cookie for it.
+    """
+    state = {"name": "__Host-stackprotect_state", "value": "id", "domain": "site.test"}
+    before = scripted([STACKPROTECT_BODY], cookies=[state], status=401)
+    after = scripted([CLEARED_PAGE], cookies=[])
+    seen: List[None] = []
+
+    def handle(message: Dict[str, Any]) -> Any:
+        if "outerHTML" in str(message.get("params")):
+            seen.append(None)
+            if len(seen) > looks:
+                let_in.append("browser")
+        return (after if len(seen) > looks else before)(message)
+
+    return handle
+
+
+class TestStackProtect:
+    """Found live on 29 December 2026: `render()` had the page, and `get()` gave up."""
+
+    def test_the_browser_stays_until_the_check_is_through(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_cdp(monkeypatch, stackprotect_site([]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.passed and result.cleared
+        assert result.cookies == {}
+
+    def test_a_check_that_was_never_passed_is_no_solve(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_cdp(monkeypatch, stackprotect_site([], looks=10**9))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert not result.cleared
+
+    def test_auto_opens_no_window_for_a_pass_without_a_cookie(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # The window closes on the cookie of a pass, so this one would have stayed open.
+        monkeypatch.setattr(
+            "scraper.cdp.wait_for_person", lambda *a, **k: pytest.fail("opened a window")
+        )
+        install_cdp(monkeypatch, stackprotect_site([]))
+        solver = CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0)
+        assert solver.solve("https://site.test/", profile_dir=tmp_path).cleared
+
+    def test_the_page_comes_back_and_the_browser_runs_once(
+        self, make_config: Any, monkeypatch: pytest.MonkeyPatch
+    ):
+        let_in: List[str] = []
+        captured = install_cdp(monkeypatch, stackprotect_site(let_in))
+
+        def answer(method: str, url: str, kwargs: Dict[str, Any]) -> Any:
+            if let_in:
+                return make_response(body=CLEARED_PAGE, url=url)
+            return make_response(401, STACKPROTECT_BODY, url=url)
 
         config = make_config(
             transport=FakeTransport(handler=answer),

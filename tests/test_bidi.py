@@ -24,7 +24,7 @@ from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
 from scraper.exceptions import Aborted, TierUnavailable
 from scraper.wire import ProtocolError
 
-from .conftest import ANUBIS_BODY
+from .conftest import ANUBIS_BODY, STACKPROTECT_BODY
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 CHALLENGE = (
@@ -256,6 +256,17 @@ class TestDrivingFirefox:
         )
         assert result.cleared and result.passed
         assert result.cookies == {"shop-auth": "pass"}
+
+    def test_a_pass_of_stackprotect_needs_no_cookie(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        pages = [STACKPROTECT_BODY, STACKPROTECT_BODY, CLEARED_PAGE]
+        install_bidi(monkeypatch, scripted(pages, cookies=[]))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and result.passed
+        assert result.cookies == {}
 
     def test_a_refusal_is_not_taken_for_one(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         jar = [{"name": "__ddg8_", "value": {"type": "string", "value": "x"}}]

@@ -32,7 +32,7 @@ from scraper.browser import (
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
 
-from .conftest import ANUBIS_BODY, CHALLENGE_BODY, SERVED_WITH_JSD
+from .conftest import ANUBIS_BODY, CHALLENGE_BODY, SERVED_WITH_JSD, STACKPROTECT_BODY
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = (
@@ -51,8 +51,11 @@ class TestSolveResult:
 
     def test_an_open_page_counts_whatever_its_cookies_are_called(self):
         assert SolveResult(cookies={"renamed": "x"}, user_agent="ua", passed=True).cleared
-        # With nothing to send along, the next request is a stranger again.
-        assert not SolveResult(cookies={}, user_agent="ua", passed=True).cleared
+
+    def test_an_open_page_counts_without_any_cookie(self):
+        """Found live, on a site behind StackProtect. It lets the address in and sets no cookie
+        for it, so a browser that had the page open was reported as having failed."""
+        assert SolveResult(cookies={}, user_agent="ua", passed=True).cleared
 
     def test_the_clearance_is_bound_to_the_browsers_user_agent(self):
         # The browser is the source of truth once it has solved: the cookie is bound to
@@ -261,6 +264,17 @@ class TestLookingAtThePage:
     def test_the_check_page_of_anubis_is_not(self):
         seen = look_at(Page(ANUBIS_BODY, {"anp-anubis-cookie-verification": "x"}), self.URL)
         assert seen.pending and not seen.passed
+
+    def test_the_check_page_of_stackprotect_is_not(self):
+        # It comes with a 401. Read as a login there was nothing to wait for, and the browser was
+        # closed on its first look, some seconds before the check would have been through.
+        jar = {"__Host-stackprotect_state": "x"}
+        seen = look_at(Page(STACKPROTECT_BODY, jar, status=401), self.URL)
+        assert seen.pending and not seen.passed
+
+    def test_a_login_is_no_check_to_wait_for(self):
+        seen = look_at(Page("<form>Sign in</form>", {"sid": "x"}, status=401), self.URL)
+        assert not seen.pending and not seen.passed
 
     def test_a_pass_that_is_no_longer_accepted_is_not(self):
         # It stays in the profile for its seven days, whatever the site thinks of it.
