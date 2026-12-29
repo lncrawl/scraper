@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>lncrawl-scraper 1.16.0 — live verification report</title>
+<title>lncrawl-scraper 1.18.0: live verification report</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -117,47 +117,47 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--rule);
   color:var(--muted);font-size:.82rem}
 </style></head><body><div class="wrap">
 
-<p class="sub">lncrawl-scraper 1.16.0 · 2026-12-28 20:02 UTC</p>
+<p class="sub">lncrawl-scraper 1.18.0 · 2026-12-29 20:48 UTC</p>
 <h1>Live verification against real Cloudflare-protected sites</h1>
 <p class="lede">Every code path in the scraper, exercised against production Cloudflare
-deployments rather than fixtures — the transport group, the diagnosis classifier, the
+deployments rather than fixtures: the transport group, the diagnosis classifier, the
 escalation ladder, a real browser solve, the archive tier, and a live tor-pool.
 33 of 33 scenarios pass. A stubbed transport can confirm that the code
 does what it says; only this can confirm that what it says is true of a real server.</p>
 
-<div class="tiles"><div class="tile"><div class="tile-v">33/33</div><div class="tile-l">scenarios passed</div></div><div class="tile"><div class="tile-v">142</div><div class="tile-l">assertions verified live</div><div class="tile-s">0 failed</div></div><div class="tile"><div class="tile-v">432</div><div class="tile-l">hosts probed</div><div class="tile-s">237 behind Cloudflare</div></div></div>
+<div class="tiles"><div class="tile"><div class="tile-v">33/33</div><div class="tile-l">scenarios passed</div></div><div class="tile"><div class="tile-v">142</div><div class="tile-l">assertions verified live</div><div class="tile-s">0 failed</div></div><div class="tile"><div class="tile-v">437</div><div class="tile-l">hosts probed</div><div class="tile-s">242 behind Cloudflare</div></div></div>
 
 <h2>The corpus</h2>
-<p>The sites lncrawl reads were each probed twice — once with a
-plain <code>requests</code> session, once with the impersonating transport — and each
+<p>The sites lncrawl reads were each probed twice, once with a
+plain <code>requests</code> session and once with the impersonating transport, and each
 response classified by the library's own diagnosis. The pair shows what a browser profile is
 worth, not which part of it counts: the two requests differ in how they connect and in their
 headers, where the plain one names itself <code>python-requests</code>.
 <code>livetest/header_control.py</code> varies the two separately, and most of the difference
 came from the <code>User-Agent</code> alone.</p>
 <div class="tiles small">
-  <div class="tile"><div class="tile-v">432</div><div class="tile-l">hosts probed</div></div>
-  <div class="tile"><div class="tile-v">237</div><div class="tile-l">behind Cloudflare</div></div>
-  <div class="tile"><div class="tile-v">35</div><div class="tile-l">refused a plain client,
+  <div class="tile"><div class="tile-v">437</div><div class="tile-l">hosts probed</div></div>
+  <div class="tile"><div class="tile-v">242</div><div class="tile-l">behind Cloudflare</div></div>
+  <div class="tile"><div class="tile-v">88</div><div class="tile-l">refused a plain client,
     served the impersonated one</div></div>
 </div>
 <div class="two">
 <div><h4>What fronts these hosts</h4>
 <div class="scroll"><table><thead><tr><th>Edge</th><th class="n">Hosts</th></tr></thead>
-<tbody><tr><td>Cloudflare</td><td class='n'>234</td></tr><tr><td>nginx</td><td class='n'>67</td></tr><tr><td>hcdn</td><td class='n'>25</td></tr><tr><td>litespeed</td><td class='n'>21</td></tr><tr><td>gse</td><td class='n'>18</td></tr><tr><td>unreachable</td><td class='n'>14</td></tr><tr><td>apache</td><td class='n'>12</td></tr><tr><td>unknown</td><td class='n'>8</td></tr><tr><td>openresty</td><td class='n'>5</td></tr><tr><td>Fastly</td><td class='n'>4</td></tr></tbody></table></div></div>
+<tbody><tr><td>Cloudflare</td><td class='n'>235</td></tr><tr><td>nginx</td><td class='n'>62</td></tr><tr><td>hcdn</td><td class='n'>25</td></tr><tr><td>litespeed</td><td class='n'>21</td></tr><tr><td>unreachable</td><td class='n'>17</td></tr><tr><td>apache</td><td class='n'>13</td></tr><tr><td>gse</td><td class='n'>12</td></tr><tr><td>unknown</td><td class='n'>9</td></tr><tr><td>scaffolding on httpserver2</td><td class='n'>6</td></tr><tr><td>openresty</td><td class='n'>5</td></tr></tbody></table></div></div>
 <div><h4>Through a Tor exit</h4>
 <p>Of 45 Cloudflare hosts reached through the local tor-pool:
-<strong>38 served outright</strong>, 6 challenged,
+<strong>37 served outright</strong>, 7 challenged,
 <strong>0 reputation-blocked</strong>.</p>
 <p class="note-b">A negative result worth keeping: the reputation layer is not uniformly
 hostile to Tor on this corpus. The model treats a Tor exit as clearing nothing at layer 1,
-which is conservative rather than measured — and the consequence is that a browser solver
+which is conservative rather than measured. The consequence is that a browser solver
 buys more here than a residential proxy would.</p></div>
 </div>
 <figure class="chart viz-root">
   <figcaption>
     <strong>Which detection layer each client meets</strong>
-    <span class="cap">Hosts, out of 432 probed. Lower is better — a layer met is a
+    <span class="cap">Hosts, out of 437 probed. Lower is better: a layer met is a
     layer that has to be answered.</span>
   </figcaption>
   <div class="legend">
@@ -169,110 +169,124 @@ buys more here than a residential proxy would.</p></div>
   <div class="btrack">
     <div class="bpair">
       <div class="bar b-plain" style="width:100.0%"
-           data-tip="plain client — 39 hosts"></div>
-      <span class="bval">39</span>
+           data-tip="plain client: 126 hosts"></div>
+      <span class="bval">126</span>
     </div>
     <div class="bpair">
-      <div class="bar b-imp" style="width:53.8%"
-           data-tip="impersonated — 21 hosts"></div>
-      <span class="bval">21</span>
-    </div>
-  </div>
-</div><div class="brow">
-  <div class="blabel">L11 Bot Fight Mode</div>
-  <div class="btrack">
-    <div class="bpair">
-      <div class="bar b-plain" style="width:48.7%"
-           data-tip="plain client — 19 hosts"></div>
-      <span class="bval">19</span>
-    </div>
-    <div class="bpair">
-      <div class="bar b-imp" style="width:0.0%"
-           data-tip="impersonated — 0 hosts"></div>
-      <span class="bval">0</span>
-    </div>
-  </div>
-</div><div class="brow">
-  <div class="blabel">L15 Site&#x27;s own edge code</div>
-  <div class="btrack">
-    <div class="bpair">
-      <div class="bar b-plain" style="width:30.8%"
-           data-tip="plain client — 12 hosts"></div>
-      <span class="bval">12</span>
-    </div>
-    <div class="bpair">
-      <div class="bar b-imp" style="width:0.0%"
-           data-tip="impersonated — 0 hosts"></div>
-      <span class="bval">0</span>
+      <div class="bar b-imp" style="width:33.3%"
+           data-tip="impersonated: 42 hosts"></div>
+      <span class="bval">42</span>
     </div>
   </div>
 </div><div class="brow">
   <div class="blabel">L8 Per-site behaviour analysis</div>
   <div class="btrack">
     <div class="bpair">
-      <div class="bar b-plain" style="width:0.0%"
-           data-tip="plain client — 0 hosts"></div>
-      <span class="bval">0</span>
+      <div class="bar b-plain" style="width:3.2%"
+           data-tip="plain client: 4 hosts"></div>
+      <span class="bval">4</span>
     </div>
     <div class="bpair">
-      <div class="bar b-imp" style="width:7.7%"
-           data-tip="impersonated — 3 hosts"></div>
-      <span class="bval">3</span>
+      <div class="bar b-imp" style="width:6.3%"
+           data-tip="impersonated: 8 hosts"></div>
+      <span class="bval">8</span>
+    </div>
+  </div>
+</div><div class="brow">
+  <div class="blabel">L15 Site&#x27;s own edge code</div>
+  <div class="btrack">
+    <div class="bpair">
+      <div class="bar b-plain" style="width:8.7%"
+           data-tip="plain client: 11 hosts"></div>
+      <span class="bval">11</span>
+    </div>
+    <div class="bpair">
+      <div class="bar b-imp" style="width:0.8%"
+           data-tip="impersonated: 1 host"></div>
+      <span class="bval">1</span>
+    </div>
+  </div>
+</div><div class="brow">
+  <div class="blabel">L11 Bot Fight Mode</div>
+  <div class="btrack">
+    <div class="bpair">
+      <div class="bar b-plain" style="width:7.1%"
+           data-tip="plain client: 9 hosts"></div>
+      <span class="bval">9</span>
+    </div>
+    <div class="bpair">
+      <div class="bar b-imp" style="width:0.0%"
+           data-tip="impersonated: 0 hosts"></div>
+      <span class="bval">0</span>
     </div>
   </div>
 </div><div class="brow">
   <div class="blabel">L12 Super Bot Fight Mode</div>
   <div class="btrack">
     <div class="bpair">
-      <div class="bar b-plain" style="width:0.0%"
-           data-tip="plain client — 0 hosts"></div>
-      <span class="bval">0</span>
+      <div class="bar b-plain" style="width:1.6%"
+           data-tip="plain client: 2 hosts"></div>
+      <span class="bval">2</span>
     </div>
     <div class="bpair">
-      <div class="bar b-imp" style="width:7.7%"
-           data-tip="impersonated — 3 hosts"></div>
-      <span class="bval">3</span>
+      <div class="bar b-imp" style="width:3.2%"
+           data-tip="impersonated: 4 hosts"></div>
+      <span class="bval">4</span>
     </div>
   </div>
 </div><div class="brow">
   <div class="blabel">L6 Browser and JavaScript fingerprint</div>
   <div class="btrack">
     <div class="bpair">
-      <div class="bar b-plain" style="width:2.6%"
-           data-tip="plain client — 1 host"></div>
+      <div class="bar b-plain" style="width:1.6%"
+           data-tip="plain client: 2 hosts"></div>
+      <span class="bval">2</span>
+    </div>
+    <div class="bpair">
+      <div class="bar b-imp" style="width:2.4%"
+           data-tip="impersonated: 3 hosts"></div>
+      <span class="bval">3</span>
+    </div>
+  </div>
+</div><div class="brow">
+  <div class="blabel">L1 IP reputation</div>
+  <div class="btrack">
+    <div class="bpair">
+      <div class="bar b-plain" style="width:0.8%"
+           data-tip="plain client: 1 host"></div>
       <span class="bval">1</span>
     </div>
     <div class="bpair">
-      <div class="bar b-imp" style="width:2.6%"
-           data-tip="impersonated — 1 host"></div>
-      <span class="bval">1</span>
+      <div class="bar b-imp" style="width:1.6%"
+           data-tip="impersonated: 2 hosts"></div>
+      <span class="bval">2</span>
     </div>
   </div>
 </div></div>
 </figure>
 <p class="note-b">Reading the chart: the impersonated client meets the managed challenge on
-far fewer hosts, and meets the lighter scoring tiers less often — those are the layers a
+far fewer hosts, and meets the lighter scoring tiers less often. Those are the layers a
 browser's headers and connection answer. It meets the behavioural layer <em>more</em> often, which is not
 a regression: that is this session's own request volume against the same hosts being rate
 limited, and it is the one layer no client-side change addresses.</p>
 
 <h2>Scenarios</h2>
-<p>Each one names the layer it exercises and what a pass actually proves — "it returned 200"
+<p>Each one names the layer it exercises and what a pass actually proves: "it returned 200"
 is not evidence about a detection layer on its own. Expand any row for the individual
 assertions and the values observed.</p>
-<h3 class="area">Transport — layers 2–5</h3><details class="scn v-pass" >
+<h3 class="area">Transport: layers 2 to 5</h3><details class="scn v-pass" >
   <summary>
     <span class="pill p-pass">pass</span>
     <span class="sid">S01</span>
     <span class="stitle">A plain client is refused where an impersonated one is served</span>
     <span class="layers"><span class="lchip">L2</span><span class="lchip">L3</span><span class="lchip">L4</span><span class="lchip">L5</span></span>
-    <span class="secs">11.31s</span>
+    <span class="secs">13.66s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> Some sites turn a plain Python client away and serve a browser profile. The two differ in how they connect and in their headers, where the plain one names itself python-requests, so a pass does not say which of the two decided. header_control.py varies them separately.</p>
     <div class="target">against <code>looked up from the last probe</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts presenting the condition today</span><span class="sv">https://www.17k.com/, https://www.69shu.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.17k.com/ — plain refused, impersonated served</span><span class="sv">plain=405 impersonated=200 (224617 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.69shu.com/ — plain refused, impersonated served</span><span class="sv">plain=404 impersonated=200 (34206 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the profile sends a browser User-Agent we never wrote</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no Python client string is present</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-note"><span class="g">·</span><span class="sw2">header set the profile emitted</span><span class="sv">Accept, Accept-Encoding, Accept-Language, Cache-Control, Host, Priority, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, User-Agent, Via, X-Forwarded-For, X-Forwarded-Port, X-Forwarded-Proto, X-Forwarded-Ssl, X-Request-Start</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts presenting the condition today</span><span class="sv">https://www.17k.com/, https://www.69shu.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.17k.com/: plain refused, impersonated served</span><span class="sv">plain=405 impersonated=200 (228076 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.69shu.com/: plain refused, impersonated served</span><span class="sv">plain=404 impersonated=200 (34206 bytes)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the profile sends a browser User-Agent we never wrote</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no Python client string is present</span><span class="sv">Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36</span></li><li class="s-note"><span class="g">·</span><span class="sw2">header set the profile emitted</span><span class="sv">Accept, Accept-Encoding, Accept-Language, Host, Priority, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, User-Agent, Via, X-Forwarded-For, X-Forwarded-Port, X-Forwarded-Proto, X-Forwarded-Ssl, X-Request-Start</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -294,13 +308,13 @@ assertions and the values observed.</p>
     <span class="sid">S03</span>
     <span class="stitle">A Cloudflare-fronted page is retrieved and parsed</span>
     <span class="layers"><span class="lchip">L2-L5</span><span class="lchip">L11</span><span class="lchip">L12</span></span>
-    <span class="secs">3.38s</span>
+    <span class="secs">2.94s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The baseline tier handles a real protected site end to end, including the soup, JSON and file helpers.</p>
     <div class="target">against <code>https://novelfull.net/</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">a page came back with a title</span><span class="sv">Read free English translated Light Novel - NovelFull</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the tier used was the cheapest one</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">nothing was recorded as binding</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">links were extracted</span><span class="sv">166 followable</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">get_file wrote the body</span><span class="sv">112321 bytes</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">novelfull.net binding layer : nothing has blocked yet tier : direct pacing : 1.2s mean interval requests : 8 ok / 0 failed clearance : none ladder : direct(10) exits : direct</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">a page came back with a title</span><span class="sv">Read free English translated Light Novel - NovelFull</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the tier used was the cheapest one</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">nothing was recorded as binding</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">links were extracted</span><span class="sv">168 followable</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">get_file wrote the body</span><span class="sv">114059 bytes</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">novelfull.net binding layer : nothing has blocked yet tier : direct pacing : 1.2s mean interval requests : 12 ok / 0 failed clearance : none ladder : direct(10) exits : direct</span></li></ul>
   </div>
 </details><h3 class="area">Diagnosis</h3><details class="scn v-pass" >
   <summary>
@@ -308,13 +322,13 @@ assertions and the values observed.</p>
     <span class="sid">S05</span>
     <span class="stitle">A challenge served with a 403 is diagnosed as a challenge</span>
     <span class="layers"><span class="lchip">L9</span><span class="lchip">L10</span></span>
-    <span class="secs">1.66s</span>
+    <span class="secs">2.19s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The status code says &#x27;forbidden&#x27; and the correct remedy is a browser, not a new address. A conventional client rotates its proxy here and gets nowhere.</p>
-    <div class="target">against <code>https://bacalightnovel.co/</code></div>
+    <div class="target">against <code>https://18.foxaholic.com/</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">https://bacalightnovel.co/ -&gt; L9 Managed challenge page</span><span class="sv">HTTP 403 diagnosed solve (L9 Managed challenge page): challenge served with 403</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://bacalightnovel.co/ asks for a solve, not a rotation</span></li><li class="s-note"><span class="g">·</span><span class="sw2">no host is presenting L10 Turnstile check right now</span><span class="sv">skipped</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">https://18.foxaholic.com/ -&gt; L9 Managed challenge page</span><span class="sv">HTTP 403 diagnosed solve (L9 Managed challenge page): challenge served with 403</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://18.foxaholic.com/ asks for a solve, not a rotation</span></li><li class="s-note"><span class="g">·</span><span class="sw2">no host is presenting L10 Turnstile check right now</span><span class="sv">skipped</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -322,11 +336,11 @@ assertions and the values observed.</p>
     <span class="sid">S06</span>
     <span class="stitle">A challenge with no solver configured stops and names what is missing</span>
     <span class="layers"><span class="lchip">L9</span></span>
-    <span class="secs">1.34s</span>
+    <span class="secs">0.92s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The failure is actionable: it names the layer and the capability that would reach it, instead of exhausting retries on a 403.</p>
-    <div class="target">against <code>https://bacalightnovel.co/</code></div>
+    <div class="target">against <code>https://18.foxaholic.com/</code></div>
     
     <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">stopped at the challenge layer</span><span class="sv">L9 Managed challenge page</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the message names the missing capability</span><span class="sv">L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]</span></li></ul>
   </div>
@@ -336,11 +350,11 @@ assertions and the values observed.</p>
     <span class="sid">S07</span>
     <span class="stitle">A host scored as automated escalates rather than rotating</span>
     <span class="layers"><span class="lchip">L12</span></span>
-    <span class="secs">0.66s</span>
+    <span class="secs">1.53s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> Nothing distinguishes the scoring tiers from outside, so the diagnosis names the strictest emit-only one and asks for a stronger tier — not a new address.</p>
-    <div class="target">against <code>https://novelfrance.fr/</code></div>
+    <p class="proves"><strong>What a pass proves.</strong> Nothing distinguishes the scoring tiers from outside, so the diagnosis names the strictest emit-only one and asks for a stronger tier, not a new address.</p>
+    <div class="target">against <code>https://gravitytales.com/</code></div>
     
     <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">diagnosed as scoring rather than reputation</span><span class="sv">escalate (L12 Super Bot Fight Mode): scored as automated</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the action is to escalate, not rotate</span></li></ul>
   </div>
@@ -350,7 +364,7 @@ assertions and the values observed.</p>
     <span class="sid">S08</span>
     <span class="stitle">A sign-in gate raises immediately and is never retried</span>
     <span class="layers"><span class="lchip">L19</span></span>
-    <span class="secs">1.2s</span>
+    <span class="secs">1.22s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The layer reads a secret. Retrying is an infinite loop against a wall, so a single request is spent and the message names the only legitimate route.</p>
@@ -364,7 +378,7 @@ assertions and the values observed.</p>
     <span class="sid">S09</span>
     <span class="stitle">Synthetic statuses are each diagnosed correctly, live</span>
     <span class="layers"><span class="lchip">L1</span><span class="lchip">L7</span><span class="lchip">L8</span><span class="lchip">L19</span></span>
-    <span class="secs">5.11s</span>
+    <span class="secs">5.7s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The classifier is exercised against responses a real server produced, not fixtures.</p>
@@ -378,7 +392,7 @@ assertions and the values observed.</p>
     <span class="sid">S24</span>
     <span class="stitle">A 404 is returned rather than blamed on a layer</span>
     <span class="layers"><span class="lchip">-</span></span>
-    <span class="secs">0.84s</span>
+    <span class="secs">1.22s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The site&#x27;s answer about a path says nothing about the client. Attributing it to a layer would retire a healthy address over a typo in a URL.</p>
@@ -396,9 +410,9 @@ assertions and the values observed.</p>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The population-level result: what several hundred real hosts do today, and what the transport profile is worth measured across all of them rather than anecdotally.</p>
-    <div class="target">against <code>432 hosts from lncrawl&#x27;s source definitions</code></div>
+    <div class="target">against <code>437 hosts from lncrawl&#x27;s source definitions</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts probed</span><span class="sv">432</span></li><li class="s-note"><span class="g">·</span><span class="sw2">reachable</span><span class="sv">418</span></li><li class="s-note"><span class="g">·</span><span class="sw2">Cloudflare-fronted</span><span class="sv">234</span></li><li class="s-note"><span class="g">·</span><span class="sw2">layers seen by a plain client</span><span class="sv">{&#x27;L11 Bot Fight Mode&#x27;: 19, &quot;L15 Site&#x27;s own edge code&quot;: 12, &#x27;L6 Browser and JavaScript fingerprint&#x27;: 1, &#x27;L9 Managed challenge page&#x27;: 39}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">layers seen by the impersonated client</span><span class="sv">{&#x27;L12 Super Bot Fight Mode&#x27;: 3, &#x27;L6 Browser and JavaScript fingerprint&#x27;: 1, &#x27;L8 Per-site behaviour analysis&#x27;: 3, &#x27;L9 Managed challenge page&#x27;: 21}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">impersonation converts refusals into content on real hosts</span><span class="sv">38 hosts</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and reduces the number of hosts that challenge at all</span><span class="sv">39 -&gt; 21 challenged hosts</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">at least four distinct layers were exercised by real traffic</span><span class="sv">L12 Super Bot Fight Mode, L6 Browser and JavaScript fingerprint, L8 Per-site behaviour analysis, L9 Managed challenge page</span></li><li class="s-note"><span class="g">·</span><span class="sw2">reputation blocks (L1) observed: 0 of 432</span><span class="sv">none</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the reputation layer is rare here, so a browser buys more than a proxy would</span><span class="sv">0 of 432 hosts</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts probed</span><span class="sv">437</span></li><li class="s-note"><span class="g">·</span><span class="sw2">reachable</span><span class="sv">420</span></li><li class="s-note"><span class="g">·</span><span class="sw2">Cloudflare-fronted</span><span class="sv">236</span></li><li class="s-note"><span class="g">·</span><span class="sw2">layers seen by a plain client</span><span class="sv">{&#x27;L1 IP reputation&#x27;: 1, &#x27;L11 Bot Fight Mode&#x27;: 9, &#x27;L12 Super Bot Fight Mode&#x27;: 2, &quot;L15 Site&#x27;s own edge code&quot;: 11, &#x27;L6 Browser and JavaScript fingerprint&#x27;: 2, &#x27;L8 Per-site behaviour analysis&#x27;: 4, &#x27;L9 Managed challenge page&#x27;: 126}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">layers seen by the impersonated client</span><span class="sv">{&#x27;L1 IP reputation&#x27;: 2, &#x27;L12 Super Bot Fight Mode&#x27;: 4, &quot;L15 Site&#x27;s own edge code&quot;: 1, &#x27;L6 Browser and JavaScript fingerprint&#x27;: 3, &#x27;L8 Per-site behaviour analysis&#x27;: 8, &#x27;L9 Managed challenge page&#x27;: 42}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">impersonation converts refusals into content on real hosts</span><span class="sv">88 hosts</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and reduces the number of hosts that challenge at all</span><span class="sv">126 -&gt; 42 challenged hosts</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">at least four distinct layers were exercised by real traffic</span><span class="sv">L1 IP reputation, L12 Super Bot Fight Mode, L15 Site&#x27;s own edge code, L6 Browser and JavaScript fingerprint, L8 Per-site behaviour analysis, L9 Managed challenge page</span></li><li class="s-note"><span class="g">·</span><span class="sw2">reputation blocks (L1) observed: 2 of 437</span><span class="sv">https://readwn.com/, https://uukanshu.cc/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the reputation layer is rare here, so a browser buys more than a proxy would</span><span class="sv">2 of 437 hosts</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -406,21 +420,21 @@ assertions and the values observed.</p>
     <span class="sid">S31</span>
     <span class="stitle">A non-Cloudflare edge is named, and naming it does not break the page</span>
     <span class="layers"><span class="lchip">L12</span><span class="lchip">L14</span></span>
-    <span class="secs">8.09s</span>
+    <span class="secs">11.73s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The classifier knows the rest of the mitigation market, and identification alone never turns a host that serves content into a refusal.</p>
     
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">https://akatsukitranslations.com/ answered 200</span><span class="sv">Sucuri</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://akatsukitranslations.com/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://localizermeerkat.github.io/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://localizermeerkat.github.io/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://localizermeerkat.pages.dev/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://localizermeerkat.pages.dev/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.mvlempyr.com/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.mvlempyr.com/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.mvlempyr.io/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.mvlempyr.io/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the edge was named for at least one host</span><span class="sv">5/5</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">https://akatsukitranslations.com/ answered 200</span><span class="sv">Sucuri</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://akatsukitranslations.com/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://kakuyomu.jp/ answered 200</span><span class="sv">CloudFront</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://kakuyomu.jp/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://localizermeerkat.github.io/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://localizermeerkat.github.io/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://localizermeerkat.pages.dev/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://localizermeerkat.pages.dev/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.mvlempyr.com/ answered 200</span><span class="sv">Fastly</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">https://www.mvlempyr.com/ is still served, not refused</span><span class="sv">HTTP 200</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the edge was named for at least one host</span><span class="sv">5/5</span></li></ul>
   </div>
-</details><h3 class="area">Behaviour — layer 8</h3><details class="scn v-pass" >
+</details><h3 class="area">Behaviour: layer 8</h3><details class="scn v-pass" >
   <summary>
     <span class="pill p-pass">pass</span>
     <span class="sid">S04</span>
     <span class="stitle">Warm-up and the referrer chain are visible on the wire</span>
     <span class="layers"><span class="lchip">L8</span></span>
-    <span class="secs">2.45s</span>
+    <span class="secs">2.73s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> A deep page arriving with no referrer and no prior history is a navigation pattern no person produces; both mechanisms are observable in the requests actually sent.</p>
@@ -434,10 +448,10 @@ assertions and the values observed.</p>
     <span class="sid">S10</span>
     <span class="stitle">A throttle widens the interval and keeps the address</span>
     <span class="layers"><span class="lchip">L8</span></span>
-    <span class="secs">2.02s</span>
+    <span class="secs">2.53s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> The rule that matters most: a 429 says the address works and is being asked for too much, so the remedy is arithmetic — not a new exit, which would reset the history the layer measures.</p>
+    <p class="proves"><strong>What a pass proves.</strong> The rule that matters most: a 429 says the address works and is being asked for too much, so the remedy is arithmetic and not a new exit, which would reset the history the layer measures.</p>
     <div class="target">against <code>https://httpbingo.org</code></div>
     
     <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">gave up at the behavioural layer, not at reputation</span><span class="sv">L8 Per-site behaviour analysis</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the trail shows a backoff and no rotation</span><span class="sv">gave up after 2 attempts; rate limited [backoff -&gt; direct after 1.0s: rate limited | stop: gave up after 2 attempts; rate limited]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the interval widened</span><span class="sv">1.0 -&gt; 2.0</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the address was NOT rotated</span><span class="sv">direct#httpbingo.org == direct#httpbingo.org</span></li></ul>
@@ -448,13 +462,13 @@ assertions and the values observed.</p>
     <span class="sid">S16</span>
     <span class="stitle">A throttle through Tor still does not rotate</span>
     <span class="layers"><span class="lchip">L8</span></span>
-    <span class="secs">2.84s</span>
+    <span class="secs">3.23s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The possess-side veto holds even when a rotation is cheaply available: discarding the address would reset the accumulated history the layer reads.</p>
     <div class="target">against <code>https://httpbingo.org</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">gave up at the behavioural layer</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no rotation appears in the trail</span><span class="sv">gave up after 2 attempts; rate limited [backoff -&gt; direct after 1.0s: rate limited | stop: gave up after 2 attempts; rate limited]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the Tor session was kept even though rotating was available</span><span class="sv">127.0.0.1:9250#s-b494ab9f565c</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the interval widened instead</span><span class="sv">1.0</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">gave up at the behavioural layer</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no rotation appears in the trail</span><span class="sv">gave up after 2 attempts; rate limited [backoff -&gt; direct after 1.0s: rate limited | stop: gave up after 2 attempts; rate limited]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the Tor session was kept even though rotating was available</span><span class="sv">127.0.0.1:9250#s-a4da66318470</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the interval widened instead</span><span class="sv">1.0</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -462,11 +476,11 @@ assertions and the values observed.</p>
     <span class="sid">S20</span>
     <span class="stitle">What was learned survives the process</span>
     <span class="layers"><span class="lchip">L8</span></span>
-    <span class="secs">0.72s</span>
+    <span class="secs">1.11s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> A process that forgets cannot accumulate, and the behavioural layer reads exactly what accumulates. The binding layer is the most valuable thing to keep.</p>
-    <div class="target">against <code>https://bacalightnovel.co/</code></div>
+    <div class="target">against <code>https://18.foxaholic.com/</code></div>
     
     <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">first run concluded</span><span class="sv">binding=L9 Managed challenge page failures=1</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a fresh scraper starts from the conclusion</span><span class="sv">L9 Managed challenge page</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the ledger came back</span><span class="sv">1</span></li><li class="s-note"><span class="g">·</span><span class="sw2">the tier it would now start with</span><span class="sv">direct</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the store is a real file</span></li><li class="s-note"><span class="g">·</span><span class="sw2">owner-only mode is not something Windows records</span><span class="sv">666</span></li></ul>
   </div>
@@ -476,7 +490,7 @@ assertions and the values observed.</p>
     <span class="sid">S21</span>
     <span class="stitle">Two scrapers on one host share one identity</span>
     <span class="layers"><span class="lchip">L8</span></span>
-    <span class="secs">3.25s</span>
+    <span class="secs">2.66s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> Separate state would present as two visitors who contradict each other, arriving in bursts, one of them always cold.</p>
@@ -484,19 +498,19 @@ assertions and the values observed.</p>
     
     <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">the second scraper sees the first&#x27;s history</span><span class="sv">1</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">both hold the same address</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">both use the same pacing clock</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the referrer chain is shared</span><span class="sv">https://httpbingo.org/html</span></li></ul>
   </div>
-</details><h3 class="area">Addresses and tor-pool — layer 1</h3><details class="scn v-pass" >
+</details><h3 class="area">Addresses and tor-pool: layer 1</h3><details class="scn v-pass" >
   <summary>
     <span class="pill p-pass">pass</span>
     <span class="sid">S11</span>
     <span class="stitle">Traffic leaves through a tor-pool exit</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">2.41s</span>
+    <span class="secs">3.17s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The pool is wired end to end: the session key becomes the SOCKS username, the credential travels as its password, and the egress IP is a Tor exit.</p>
     <div class="target">against <code>https://check.torproject.org/api/ip</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">this machine&#x27;s own address</span><span class="sv">withheld (IsTor=False)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">lease</span><span class="sv">127.0.0.1:9250#s-cd86f50979bf via socks5h://s-cd86f50979bf:tp_auth_disabled@127.0.0.1:9250</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is a Tor exit</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;192.42.116.118&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the exit differs from the local address</span></li><li class="s-note"><span class="g">·</span><span class="sw2">pool instances</span><span class="sv">[{&#x27;id&#x27;: 0, &#x27;exit_ip&#x27;: &#x27;185.129.61.3&#x27;, &#x27;country&#x27;: &#x27;DK&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {&#x27;transport&#x27;: 4}}, {&#x27;id&#x27;: 1, &#x27;exit_ip&#x27;: &#x27;45.66.35.39&#x27;, &#x27;country&#x27;: &#x27;NL&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {&#x27;captcha&#x27;: 1}}, {&#x27;id&#x27;: 2, &#x27;exit_ip&#x27;: &#x27;109.70.100.4&#x27;, &#x27;country&#x27;: &#x27;AT&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {}}, {&#x27;id&#x27;: 3, &#x27;exit_ip&#x27;: &#x27;185.220.101.27&#x27;, &#x27;country&#x27;: &#x27;DE&#x27;, &#x27;score&#x27;: 0, &#x27;stat…</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">this machine&#x27;s own address</span><span class="sv">withheld (IsTor=False)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">lease</span><span class="sv">127.0.0.1:9250#s-f91f92b89f75 via socks5h://s-f91f92b89f75:tp_auth_disabled@127.0.0.1:9250</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is a Tor exit</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;204.8.96.76&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the exit differs from the local address</span></li><li class="s-note"><span class="g">·</span><span class="sw2">pool instances</span><span class="sv">[{&#x27;id&#x27;: 0, &#x27;exit_ip&#x27;: &#x27;192.42.116.49&#x27;, &#x27;country&#x27;: &#x27;NL&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {&#x27;transport&#x27;: 13}}, {&#x27;id&#x27;: 1, &#x27;exit_ip&#x27;: &#x27;192.42.116.94&#x27;, &#x27;country&#x27;: &#x27;NL&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {&#x27;transport&#x27;: 4}}, {&#x27;id&#x27;: 2, &#x27;exit_ip&#x27;: &#x27;185.220.101.19&#x27;, &#x27;country&#x27;: &#x27;DE&#x27;, &#x27;score&#x27;: 0, &#x27;state&#x27;: &#x27;healthy&#x27;, &#x27;kinds&#x27;: {&#x27;transport&#x27;: 14}}, {&#x27;id&#x27;: 3, &#x27;exit_ip&#x27;: &#x27;5.2.69.82&#x27;, &#x27;country&#x27;: &#x27;NL&#x27;,…</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -504,13 +518,13 @@ assertions and the values observed.</p>
     <span class="sid">S12</span>
     <span class="stitle">A session stays pinned to one exit across requests</span>
     <span class="layers"><span class="lchip">L1</span><span class="lchip">L8</span></span>
-    <span class="secs">3.23s</span>
+    <span class="secs">5.64s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> Stickiness is what makes a clearance reusable and lets per-zone history accrue. A rotating address would invalidate both.</p>
     <div class="target">against <code>https://check.torproject.org/api/ip</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">all four requests left from one exit</span><span class="sv">212.38.189.186, 212.38.189.186, 212.38.189.186, 212.38.189.186</span></li><li class="s-note"><span class="g">·</span><span class="sw2">exit IP</span><span class="sv">212.38.189.186</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">all four requests left from one exit</span><span class="sv">192.42.116.49, 192.42.116.49, 192.42.116.49, 192.42.116.49</span></li><li class="s-note"><span class="g">·</span><span class="sw2">exit IP</span><span class="sv">192.42.116.49</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -518,13 +532,13 @@ assertions and the values observed.</p>
     <span class="sid">S13</span>
     <span class="stitle">Rotating moves the session to a different exit</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">5.34s</span>
+    <span class="secs">5.66s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the address behind it — and therefore the identity — is not. The site is not sent back to an exit it has left either.</p>
+    <p class="proves"><strong>What a pass proves.</strong> Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the address behind it, and with it the identity, is not. The site is not sent back to an exit it has left either.</p>
     <div class="target">against <code>https://check.torproject.org/api/ip</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">192.42.116.118</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-90a6f74d92ab -&gt; 127.0.0.1:9250#s-97daf2d2b909</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: the pool has placed the session before its first request</span><span class="sv">instance 8</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">185.220.101.18</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: and the session is still there</span><span class="sv">8</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-97daf2d2b909 -&gt; 127.0.0.1:9250#s-86c94dcf2146</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: the pool has placed the session before its first request</span><span class="sv">instance 2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">109.70.100.4</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: and the session is still there</span><span class="sv">2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-86c94dcf2146 -&gt; 127.0.0.1:9250#s-afabdafd15e8</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: the pool has placed the session before its first request</span><span class="sv">instance 5</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">45.91.250.107</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: and the session is still there</span><span class="sv">5</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no instance was used twice</span><span class="sv">4 -&gt; 8 -&gt; 2 -&gt; 5</span></li><li class="s-note"><span class="g">·</span><span class="sw2">exit IPs</span><span class="sv">192.42.116.118 -&gt; 185.220.101.18 -&gt; 109.70.100.4 -&gt; 45.91.250.107</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">5.2.69.82</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-08072cfab836 -&gt; 127.0.0.1:9250#s-5cbbe64856c7</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: the pool has placed the session before its first request</span><span class="sv">instance 0</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">192.42.116.49</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 1: and the session is still there</span><span class="sv">0</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-5cbbe64856c7 -&gt; 127.0.0.1:9250#s-387845c99f3b</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: the pool has placed the session before its first request</span><span class="sv">instance 4</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">204.8.96.76</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 2: and the session is still there</span><span class="sv">4</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: same endpoint, new session and exit identifier</span><span class="sv">127.0.0.1:9250#s-387845c99f3b -&gt; 127.0.0.1:9250#s-9e15e799ceba</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: the pool has placed the session before its first request</span><span class="sv">instance 2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">egress is Tor</span><span class="sv">185.220.101.19</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">move 3: and the session is still there</span><span class="sv">2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no instance was used twice</span><span class="sv">3 -&gt; 0 -&gt; 4 -&gt; 2</span></li><li class="s-note"><span class="g">·</span><span class="sw2">exit IPs</span><span class="sv">5.2.69.82 -&gt; 192.42.116.49 -&gt; 204.8.96.76 -&gt; 185.220.101.19</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -532,13 +546,13 @@ assertions and the values observed.</p>
     <span class="sid">S14</span>
     <span class="stitle">A failure report reaches the pool with the kind derived from the layer</span>
     <span class="layers"><span class="lchip">L1</span><span class="lchip">L9</span></span>
-    <span class="secs">3.28s</span>
+    <span class="secs">5.45s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> This is the only signal that catches a soft block — a proxy relaying bytes cannot see a 403 or a captcha inside an HTTPS tunnel — and the pool weighs a report by its kind.</p>
+    <p class="proves"><strong>What a pass proves.</strong> This is the only signal that catches a soft block, since a proxy relaying bytes cannot see a 403 or a captcha inside an HTTPS tunnel, and the pool weighs a report by its kind.</p>
     <div class="target">against <code>http://127.0.0.1:8183</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">L9 Managed challenge page -&gt; &#x27;captcha&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">L1 IP reputation -&gt; &#x27;blocked&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">L8 Per-site behaviour analysis -&gt; &#x27;rate_limited&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">None -&gt; &#x27;transport&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">exactly one instance was told it hit a captcha</span><span class="sv">before={0: 0, 1: 1, 2: 0, 3: 3, 4: 0, 5: 2, 6: 0, 7: 1, 8: 2, 9: 1} after={0: 0, 1: 1, 2: 0, 3: 3, 4: 0, 5: 2, 6: 0, 7: 1, 8: 3, 9: 1}</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">L9 Managed challenge page -&gt; &#x27;captcha&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">L1 IP reputation -&gt; &#x27;blocked&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">L8 Per-site behaviour analysis -&gt; &#x27;rate_limited&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">None -&gt; &#x27;transport&#x27;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">exactly one instance was told it hit a captcha</span><span class="sv">before={0: 0, 1: 0, 2: 0, 3: 0, 4: 1} after={0: 0, 1: 0, 2: 0, 3: 0, 4: 2}</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -546,13 +560,13 @@ assertions and the values observed.</p>
     <span class="sid">S15</span>
     <span class="stitle">Rotating between published ranges is refused, against live pool state</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">0.02s</span>
+    <span class="secs">0.0s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> THE headline rule. Every Tor exit is on the same published lists, so a reputation block cannot be fixed by another one — and the decision is driven by what the running pool actually offers, not by a hardcoded assumption.</p>
+    <p class="proves"><strong>What a pass proves.</strong> THE headline rule. Every Tor exit is on the same published lists, so a reputation block cannot be fixed by another one, and the decision is driven by what the running pool actually offers, not by a hardcoded assumption.</p>
     <div class="target">against <code>http://127.0.0.1:8183</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">live pool offers</span><span class="sv">tor, clearing layers []</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a Tor pool clears nothing at layer 1</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the planner refuses to rotate</span><span class="sv">Move.STOP</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and names the address kind as the constraint</span><span class="sv">no configured exit clears the reputation layer — datacenter and Tor ranges are published, so rotating between them cannot help. A residential or mobile-carrier exit is the only thing that moves this layer</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">with a residential exit it does rotate</span><span class="sv">Move.ROTATE</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">live pool offers</span><span class="sv">tor, clearing layers []</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a Tor pool clears nothing at layer 1</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the planner refuses to rotate</span><span class="sv">Move.STOP</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and names the address kind as the constraint</span><span class="sv">no configured exit clears the reputation layer - datacenter and Tor ranges are published, so rotating between them cannot help. A residential or mobile-carrier exit is the only thing that moves this layer</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">with a residential exit it does rotate</span><span class="sv">Move.ROTATE</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -560,13 +574,13 @@ assertions and the values observed.</p>
     <span class="sid">S26</span>
     <span class="stitle">The reputation layer is not uniformly hostile to Tor</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">0.02s</span>
+    <span class="secs">0.0s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> A negative result worth recording: assuming every Cloudflare host refuses Tor would make the address strategy look more important than it is on this corpus.</p>
     <div class="target">against <code>45 Cloudflare hosts via tor-pool</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts probed through a Tor exit</span><span class="sv">45</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">most were served outright</span><span class="sv">38/45 served</span></li><li class="s-note"><span class="g">·</span><span class="sw2">challenged instead</span><span class="sv">6/45</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">none produced a reputation block</span><span class="sv">0 found</span></li><li class="s-note"><span class="g">·</span><span class="sw2">consequence</span><span class="sv">on this corpus the binding layer is the managed challenge, not the address — so a browser solver buys more than a residential proxy would.</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">hosts probed through a Tor exit</span><span class="sv">45</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">most were served outright</span><span class="sv">37/45 served</span></li><li class="s-note"><span class="g">·</span><span class="sw2">challenged instead</span><span class="sv">7/45</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">none produced a reputation block</span><span class="sv">0 found</span></li><li class="s-note"><span class="g">·</span><span class="sw2">consequence</span><span class="sv">on this corpus the binding layer is the managed challenge, not the address, so a browser solver buys more than a residential proxy would.</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -574,13 +588,13 @@ assertions and the values observed.</p>
     <span class="sid">S28</span>
     <span class="stitle">A real ASN ban is diagnosed as reputation and stops without wasting addresses</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">2.19s</span>
+    <span class="secs">2.42s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The naturally-occurring case: this host bans the machine&#x27;s whole ASN, so no client change of any kind can help. With no alternative address the stop is immediate rather than after spending the rotation budget on the same address.</p>
     <div class="target">against <code>https://www.readwn.com/</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">diagnosed as the reputation layer</span><span class="sv">rotate (L1 IP reputation): Cloudflare error 1005</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the remedy is a different address</span></li><li class="s-note"><span class="g">·</span><span class="sw2">the whole ASN is banned, so no client change helps</span><span class="sv">Cloudflare error 1005</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the pool reports nothing to rotate to</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">stopped at the reputation layer</span><span class="sv">L1 IP reputation</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">without spending the rotation budget on the same address</span><span class="sv">Cloudflare error 1005 and there is no other address configured — rotating would land on the one that was just refused. Add a residential or mobile exit [stop: Cloudflare error 1005 and there is no other address configured — rotating would land on the one that was just refused. Add a residential or mobile exit]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a pool endpoint does report alternatives</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">diagnosed as the reputation layer</span><span class="sv">rotate (L1 IP reputation): Cloudflare error 1005</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the remedy is a different address</span></li><li class="s-note"><span class="g">·</span><span class="sw2">the whole ASN is banned, so no client change helps</span><span class="sv">Cloudflare error 1005</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the pool reports nothing to rotate to</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">stopped at the reputation layer</span><span class="sv">L1 IP reputation</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">without spending the rotation budget on the same address</span><span class="sv">Cloudflare error 1005 and there is no other address configured - rotating would land on the one that was just refused. Add a residential or mobile exit [stop: Cloudflare error 1005 and there is no other address configured - rotating would land on the one that was just refused. Add a residential or mobile exit]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a pool endpoint does report alternatives</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -588,13 +602,13 @@ assertions and the values observed.</p>
     <span class="sid">S32</span>
     <span class="stitle">A browser can be the first to use a tor-pool session</span>
     <span class="layers"><span class="lchip">L1</span></span>
-    <span class="secs">5.17s</span>
+    <span class="secs">7.56s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> A pool gives a session its exit with the first request, and a browser cannot name a session. The exit is assigned before the browser starts, and the requests that follow leave by the same one, without which no clearance would be worth anything.</p>
     <div class="target">against <code>https://check.torproject.org/api/ip</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">the pool has not seen the session yet</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser left by a Tor exit</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;185.220.101.27&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the session is on the instance the browser left by</span><span class="sv">browser by socks5h://127.0.0.1:19603, session on 19603</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the requests after it leave by Tor too</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;185.220.101.27&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and by the same instance</span><span class="sv">instance 3, 1 request(s) counted</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and the same exit address</span><span class="sv">185.220.101.27 and 185.220.101.27</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">the pool has not seen the session yet</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser left by a Tor exit</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;192.42.116.49&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the session is on the instance the browser left by</span><span class="sv">browser by socks5h://127.0.0.1:19600, session on 19600</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the requests after it leave by Tor too</span><span class="sv">{&#x27;IsTor&#x27;: True, &#x27;IP&#x27;: &#x27;192.42.116.49&#x27;}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and by the same instance</span><span class="sv">instance 0, 1 request(s) counted</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and the same exit address</span><span class="sv">192.42.116.49 and 192.42.116.49</span></li></ul>
   </div>
 </details><h3 class="area">The ladder</h3><details class="scn v-pass" >
   <summary>
@@ -602,13 +616,13 @@ assertions and the values observed.</p>
     <span class="sid">S17</span>
     <span class="stitle">A page is served from the archive with the original URL</span>
     <span class="layers"><span class="lchip">L0</span></span>
-    <span class="secs">3.94s</span>
+    <span class="secs">3.86s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The cheapest way past a protected site is not to touch it. The response must carry the real URL, or relative links redirect the whole crawl into the snapshot.</p>
-    <div class="target">against <code>https://bacalightnovel.co/</code></div>
+    <div class="target">against <code>https://18.foxaholic.com/</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">a snapshot came back</span><span class="sv">HTTP 200, 321889 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the response carries the ORIGINAL url, not the archive&#x27;s</span><span class="sv">https://bacalightnovel.co/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the capture timestamp is reported</span><span class="sv">20260525220459</span></li><li class="s-note"><span class="g">·</span><span class="sw2">this is a host the live stack refuses</span><span class="sv">https://bacalightnovel.co/ serves a challenge to the direct tier (see S05)</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">a snapshot came back</span><span class="sv">HTTP 200, 190187 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the response carries the ORIGINAL url, not the archive&#x27;s</span><span class="sv">https://18.foxaholic.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the capture timestamp is reported</span><span class="sv">20251219234305</span></li><li class="s-note"><span class="g">·</span><span class="sw2">this is a host the live stack refuses</span><span class="sv">https://18.foxaholic.com/ serves a challenge to the direct tier (see S05)</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -616,34 +630,13 @@ assertions and the values observed.</p>
     <span class="sid">S23</span>
     <span class="stitle">The ladder escalates on evidence and settles on the cheapest tier that works</span>
     <span class="layers"><span class="lchip">L9</span><span class="lchip">L14</span></span>
-    <span class="secs">30.11s</span>
+    <span class="secs">28.03s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The planner walks up only as far as required, and the archive rescues a host the live stack refuses.</p>
-    <div class="target">against <code>https://bacalightnovel.co/</code></div>
+    <div class="target">against <code>https://18.foxaholic.com/</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">configured ladder</span><span class="sv">archive(0) -&gt; direct(10)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged host was retrieved</span><span class="sv">HTTP 200, 321889 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">via the archive, which the planner reached first</span><span class="sv">archive</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">bacalightnovel.co binding layer : nothing has blocked yet tier : archive pacing : 1.2s mean interval requests : 1 ok / 0 failed clearance : none ladder : archive(0) direct(10) exits : direct</span></li></ul>
-  </div>
-</details><details class="scn v-pass" >
-  <summary>
-    <span class="pill p-pass">pass</span>
-    <span class="sid">S27</span>
-    <span class="stitle">A real browser solves a real challenge, then the cheap tier reuses it</span>
-    <span class="layers"><span class="lchip">L6</span><span class="lchip">L7</span><span class="lchip">L9</span><span class="lchip">L10</span></span>
-    <span class="secs">18.25s</span>
-  </summary>
-  <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> solve-once-and-reuse: the expensive tier runs once and the clearance is replayed on the identity that earned it, so later pages cost one HTTP request.</p>
-    <div class="target">against <code>https://centralnovel.com/</code></div>
-    
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://www.webnovel.com/</span><span class="sv">{&#x27;status&#x27;: 200, &#x27;action&#x27;: &#x27;accept&#x27;, &#x27;layer&#x27;: None}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://m.webnovel.com/</span><span class="sv">{&#x27;status&#x27;: 200, &#x27;action&#x27;: &#x27;accept&#x27;, &#x27;layer&#x27;: None}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://centralnovel.com/</span><span class="sv">{&#x27;status&#x27;: 403, &#x27;action&#x27;: &#x27;solve&#x27;, &#x27;layer&#x27;: &#x27;L9 Managed challenge page&#x27;}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">target chosen</span><span class="sv">https://centralnovel.com/</span></li><li class="s-note"><span class="g">·</span><span class="sw2">addresses to try</span><span class="sv">direct, then up to four exits of the tor-pool</span></li><li class="s-note"><span class="g">·</span><span class="sw2">ladder</span><span class="sv">direct(10) -&gt; clearance(100)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged host was retrieved</span><span class="sv">HTTP 200, 208797 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser ran once for each address it needed</span><span class="sv">direct</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the clearance tier is what worked</span><span class="sv">clearance</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a clearance was stored</span></li><li class="s-note"><span class="g">·</span><span class="sw2">clearance cookies</span><span class="sv">[&#x27;_ga&#x27;, &#x27;_ga_X1TGTZ5Q07&#x27;, &#x27;cf_clearance&#x27;]</span></li><li class="s-note"><span class="g">·</span><span class="sw2">bound to User-Agent</span><span class="sv">Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36</span></li><li class="s-note"><span class="g">·</span><span class="sw2">valid for</span><span class="sv">31535997s</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #1 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #2 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #3 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">centralnovel.com
-  binding layer : L9 Managed challenge page (reads a hybrid property, solve)
-  tier          : clearance
-  pacing        : 1.5s mean interval
-  requests      : 20 ok / 9 failed
-  clearance     : 31535993s left
-  ladder        : direct(10) clearance(100)
-  exits         : direct</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">configured ladder</span><span class="sv">archive(0) -&gt; direct(10)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged host was retrieved</span><span class="sv">HTTP 200, 190187 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">via the archive, which the planner reached first</span><span class="sv">archive</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">18.foxaholic.com binding layer : nothing has blocked yet tier : archive pacing : 1.2s mean interval requests : 1 ok / 0 failed clearance : none ladder : archive(0) direct(10) exits : direct</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -651,27 +644,48 @@ assertions and the values observed.</p>
     <span class="sid">S33</span>
     <span class="stitle">A browser refused on one Tor exit is sent to the next and earns a clearance there</span>
     <span class="layers"><span class="lchip">L1</span><span class="lchip">L9</span></span>
-    <span class="secs">21.59s</span>
+    <span class="secs">26.73s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The move that S27 makes only where the direct connection is refused, so on most networks never. The first exit is taken as refused without starting a browser, or a lucky one would leave the move untested. Everything after it is real: another exit, a browser that passes there, and pages served from that exit without a second browser.</p>
     <div class="target">against <code>https://centralnovel.com/</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">another exit was tried after the first was refused</span><span class="sv">socks5h://127.0.0.1:19605 -&gt; socks5h://127.0.0.1:19601</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no exit was tried twice while there were others</span><span class="sv">2 tries on 2 exits, 10 open</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged page was retrieved with the clearance</span><span class="sv">HTTP 200, 209911 bytes, by clearance</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">requests stay on the exit that earned the clearance</span><span class="sv">browser by socks5h://127.0.0.1:19601, session on 19601</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #1 served without a new browser</span><span class="sv">HTTP 200, 0 new</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #2 served without a new browser</span><span class="sv">HTTP 200, 0 new</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">another exit was tried after the first was refused</span><span class="sv">socks5h://127.0.0.1:19604 -&gt; socks5h://127.0.0.1:19602</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no exit was tried twice while there were others</span><span class="sv">2 tries on 2 exits, 5 open</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged page was retrieved with the clearance</span><span class="sv">HTTP 200, 210932 bytes, by clearance</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">requests stay on the exit that earned the clearance</span><span class="sv">browser by socks5h://127.0.0.1:19602, session on 19602</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #1 served without a new browser</span><span class="sv">HTTP 200, 0 new</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #2 served without a new browser</span><span class="sv">HTTP 200, 0 new</span></li></ul>
   </div>
-</details><h3 class="area">Rendering — when the HTML is not the content</h3><details class="scn v-pass" >
+</details><h3 class="area">A real browser: clearance (S27) and rendering (S30)</h3><details class="scn v-pass" >
+  <summary>
+    <span class="pill p-pass">pass</span>
+    <span class="sid">S27</span>
+    <span class="stitle">A real browser solves a real challenge, then the cheap tier reuses it</span>
+    <span class="layers"><span class="lchip">L6</span><span class="lchip">L7</span><span class="lchip">L9</span><span class="lchip">L10</span></span>
+    <span class="secs">30.45s</span>
+  </summary>
+  <div class="body">
+    <p class="proves"><strong>What a pass proves.</strong> solve-once-and-reuse: the expensive tier runs once and the clearance is replayed on the identity that earned it, so later pages cost one HTTP request.</p>
+    <div class="target">against <code>https://centralnovel.com/</code></div>
+    
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://www.webnovel.com/</span><span class="sv">{&#x27;status&#x27;: 200, &#x27;action&#x27;: &#x27;accept&#x27;, &#x27;layer&#x27;: None}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://m.webnovel.com/</span><span class="sv">{&#x27;status&#x27;: 200, &#x27;action&#x27;: &#x27;accept&#x27;, &#x27;layer&#x27;: None}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">direct tier against https://centralnovel.com/</span><span class="sv">{&#x27;status&#x27;: 403, &#x27;action&#x27;: &#x27;solve&#x27;, &#x27;layer&#x27;: &#x27;L9 Managed challenge page&#x27;}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">target chosen</span><span class="sv">https://centralnovel.com/</span></li><li class="s-note"><span class="g">·</span><span class="sw2">addresses to try</span><span class="sv">direct, then up to four exits of the tor-pool</span></li><li class="s-note"><span class="g">·</span><span class="sw2">ladder</span><span class="sv">direct(10) -&gt; clearance(100)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the challenged host was retrieved</span><span class="sv">HTTP 200, 210932 bytes</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser ran once for each address it needed</span><span class="sv">direct</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the clearance tier is what worked</span><span class="sv">clearance</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a clearance was stored</span></li><li class="s-note"><span class="g">·</span><span class="sw2">clearance cookies</span><span class="sv">[&#x27;cf_clearance&#x27;]</span></li><li class="s-note"><span class="g">·</span><span class="sw2">bound to User-Agent</span><span class="sv">Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36</span></li><li class="s-note"><span class="g">·</span><span class="sw2">valid for</span><span class="sv">31535998s</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #1 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #2 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">reuse #3 served without a new solve</span><span class="sv">HTTP 200, 0 new solve(s)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">centralnovel.com
+  binding layer : L9 Managed challenge page (reads a hybrid property, solve)
+  tier          : clearance
+  pacing        : 1.5s mean interval
+  requests      : 4 ok / 1 failed
+  clearance     : 31535990s left
+  ladder        : direct(10) clearance(100)
+  exits         : direct</span></li></ul>
+  </div>
+</details><details class="scn v-pass" >
   <summary>
     <span class="pill p-pass">pass</span>
     <span class="sid">S30</span>
     <span class="stitle">A browser renders a page whose HTML is not its content</span>
     <span class="layers"></span>
-    <span class="secs">32.34s</span>
+    <span class="secs">32.28s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> the one capability HTTP fidelity cannot substitute for, and the one failure that is silent: a shell parses to nothing and raises nothing.</p>
     <div class="target">against <code>https://www.wuxiaworld.com/</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">HTTP visible text from https://www.wuxiaworld.com/</span><span class="sv">10 chars</span></li><li class="s-note"><span class="g">·</span><span class="sw2">target chosen</span><span class="sv">https://www.wuxiaworld.com/ (content selector a.line-clamp-2)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">visible text after 6s</span><span class="sv">10712 chars</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser produced at least 5x the transport&#x27;s text</span><span class="sv">10 -&gt; 10712 chars</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the rendered page parses into a usable document</span><span class="sv">128</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">what was waited for is in the page that came back</span><span class="sv">38 x a.line-clamp-2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a satisfied selector ends the wait early, on evidence</span><span class="sv">1.9s against a 6s settle, 565 chars</span></li><li class="s-note"><span class="g">·</span><span class="sw2">text present when the selector appeared</span><span class="sv">10712 settled -&gt; 565 with a.line-clamp-2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a render is not recorded as a tier that worked</span><span class="sv">tier=&#x27;&#x27; successes=0</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the render joined the referrer chain</span><span class="sv">https://www.wuxiaworld.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a selector that never appears is an error, not an empty page</span><span class="sv">RenderError</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">wuxiaworld.com
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">HTTP visible text from https://www.wuxiaworld.com/</span><span class="sv">10 chars</span></li><li class="s-note"><span class="g">·</span><span class="sw2">target chosen</span><span class="sv">https://www.wuxiaworld.com/ (content selector a.line-clamp-2)</span></li><li class="s-note"><span class="g">·</span><span class="sw2">visible text after 6s</span><span class="sv">12842 chars</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the browser produced at least 5x the transport&#x27;s text</span><span class="sv">10 -&gt; 12842 chars</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the rendered page parses into a usable document</span><span class="sv">129</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">what was waited for is in the page that came back</span><span class="sv">38 x a.line-clamp-2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a satisfied selector ends the wait early, on evidence</span><span class="sv">1.3s against a 6s settle, 565 chars</span></li><li class="s-note"><span class="g">·</span><span class="sw2">text present when the selector appeared</span><span class="sv">12842 settled -&gt; 565 with a.line-clamp-2</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a render is not recorded as a tier that worked</span><span class="sv">tier=&#x27;&#x27; successes=0</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the render joined the referrer chain</span><span class="sv">https://www.wuxiaworld.com/</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a selector that never appears is an error, not an empty page</span><span class="sv">RenderError</span></li><li class="s-note"><span class="g">·</span><span class="sw2">explain()</span><span class="sv">wuxiaworld.com
   binding layer : nothing has blocked yet
   tier          : direct (unproven)
   pacing        : 1.5s mean interval
@@ -686,13 +700,13 @@ assertions and the values observed.</p>
     <span class="sid">S18</span>
     <span class="stitle">Hidden and nofollow links are dropped from real pages</span>
     <span class="layers"><span class="lchip">L17</span></span>
-    <span class="secs">11.28s</span>
+    <span class="secs">16.91s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The only layer that returns no error. Following a decoy link poisons the store and flags the session, and nothing in the response says so.</p>
     <div class="target">against <code>https://novelfull.net/</code></div>
     
-    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">pages read</span><span class="sv">https://www.17k.com/, https://87percenttranslation.wordpress.com/, https://88tangeatdrinkread.wordpress.com/, https://98novels.com/, https://9ethtranslations.wordpress.com/, https://abysswhispers.in/, https://acupofhalfmoon.wordpress.com/, https://adcaelumtranslations.wordpress.com/, https://aerialrain.com/, https://www.akatsuki-novels.com/</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.17k.com/</span><span class="sv">312 followable, 260 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://87percenttranslation.wordpress.com/</span><span class="sv">19 followable, 120 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://88tangeatdrinkread.wordpress.com/</span><span class="sv">39 followable, 8 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://98novels.com/</span><span class="sv">49 followable, 9 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://9ethtranslations.wordpress.com/</span><span class="sv">38 followable, 7 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://abysswhispers.in/</span><span class="sv">36 followable, 0 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://acupofhalfmoon.wordpress.com/</span><span class="sv">19 followable, 49 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://adcaelumtranslations.wordpress.com/</span><span class="sv">34 followable, 7 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://aerialrain.com/</span><span class="sv">92 followable, 1 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.akatsuki-novels.com/</span><span class="sv">69 followable, 0 rejected</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">real links survive across every page</span><span class="sv">{&#x27;kept&#x27;: 707, &#x27;rejected&#x27;: 461}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">genuine decoy markers were found and dropped</span><span class="sv">{&#x27;inside an element hidden by inline style&#x27;: 272, &#x27;nothing rendered&#x27;: 6, &#x27;rel=nofollow&#x27;: 183}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">rejection reasons seen on real pages</span><span class="sv">{&#x27;inside an element hidden by inline style&#x27;: 272, &#x27;nothing rendered&#x27;: 6, &#x27;rel=nofollow&#x27;: 183}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">false positives fixed during this run</span><span class="sv">icon-font anchors and overlay/text anchor pairs were being dropped; both are real navigation. 11 of 11 rejections on one host were wrong.</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a page from the site is not suspected</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">off-topic prose is flagged</span><span class="sv">vocabulary overlap 0% against 3 known pages (threshold 30%)</span></li></ul>
+    <ul class="steps"><li class="s-note"><span class="g">·</span><span class="sw2">pages read</span><span class="sv">https://www.17k.com/, https://87percenttranslation.wordpress.com/, https://88tangeatdrinkread.wordpress.com/, https://98novels.com/, https://9ethtranslations.wordpress.com/, https://abysswhispers.in/, https://acupofhalfmoon.wordpress.com/, https://adcaelumtranslations.wordpress.com/, https://aerialrain.com/, https://www.akatsuki-novels.com/</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.17k.com/</span><span class="sv">319 followable, 262 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://87percenttranslation.wordpress.com/</span><span class="sv">19 followable, 119 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://88tangeatdrinkread.wordpress.com/</span><span class="sv">39 followable, 8 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://98novels.com/</span><span class="sv">49 followable, 9 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://9ethtranslations.wordpress.com/</span><span class="sv">38 followable, 6 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://abysswhispers.in/</span><span class="sv">36 followable, 0 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://acupofhalfmoon.wordpress.com/</span><span class="sv">19 followable, 48 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://adcaelumtranslations.wordpress.com/</span><span class="sv">34 followable, 6 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://aerialrain.com/</span><span class="sv">92 followable, 1 rejected</span></li><li class="s-note"><span class="g">·</span><span class="sw2">https://www.akatsuki-novels.com/</span><span class="sv">74 followable, 0 rejected</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">real links survive across every page</span><span class="sv">{&#x27;kept&#x27;: 719, &#x27;rejected&#x27;: 459}</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">genuine decoy markers were found and dropped</span><span class="sv">{&#x27;inside an element hidden by inline style&#x27;: 274, &#x27;nothing rendered&#x27;: 6, &#x27;rel=nofollow&#x27;: 179}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">rejection reasons seen on real pages</span><span class="sv">{&#x27;inside an element hidden by inline style&#x27;: 274, &#x27;nothing rendered&#x27;: 6, &#x27;rel=nofollow&#x27;: 179}</span></li><li class="s-note"><span class="g">·</span><span class="sw2">false positives fixed during this run</span><span class="sv">icon-font anchors and overlay/text anchor pairs were being dropped; both are real navigation. 11 of 11 rejections on one host were wrong.</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">a page from the site is not suspected</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">off-topic prose is flagged</span><span class="sv">vocabulary overlap 0% against 3 known pages (threshold 30%)</span></li></ul>
   </div>
 </details><details class="scn v-pass" >
   <summary>
@@ -714,13 +728,13 @@ assertions and the values observed.</p>
     <span class="sid">S22</span>
     <span class="stitle">Requests are signed, and the signature verifies</span>
     <span class="layers"><span class="lchip">L18</span></span>
-    <span class="secs">0.61s</span>
+    <span class="secs">1.12s</span>
   </summary>
   <div class="body">
     <p class="proves"><strong>What a pass proves.</strong> The one layer with no bypass. Deployed fail-open today, so a valid signature is a positive identification that skips the challenge machinery entirely.</p>
     <div class="target">against <code>https://httpbingo.org</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">the server received Signature-Input</span><span class="sv">sig1=(&quot;signature-agent&quot; &quot;@authority&quot;);created=1798487563;expires=1798487863;keyid=&quot;8hQZfIcW09OdGXLzdPkSQ1C-ld6oYwrfBH0PAOFmiFI&quot;;alg=&quot;ed25519&quot;;tag=&quot;web-bot-auth&quot;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the server received Signature</span><span class="sv">sig1=:xCtcL6P5I73DiGsgugDuT9OD+fgAFqGwOI/Bsq8kXBPhSCvbIc3LZkYF+/UVxSB3GN2GIIglI+</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the agent was declared</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the tag is web-bot-auth</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the algorithm is ed25519</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the signature verifies against the published key</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and does not verify for another authority</span></li><li class="s-note"><span class="g">·</span><span class="sw2">directory to publish</span><span class="sv">/.well-known/http-message-signatures-directory -&gt; kid 8hQZfIcW09OdGXLzdPkSQ1C-ld6oYwrfBH0PAOFmiFI</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">the server received Signature-Input</span><span class="sv">sig1=(&quot;signature-agent&quot; &quot;@authority&quot;);created=1798576372;expires=1798576672;keyid=&quot;cKJ1RI9_7Xb_Tn1EOzPiyN8ToCcy5pb8MqrGiBpjSHE&quot;;alg=&quot;ed25519&quot;;tag=&quot;web-bot-auth&quot;</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the server received Signature</span><span class="sv">sig1=:9f3rb/l8nBN9u295IAb0ZPYQbYHFU3Cf8N+bkApCBKhZUQUsol3TLjmaZUrQw4IrBd9Jxfpsbw</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the agent was declared</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the tag is web-bot-auth</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the algorithm is ed25519</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the signature verifies against the published key</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">and does not verify for another authority</span></li><li class="s-note"><span class="g">·</span><span class="sw2">directory to publish</span><span class="sv">/.well-known/http-message-signatures-directory -&gt; kid cKJ1RI9_7Xb_Tn1EOzPiyN8ToCcy5pb8MqrGiBpjSHE</span></li></ul>
   </div>
 </details><h3 class="area">Other</h3><details class="scn v-pass" >
   <summary>
@@ -728,18 +742,18 @@ assertions and the values observed.</p>
     <span class="sid">S29</span>
     <span class="stitle">A proxy that refuses our credential is not blamed on the site</span>
     <span class="layers"><span class="lchip">L0</span></span>
-    <span class="secs">0.11s</span>
+    <span class="secs">0.0s</span>
   </summary>
   <div class="body">
-    <p class="proves"><strong>What a pass proves.</strong> A failure on our side of the proxy must not become a detection story. The SOCKS5 handshake has no status code, so this arrives as a bare transport error — and attributing it to layer 1 caused a rotation, a false &#x27;blocked&#x27; report against a healthy exit, and a persisted verdict that the site refuses our address.</p>
-    <div class="target">against <code>tor-pool with a deliberately wrong token</code></div>
+    <p class="proves"><strong>What a pass proves.</strong> A failure on our side of the proxy must not become a detection story. The SOCKS5 handshake has no status code, so this arrives as a bare transport error, and attributing it to layer 1 caused a rotation, a false &#x27;blocked&#x27; report against a healthy exit, and a persisted verdict that the site refuses our address.</p>
+    <div class="target">against <code>a proxy on this machine that refuses every login</code></div>
     
-    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">nothing is attributed to a layer</span><span class="sv">None</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the message names the credential, not the site</span><span class="sv">the proxy rejected the credential (SOCKS5 handshake) [stop: the proxy rejected the credential (SOCKS5 handshake)]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no rotation was attempted</span><span class="sv">the proxy rejected the credential (SOCKS5 handshake) [stop: the proxy rejected the credential (SOCKS5 handshake)]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no layer was written to the origin&#x27;s memory — the durable half</span><span class="sv">None</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no pool instance was reported as failing</span><span class="sv">{0: 0} -&gt; {0: 0}</span></li></ul>
+    <ul class="steps"><li class="s-ok"><span class="g">✓</span><span class="sw2">nothing is attributed to a layer</span><span class="sv">None</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">the message names the credential, not the site</span><span class="sv">the proxy rejected the credential (SOCKS5 handshake) [stop: the proxy rejected the credential (SOCKS5 handshake)]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no rotation was attempted</span><span class="sv">the proxy rejected the credential (SOCKS5 handshake) [stop: the proxy rejected the credential (SOCKS5 handshake)]</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no layer was written to the origin&#x27;s memory, the durable half</span><span class="sv">None</span></li><li class="s-ok"><span class="g">✓</span><span class="sw2">no pool instance was reported as failing</span><span class="sv">{0: 2, 1: 0, 2: 0, 3: 0, 4: 6} -&gt; {0: 2, 1: 0, 2: 0, 3: 0, 4: 6}</span></li></ul>
   </div>
 </details>
 
 <h2>Environment</h2>
-<div class="scroll"><table class="env"><tbody><tr><td>scraper</td><td><code>1.16.0</code></td></tr><tr><td>Python (harness)</td><td><code>Python 3.11.15</code></td></tr><tr><td>Python (browser tier)</td><td><code>Python 3.11.15</code></td></tr><tr><td>curl_cffi</td><td><code>0.17.1</code></td></tr><tr><td>impersonation profile</td><td><code>chrome154</code></td></tr><tr><td>websockets</td><td><code>17.4</code></td></tr><tr><td>browser</td><td><code>Google Chrome (headed)</code></td></tr><tr><td>tor-pool</td><td><code>n/a</code></td></tr><tr><td>tor-pool exits</td><td><code>n/a</code></td></tr><tr><td>local egress</td><td><code>direct, address withheld</code></td></tr></tbody></table></div>
+<div class="scroll"><table class="env"><tbody><tr><td>scraper</td><td><code>1.18.0</code></td></tr><tr><td>Python (harness)</td><td><code>Python 3.11.15</code></td></tr><tr><td>Python (browser tier)</td><td><code>Python 3.11.15</code></td></tr><tr><td>curl_cffi</td><td><code>0.18.0</code></td></tr><tr><td>impersonation profile</td><td><code>firefox160, and chrome154 where a browser is configured</code></td></tr><tr><td>websockets</td><td><code>17.4</code></td></tr><tr><td>browser</td><td><code>chrome (headless)</code></td></tr><tr><td>tor-pool</td><td><code>ghcr.io/lncrawl/tor-pool:latest 0.5.1</code></td></tr><tr><td>tor-pool exits</td><td><code>5 ready</code></td></tr><tr><td>local egress</td><td><code>direct, address withheld</code></td></tr></tbody></table></div>
 
 <h2>Reproducing this</h2>
 <div class="rerun">

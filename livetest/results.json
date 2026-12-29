@@ -11,7 +11,7 @@
   "proves": "Some sites turn a plain Python client away and serve a browser profile. The two differ in how they connect and in their headers, where the plain one names itself python-requests, so a pass does not say which of the two decided. header_control.py varies them separately.",
   "target": "looked up from the last probe",
   "verdict": "pass",
-  "seconds": 11.31,
+  "seconds": 13.66,
   "steps": [
    {
     "what": "hosts presenting the condition today",
@@ -19,12 +19,12 @@
     "ok": null
    },
    {
-    "what": "https://www.17k.com/ \u2014 plain refused, impersonated served",
-    "value": "plain=405 impersonated=200 (224617 bytes)",
+    "what": "https://www.17k.com/: plain refused, impersonated served",
+    "value": "plain=405 impersonated=200 (228076 bytes)",
     "ok": true
    },
    {
-    "what": "https://www.69shu.com/ \u2014 plain refused, impersonated served",
+    "what": "https://www.69shu.com/: plain refused, impersonated served",
     "value": "plain=404 impersonated=200 (34206 bytes)",
     "ok": true
    },
@@ -40,7 +40,7 @@
    },
    {
     "what": "header set the profile emitted",
-    "value": "Accept, Accept-Encoding, Accept-Language, Cache-Control, Host, Priority, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, User-Agent, Via, X-Forwarded-For, X-Forwarded-Port, X-Forwarded-Proto, X-Forwarded-Ssl, X-Request-Start",
+    "value": "Accept, Accept-Encoding, Accept-Language, Host, Priority, Sec-Ch-Ua, Sec-Ch-Ua-Mobile, Sec-Ch-Ua-Platform, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site, Sec-Fetch-User, User-Agent, Via, X-Forwarded-For, X-Forwarded-Port, X-Forwarded-Proto, X-Forwarded-Ssl, X-Request-Start",
     "ok": null
    }
   ],
@@ -81,7 +81,7 @@
   "proves": "The baseline tier handles a real protected site end to end, including the soup, JSON and file helpers.",
   "target": "https://novelfull.net/",
   "verdict": "pass",
-  "seconds": 3.38,
+  "seconds": 2.94,
   "steps": [
    {
     "what": "a page came back with a title",
@@ -100,17 +100,17 @@
    },
    {
     "what": "links were extracted",
-    "value": "166 followable",
+    "value": "168 followable",
     "ok": true
    },
    {
     "what": "get_file wrote the body",
-    "value": "112321 bytes",
+    "value": "114059 bytes",
     "ok": true
    },
    {
     "what": "explain()",
-    "value": "novelfull.net binding layer : nothing has blocked yet tier : direct pacing : 1.2s mean interval requests : 8 ok / 0 failed clearance : none ladder : direct(10) exits : direct",
+    "value": "novelfull.net binding layer : nothing has blocked yet tier : direct pacing : 1.2s mean interval requests : 12 ok / 0 failed clearance : none ladder : direct(10) exits : direct",
     "ok": null
    }
   ],
@@ -125,7 +125,7 @@
   "proves": "A deep page arriving with no referrer and no prior history is a navigation pattern no person produces; both mechanisms are observable in the requests actually sent.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 2.45,
+  "seconds": 2.73,
   "steps": [
    {
     "what": "a first request's headers",
@@ -168,17 +168,17 @@
    "L10"
   ],
   "proves": "The status code says 'forbidden' and the correct remedy is a browser, not a new address. A conventional client rotates its proxy here and gets nowhere.",
-  "target": "https://bacalightnovel.co/",
+  "target": "https://18.foxaholic.com/",
   "verdict": "pass",
-  "seconds": 1.66,
+  "seconds": 2.19,
   "steps": [
    {
-    "what": "https://bacalightnovel.co/ -> L9 Managed challenge page",
+    "what": "https://18.foxaholic.com/ -> L9 Managed challenge page",
     "value": "HTTP 403 diagnosed solve (L9 Managed challenge page): challenge served with 403",
     "ok": true
    },
    {
-    "what": "https://bacalightnovel.co/ asks for a solve, not a rotation",
+    "what": "https://18.foxaholic.com/ asks for a solve, not a rotation",
     "value": "",
     "ok": true
    },
@@ -197,9 +197,9 @@
    "L9"
   ],
   "proves": "The failure is actionable: it names the layer and the capability that would reach it, instead of exhausting retries on a 403.",
-  "target": "https://bacalightnovel.co/",
+  "target": "https://18.foxaholic.com/",
   "verdict": "pass",
-  "seconds": 1.34,
+  "seconds": 0.92,
   "steps": [
    {
     "what": "stopped at the challenge layer",
@@ -220,10 +220,10 @@
   "layers": [
    "L12"
   ],
-  "proves": "Nothing distinguishes the scoring tiers from outside, so the diagnosis names the strictest emit-only one and asks for a stronger tier \u2014 not a new address.",
-  "target": "https://novelfrance.fr/",
+  "proves": "Nothing distinguishes the scoring tiers from outside, so the diagnosis names the strictest emit-only one and asks for a stronger tier, not a new address.",
+  "target": "https://gravitytales.com/",
   "verdict": "pass",
-  "seconds": 0.66,
+  "seconds": 1.53,
   "steps": [
    {
     "what": "diagnosed as scoring rather than reputation",
@@ -247,7 +247,7 @@
   "proves": "The layer reads a secret. Retrying is an infinite loop against a wall, so a single request is spent and the message names the only legitimate route.",
   "target": "https://httpbingo.org/basic-auth/user/password",
   "verdict": "pass",
-  "seconds": 1.2,
+  "seconds": 1.22,
   "steps": [
    {
     "what": "raised as impassable",
@@ -279,7 +279,7 @@
   "proves": "The classifier is exercised against responses a real server produced, not fixtures.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 5.11,
+  "seconds": 5.7,
   "steps": [
    {
     "what": "HTTP 429: a throttle is a pacing problem",
@@ -315,10 +315,10 @@
   "layers": [
    "L8"
   ],
-  "proves": "The rule that matters most: a 429 says the address works and is being asked for too much, so the remedy is arithmetic \u2014 not a new exit, which would reset the history the layer measures.",
+  "proves": "The rule that matters most: a 429 says the address works and is being asked for too much, so the remedy is arithmetic and not a new exit, which would reset the history the layer measures.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 2.02,
+  "seconds": 2.53,
   "steps": [
    {
     "what": "gave up at the behavioural layer, not at reputation",
@@ -352,7 +352,7 @@
   "proves": "The pool is wired end to end: the session key becomes the SOCKS username, the credential travels as its password, and the egress IP is a Tor exit.",
   "target": "https://check.torproject.org/api/ip",
   "verdict": "pass",
-  "seconds": 2.41,
+  "seconds": 3.17,
   "steps": [
    {
     "what": "this machine's own address",
@@ -361,12 +361,12 @@
    },
    {
     "what": "lease",
-    "value": "127.0.0.1:9250#s-cd86f50979bf via socks5h://s-cd86f50979bf:tp_auth_disabled@127.0.0.1:9250",
+    "value": "127.0.0.1:9250#s-f91f92b89f75 via socks5h://s-f91f92b89f75:tp_auth_disabled@127.0.0.1:9250",
     "ok": null
    },
    {
     "what": "egress is a Tor exit",
-    "value": "{'IsTor': True, 'IP': '192.42.116.118'}",
+    "value": "{'IsTor': True, 'IP': '204.8.96.76'}",
     "ok": true
    },
    {
@@ -376,7 +376,7 @@
    },
    {
     "what": "pool instances",
-    "value": "[{'id': 0, 'exit_ip': '185.129.61.3', 'country': 'DK', 'score': 0, 'state': 'healthy', 'kinds': {'transport': 4}}, {'id': 1, 'exit_ip': '45.66.35.39', 'country': 'NL', 'score': 0, 'state': 'healthy', 'kinds': {'captcha': 1}}, {'id': 2, 'exit_ip': '109.70.100.4', 'country': 'AT', 'score': 0, 'state': 'healthy', 'kinds': {}}, {'id': 3, 'exit_ip': '185.220.101.27', 'country': 'DE', 'score': 0, 'stat\u2026",
+    "value": "[{'id': 0, 'exit_ip': '192.42.116.49', 'country': 'NL', 'score': 0, 'state': 'healthy', 'kinds': {'transport': 13}}, {'id': 1, 'exit_ip': '192.42.116.94', 'country': 'NL', 'score': 0, 'state': 'healthy', 'kinds': {'transport': 4}}, {'id': 2, 'exit_ip': '185.220.101.19', 'country': 'DE', 'score': 0, 'state': 'healthy', 'kinds': {'transport': 14}}, {'id': 3, 'exit_ip': '5.2.69.82', 'country': 'NL',\u2026",
     "ok": null
    }
   ],
@@ -392,16 +392,16 @@
   "proves": "Stickiness is what makes a clearance reusable and lets per-zone history accrue. A rotating address would invalidate both.",
   "target": "https://check.torproject.org/api/ip",
   "verdict": "pass",
-  "seconds": 3.23,
+  "seconds": 5.64,
   "steps": [
    {
     "what": "all four requests left from one exit",
-    "value": "212.38.189.186, 212.38.189.186, 212.38.189.186, 212.38.189.186",
+    "value": "192.42.116.49, 192.42.116.49, 192.42.116.49, 192.42.116.49",
     "ok": true
    },
    {
     "what": "exit IP",
-    "value": "212.38.189.186",
+    "value": "192.42.116.49",
     "ok": null
    }
   ],
@@ -413,84 +413,84 @@
   "layers": [
    "L1"
   ],
-  "proves": "Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the address behind it \u2014 and therefore the identity \u2014 is not. The site is not sent back to an exit it has left either.",
+  "proves": "Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the address behind it, and with it the identity, is not. The site is not sent back to an exit it has left either.",
   "target": "https://check.torproject.org/api/ip",
   "verdict": "pass",
-  "seconds": 5.34,
+  "seconds": 5.66,
   "steps": [
    {
     "what": "egress is Tor",
-    "value": "192.42.116.118",
+    "value": "5.2.69.82",
     "ok": true
    },
    {
     "what": "move 1: same endpoint, new session and exit identifier",
-    "value": "127.0.0.1:9250#s-90a6f74d92ab -> 127.0.0.1:9250#s-97daf2d2b909",
+    "value": "127.0.0.1:9250#s-08072cfab836 -> 127.0.0.1:9250#s-5cbbe64856c7",
     "ok": true
    },
    {
     "what": "move 1: the pool has placed the session before its first request",
-    "value": "instance 8",
+    "value": "instance 0",
     "ok": true
    },
    {
     "what": "egress is Tor",
-    "value": "185.220.101.18",
+    "value": "192.42.116.49",
     "ok": true
    },
    {
     "what": "move 1: and the session is still there",
-    "value": "8",
+    "value": "0",
     "ok": true
    },
    {
     "what": "move 2: same endpoint, new session and exit identifier",
-    "value": "127.0.0.1:9250#s-97daf2d2b909 -> 127.0.0.1:9250#s-86c94dcf2146",
+    "value": "127.0.0.1:9250#s-5cbbe64856c7 -> 127.0.0.1:9250#s-387845c99f3b",
     "ok": true
    },
    {
     "what": "move 2: the pool has placed the session before its first request",
+    "value": "instance 4",
+    "ok": true
+   },
+   {
+    "what": "egress is Tor",
+    "value": "204.8.96.76",
+    "ok": true
+   },
+   {
+    "what": "move 2: and the session is still there",
+    "value": "4",
+    "ok": true
+   },
+   {
+    "what": "move 3: same endpoint, new session and exit identifier",
+    "value": "127.0.0.1:9250#s-387845c99f3b -> 127.0.0.1:9250#s-9e15e799ceba",
+    "ok": true
+   },
+   {
+    "what": "move 3: the pool has placed the session before its first request",
     "value": "instance 2",
     "ok": true
    },
    {
     "what": "egress is Tor",
-    "value": "109.70.100.4",
-    "ok": true
-   },
-   {
-    "what": "move 2: and the session is still there",
-    "value": "2",
-    "ok": true
-   },
-   {
-    "what": "move 3: same endpoint, new session and exit identifier",
-    "value": "127.0.0.1:9250#s-86c94dcf2146 -> 127.0.0.1:9250#s-afabdafd15e8",
-    "ok": true
-   },
-   {
-    "what": "move 3: the pool has placed the session before its first request",
-    "value": "instance 5",
-    "ok": true
-   },
-   {
-    "what": "egress is Tor",
-    "value": "45.91.250.107",
+    "value": "185.220.101.19",
     "ok": true
    },
    {
     "what": "move 3: and the session is still there",
-    "value": "5",
+    "value": "2",
     "ok": true
    },
    {
     "what": "no instance was used twice",
-    "value": "4 -> 8 -> 2 -> 5",
+    "value": "3 -> 0 -> 4 -> 2",
     "ok": true
    },
    {
     "what": "exit IPs",
-    "value": "192.42.116.118 -> 185.220.101.18 -> 109.70.100.4 -> 45.91.250.107",
+    "value": "5.2.69.82 -> 192.42.116.49 -> 204.8.96.76 -> 185.220.101.19",
     "ok": null
    }
   ],
@@ -503,10 +503,10 @@
    "L1",
    "L9"
   ],
-  "proves": "This is the only signal that catches a soft block \u2014 a proxy relaying bytes cannot see a 403 or a captcha inside an HTTPS tunnel \u2014 and the pool weighs a report by its kind.",
+  "proves": "This is the only signal that catches a soft block, since a proxy relaying bytes cannot see a 403 or a captcha inside an HTTPS tunnel, and the pool weighs a report by its kind.",
   "target": "http://127.0.0.1:8183",
   "verdict": "pass",
-  "seconds": 3.28,
+  "seconds": 5.45,
   "steps": [
    {
     "what": "L9 Managed challenge page -> 'captcha'",
@@ -530,7 +530,7 @@
    },
    {
     "what": "exactly one instance was told it hit a captcha",
-    "value": "before={0: 0, 1: 1, 2: 0, 3: 3, 4: 0, 5: 2, 6: 0, 7: 1, 8: 2, 9: 1} after={0: 0, 1: 1, 2: 0, 3: 3, 4: 0, 5: 2, 6: 0, 7: 1, 8: 3, 9: 1}",
+    "value": "before={0: 0, 1: 0, 2: 0, 3: 0, 4: 1} after={0: 0, 1: 0, 2: 0, 3: 0, 4: 2}",
     "ok": true
    }
   ],
@@ -542,10 +542,10 @@
   "layers": [
    "L1"
   ],
-  "proves": "THE headline rule. Every Tor exit is on the same published lists, so a reputation block cannot be fixed by another one \u2014 and the decision is driven by what the running pool actually offers, not by a hardcoded assumption.",
+  "proves": "THE headline rule. Every Tor exit is on the same published lists, so a reputation block cannot be fixed by another one, and the decision is driven by what the running pool actually offers, not by a hardcoded assumption.",
   "target": "http://127.0.0.1:8183",
   "verdict": "pass",
-  "seconds": 0.02,
+  "seconds": 0.0,
   "steps": [
    {
     "what": "live pool offers",
@@ -584,7 +584,7 @@
   "proves": "The possess-side veto holds even when a rotation is cheaply available: discarding the address would reset the accumulated history the layer reads.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 2.84,
+  "seconds": 3.23,
   "steps": [
    {
     "what": "gave up at the behavioural layer",
@@ -598,7 +598,7 @@
    },
    {
     "what": "the Tor session was kept even though rotating was available",
-    "value": "127.0.0.1:9250#s-b494ab9f565c",
+    "value": "127.0.0.1:9250#s-a4da66318470",
     "ok": true
    },
    {
@@ -616,28 +616,28 @@
    "L0"
   ],
   "proves": "The cheapest way past a protected site is not to touch it. The response must carry the real URL, or relative links redirect the whole crawl into the snapshot.",
-  "target": "https://bacalightnovel.co/",
+  "target": "https://18.foxaholic.com/",
   "verdict": "pass",
-  "seconds": 3.94,
+  "seconds": 3.86,
   "steps": [
    {
     "what": "a snapshot came back",
-    "value": "HTTP 200, 321889 bytes",
+    "value": "HTTP 200, 190187 bytes",
     "ok": true
    },
    {
     "what": "the response carries the ORIGINAL url, not the archive's",
-    "value": "https://bacalightnovel.co/",
+    "value": "https://18.foxaholic.com/",
     "ok": true
    },
    {
     "what": "the capture timestamp is reported",
-    "value": "20260525220459",
+    "value": "20251219234305",
     "ok": true
    },
    {
     "what": "this is a host the live stack refuses",
-    "value": "https://bacalightnovel.co/ serves a challenge to the direct tier (see S05)",
+    "value": "https://18.foxaholic.com/ serves a challenge to the direct tier (see S05)",
     "ok": null
    }
   ],
@@ -652,7 +652,7 @@
   "proves": "The only layer that returns no error. Following a decoy link poisons the store and flags the session, and nothing in the response says so.",
   "target": "https://novelfull.net/",
   "verdict": "pass",
-  "seconds": 11.28,
+  "seconds": 16.91,
   "steps": [
    {
     "what": "pages read",
@@ -661,12 +661,12 @@
    },
    {
     "what": "https://www.17k.com/",
-    "value": "312 followable, 260 rejected",
+    "value": "319 followable, 262 rejected",
     "ok": null
    },
    {
     "what": "https://87percenttranslation.wordpress.com/",
-    "value": "19 followable, 120 rejected",
+    "value": "19 followable, 119 rejected",
     "ok": null
    },
    {
@@ -681,7 +681,7 @@
    },
    {
     "what": "https://9ethtranslations.wordpress.com/",
-    "value": "38 followable, 7 rejected",
+    "value": "38 followable, 6 rejected",
     "ok": null
    },
    {
@@ -691,12 +691,12 @@
    },
    {
     "what": "https://acupofhalfmoon.wordpress.com/",
-    "value": "19 followable, 49 rejected",
+    "value": "19 followable, 48 rejected",
     "ok": null
    },
    {
     "what": "https://adcaelumtranslations.wordpress.com/",
-    "value": "34 followable, 7 rejected",
+    "value": "34 followable, 6 rejected",
     "ok": null
    },
    {
@@ -706,22 +706,22 @@
    },
    {
     "what": "https://www.akatsuki-novels.com/",
-    "value": "69 followable, 0 rejected",
+    "value": "74 followable, 0 rejected",
     "ok": null
    },
    {
     "what": "real links survive across every page",
-    "value": "{'kept': 707, 'rejected': 461}",
+    "value": "{'kept': 719, 'rejected': 459}",
     "ok": true
    },
    {
     "what": "genuine decoy markers were found and dropped",
-    "value": "{'inside an element hidden by inline style': 272, 'nothing rendered': 6, 'rel=nofollow': 183}",
+    "value": "{'inside an element hidden by inline style': 274, 'nothing rendered': 6, 'rel=nofollow': 179}",
     "ok": true
    },
    {
     "what": "rejection reasons seen on real pages",
-    "value": "{'inside an element hidden by inline style': 272, 'nothing rendered': 6, 'rel=nofollow': 183}",
+    "value": "{'inside an element hidden by inline style': 274, 'nothing rendered': 6, 'rel=nofollow': 179}",
     "ok": null
    },
    {
@@ -783,9 +783,9 @@
    "L8"
   ],
   "proves": "A process that forgets cannot accumulate, and the behavioural layer reads exactly what accumulates. The binding layer is the most valuable thing to keep.",
-  "target": "https://bacalightnovel.co/",
+  "target": "https://18.foxaholic.com/",
   "verdict": "pass",
-  "seconds": 0.72,
+  "seconds": 1.11,
   "steps": [
    {
     "what": "first run concluded",
@@ -829,7 +829,7 @@
   "proves": "Separate state would present as two visitors who contradict each other, arriving in bursts, one of them always cold.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 3.25,
+  "seconds": 2.66,
   "steps": [
    {
     "what": "the second scraper sees the first's history",
@@ -863,16 +863,16 @@
   "proves": "The one layer with no bypass. Deployed fail-open today, so a valid signature is a positive identification that skips the challenge machinery entirely.",
   "target": "https://httpbingo.org",
   "verdict": "pass",
-  "seconds": 0.61,
+  "seconds": 1.12,
   "steps": [
    {
     "what": "the server received Signature-Input",
-    "value": "sig1=(\"signature-agent\" \"@authority\");created=1798487563;expires=1798487863;keyid=\"8hQZfIcW09OdGXLzdPkSQ1C-ld6oYwrfBH0PAOFmiFI\";alg=\"ed25519\";tag=\"web-bot-auth\"",
+    "value": "sig1=(\"signature-agent\" \"@authority\");created=1798576372;expires=1798576672;keyid=\"cKJ1RI9_7Xb_Tn1EOzPiyN8ToCcy5pb8MqrGiBpjSHE\";alg=\"ed25519\";tag=\"web-bot-auth\"",
     "ok": true
    },
    {
     "what": "the server received Signature",
-    "value": "sig1=:xCtcL6P5I73DiGsgugDuT9OD+fgAFqGwOI/Bsq8kXBPhSCvbIc3LZkYF+/UVxSB3GN2GIIglI+",
+    "value": "sig1=:9f3rb/l8nBN9u295IAb0ZPYQbYHFU3Cf8N+bkApCBKhZUQUsol3TLjmaZUrQw4IrBd9Jxfpsbw",
     "ok": true
    },
    {
@@ -902,7 +902,7 @@
    },
    {
     "what": "directory to publish",
-    "value": "/.well-known/http-message-signatures-directory -> kid 8hQZfIcW09OdGXLzdPkSQ1C-ld6oYwrfBH0PAOFmiFI",
+    "value": "/.well-known/http-message-signatures-directory -> kid cKJ1RI9_7Xb_Tn1EOzPiyN8ToCcy5pb8MqrGiBpjSHE",
     "ok": null
    }
   ],
@@ -916,9 +916,9 @@
    "L14"
   ],
   "proves": "The planner walks up only as far as required, and the archive rescues a host the live stack refuses.",
-  "target": "https://bacalightnovel.co/",
+  "target": "https://18.foxaholic.com/",
   "verdict": "pass",
-  "seconds": 30.11,
+  "seconds": 28.03,
   "steps": [
    {
     "what": "configured ladder",
@@ -927,7 +927,7 @@
    },
    {
     "what": "the challenged host was retrieved",
-    "value": "HTTP 200, 321889 bytes",
+    "value": "HTTP 200, 190187 bytes",
     "ok": true
    },
    {
@@ -937,7 +937,7 @@
    },
    {
     "what": "explain()",
-    "value": "bacalightnovel.co binding layer : nothing has blocked yet tier : archive pacing : 1.2s mean interval requests : 1 ok / 0 failed clearance : none ladder : archive(0) direct(10) exits : direct",
+    "value": "18.foxaholic.com binding layer : nothing has blocked yet tier : archive pacing : 1.2s mean interval requests : 1 ok / 0 failed clearance : none ladder : archive(0) direct(10) exits : direct",
     "ok": null
    }
   ],
@@ -952,7 +952,7 @@
   "proves": "The site's answer about a path says nothing about the client. Attributing it to a layer would retire a healthy address over a typo in a URL.",
   "target": "https://novelfull.net/",
   "verdict": "pass",
-  "seconds": 0.84,
+  "seconds": 1.22,
   "steps": [
    {
     "what": "a 4xx came back as a value",
@@ -980,58 +980,58 @@
    "L19"
   ],
   "proves": "The population-level result: what several hundred real hosts do today, and what the transport profile is worth measured across all of them rather than anecdotally.",
-  "target": "432 hosts from lncrawl's source definitions",
+  "target": "437 hosts from lncrawl's source definitions",
   "verdict": "pass",
   "seconds": 0.0,
   "steps": [
    {
     "what": "hosts probed",
-    "value": "432",
+    "value": "437",
     "ok": null
    },
    {
     "what": "reachable",
-    "value": "418",
+    "value": "420",
     "ok": null
    },
    {
     "what": "Cloudflare-fronted",
-    "value": "234",
+    "value": "236",
     "ok": null
    },
    {
     "what": "layers seen by a plain client",
-    "value": "{'L11 Bot Fight Mode': 19, \"L15 Site's own edge code\": 12, 'L6 Browser and JavaScript fingerprint': 1, 'L9 Managed challenge page': 39}",
+    "value": "{'L1 IP reputation': 1, 'L11 Bot Fight Mode': 9, 'L12 Super Bot Fight Mode': 2, \"L15 Site's own edge code\": 11, 'L6 Browser and JavaScript fingerprint': 2, 'L8 Per-site behaviour analysis': 4, 'L9 Managed challenge page': 126}",
     "ok": null
    },
    {
     "what": "layers seen by the impersonated client",
-    "value": "{'L12 Super Bot Fight Mode': 3, 'L6 Browser and JavaScript fingerprint': 1, 'L8 Per-site behaviour analysis': 3, 'L9 Managed challenge page': 21}",
+    "value": "{'L1 IP reputation': 2, 'L12 Super Bot Fight Mode': 4, \"L15 Site's own edge code\": 1, 'L6 Browser and JavaScript fingerprint': 3, 'L8 Per-site behaviour analysis': 8, 'L9 Managed challenge page': 42}",
     "ok": null
    },
    {
     "what": "impersonation converts refusals into content on real hosts",
-    "value": "38 hosts",
+    "value": "88 hosts",
     "ok": true
    },
    {
     "what": "and reduces the number of hosts that challenge at all",
-    "value": "39 -> 21 challenged hosts",
+    "value": "126 -> 42 challenged hosts",
     "ok": true
    },
    {
     "what": "at least four distinct layers were exercised by real traffic",
-    "value": "L12 Super Bot Fight Mode, L6 Browser and JavaScript fingerprint, L8 Per-site behaviour analysis, L9 Managed challenge page",
+    "value": "L1 IP reputation, L12 Super Bot Fight Mode, L15 Site's own edge code, L6 Browser and JavaScript fingerprint, L8 Per-site behaviour analysis, L9 Managed challenge page",
     "ok": true
    },
    {
-    "what": "reputation blocks (L1) observed: 0 of 432",
-    "value": "none",
+    "what": "reputation blocks (L1) observed: 2 of 437",
+    "value": "https://readwn.com/, https://uukanshu.cc/",
     "ok": null
    },
    {
     "what": "the reputation layer is rare here, so a browser buys more than a proxy would",
-    "value": "0 of 432 hosts",
+    "value": "2 of 437 hosts",
     "ok": true
    }
   ],
@@ -1046,7 +1046,7 @@
   "proves": "A negative result worth recording: assuming every Cloudflare host refuses Tor would make the address strategy look more important than it is on this corpus.",
   "target": "45 Cloudflare hosts via tor-pool",
   "verdict": "pass",
-  "seconds": 0.02,
+  "seconds": 0.0,
   "steps": [
    {
     "what": "hosts probed through a Tor exit",
@@ -1055,12 +1055,12 @@
    },
    {
     "what": "most were served outright",
-    "value": "38/45 served",
+    "value": "37/45 served",
     "ok": true
    },
    {
     "what": "challenged instead",
-    "value": "6/45",
+    "value": "7/45",
     "ok": null
    },
    {
@@ -1070,7 +1070,7 @@
    },
    {
     "what": "consequence",
-    "value": "on this corpus the binding layer is the managed challenge, not the address \u2014 so a browser solver buys more than a residential proxy would.",
+    "value": "on this corpus the binding layer is the managed challenge, not the address, so a browser solver buys more than a residential proxy would.",
     "ok": null
    }
   ],
@@ -1085,7 +1085,7 @@
   "proves": "The naturally-occurring case: this host bans the machine's whole ASN, so no client change of any kind can help. With no alternative address the stop is immediate rather than after spending the rotation budget on the same address.",
   "target": "https://www.readwn.com/",
   "verdict": "pass",
-  "seconds": 2.19,
+  "seconds": 2.42,
   "steps": [
    {
     "what": "diagnosed as the reputation layer",
@@ -1131,10 +1131,10 @@
   "layers": [
    "L0"
   ],
-  "proves": "A failure on our side of the proxy must not become a detection story. The SOCKS5 handshake has no status code, so this arrives as a bare transport error \u2014 and attributing it to layer 1 caused a rotation, a false 'blocked' report against a healthy exit, and a persisted verdict that the site refuses our address.",
-  "target": "tor-pool with a deliberately wrong token",
+  "proves": "A failure on our side of the proxy must not become a detection story. The SOCKS5 handshake has no status code, so this arrives as a bare transport error, and attributing it to layer 1 caused a rotation, a false 'blocked' report against a healthy exit, and a persisted verdict that the site refuses our address.",
+  "target": "a proxy on this machine that refuses every login",
   "verdict": "pass",
-  "seconds": 0.11,
+  "seconds": 0.0,
   "steps": [
    {
     "what": "nothing is attributed to a layer",
@@ -1152,13 +1152,13 @@
     "ok": true
    },
    {
-    "what": "no layer was written to the origin's memory \u2014 the durable half",
+    "what": "no layer was written to the origin's memory, the durable half",
     "value": "None",
     "ok": true
    },
    {
     "what": "no pool instance was reported as failing",
-    "value": "{0: 0} -> {0: 0}",
+    "value": "{0: 2, 1: 0, 2: 0, 3: 0, 4: 6} -> {0: 2, 1: 0, 2: 0, 3: 0, 4: 6}",
     "ok": true
    }
   ],
@@ -1174,7 +1174,7 @@
   "proves": "The classifier knows the rest of the mitigation market, and identification alone never turns a host that serves content into a refusal.",
   "target": "",
   "verdict": "pass",
-  "seconds": 8.09,
+  "seconds": 11.73,
   "steps": [
    {
     "what": "https://akatsukitranslations.com/ answered 200",
@@ -1183,6 +1183,16 @@
    },
    {
     "what": "https://akatsukitranslations.com/ is still served, not refused",
+    "value": "HTTP 200",
+    "ok": true
+   },
+   {
+    "what": "https://kakuyomu.jp/ answered 200",
+    "value": "CloudFront",
+    "ok": null
+   },
+   {
+    "what": "https://kakuyomu.jp/ is still served, not refused",
     "value": "HTTP 200",
     "ok": true
    },
@@ -1217,16 +1227,6 @@
     "ok": true
    },
    {
-    "what": "https://www.mvlempyr.io/ answered 200",
-    "value": "Fastly",
-    "ok": null
-   },
-   {
-    "what": "https://www.mvlempyr.io/ is still served, not refused",
-    "value": "HTTP 200",
-    "ok": true
-   },
-   {
     "what": "the edge was named for at least one host",
     "value": "5/5",
     "ok": true
@@ -1243,7 +1243,7 @@
   "proves": "A pool gives a session its exit with the first request, and a browser cannot name a session. The exit is assigned before the browser starts, and the requests that follow leave by the same one, without which no clearance would be worth anything.",
   "target": "https://check.torproject.org/api/ip",
   "verdict": "pass",
-  "seconds": 5.17,
+  "seconds": 7.56,
   "steps": [
    {
     "what": "the pool has not seen the session yet",
@@ -1252,27 +1252,27 @@
    },
    {
     "what": "the browser left by a Tor exit",
-    "value": "{'IsTor': True, 'IP': '185.220.101.27'}",
+    "value": "{'IsTor': True, 'IP': '192.42.116.49'}",
     "ok": true
    },
    {
     "what": "the session is on the instance the browser left by",
-    "value": "browser by socks5h://127.0.0.1:19603, session on 19603",
+    "value": "browser by socks5h://127.0.0.1:19600, session on 19600",
     "ok": true
    },
    {
     "what": "the requests after it leave by Tor too",
-    "value": "{'IsTor': True, 'IP': '185.220.101.27'}",
+    "value": "{'IsTor': True, 'IP': '192.42.116.49'}",
     "ok": true
    },
    {
     "what": "and by the same instance",
-    "value": "instance 3, 1 request(s) counted",
+    "value": "instance 0, 1 request(s) counted",
     "ok": true
    },
    {
     "what": "and the same exit address",
-    "value": "185.220.101.27 and 185.220.101.27",
+    "value": "192.42.116.49 and 192.42.116.49",
     "ok": true
    }
   ],
@@ -1288,26 +1288,26 @@
   "proves": "The move that S27 makes only where the direct connection is refused, so on most networks never. The first exit is taken as refused without starting a browser, or a lucky one would leave the move untested. Everything after it is real: another exit, a browser that passes there, and pages served from that exit without a second browser.",
   "target": "https://centralnovel.com/",
   "verdict": "pass",
-  "seconds": 21.59,
+  "seconds": 26.73,
   "steps": [
    {
     "what": "another exit was tried after the first was refused",
-    "value": "socks5h://127.0.0.1:19605 -> socks5h://127.0.0.1:19601",
+    "value": "socks5h://127.0.0.1:19604 -> socks5h://127.0.0.1:19602",
     "ok": true
    },
    {
     "what": "no exit was tried twice while there were others",
-    "value": "2 tries on 2 exits, 10 open",
+    "value": "2 tries on 2 exits, 5 open",
     "ok": true
    },
    {
     "what": "the challenged page was retrieved with the clearance",
-    "value": "HTTP 200, 209911 bytes, by clearance",
+    "value": "HTTP 200, 210932 bytes, by clearance",
     "ok": true
    },
    {
     "what": "requests stay on the exit that earned the clearance",
-    "value": "browser by socks5h://127.0.0.1:19601, session on 19601",
+    "value": "browser by socks5h://127.0.0.1:19602, session on 19602",
     "ok": true
    },
    {

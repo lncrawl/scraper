@@ -82,7 +82,7 @@ def run(route: str) -> None:
     if route == "tor":
         import pool
 
-        blocked = pool.ready() if not pool.auth_required() else "the tor-pool wants a login"
+        blocked = pool.ready()
         if blocked:
             sys.exit(blocked)
     # Pages that a site serves are not kept: one was a redirect that Windows Defender blocks.

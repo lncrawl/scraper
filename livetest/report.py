@@ -1,8 +1,8 @@
 """Build livetest/report.html from whatever the harness has recorded.
 
-Reads probe.json, tor_probe.json, results.json, clearance.json and render.json —
-each optional —
-and renders a single self-contained page. No network, no dependencies.
+Reads probe.json, tor_probe.json, results.json, clearance.json and render.json,
+each optional, and renders a single self-contained page. The table of the environment asks this machine, the
+tor-pool and check.torproject.org. Nothing else uses the network.
 
     uv run python livetest/report.py
 """
@@ -14,8 +14,11 @@ import datetime as dt
 import html
 import json
 import pathlib
+import re
 import subprocess
-from typing import Any, Dict, List, Optional
+import unicodedata
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import privacy
 
@@ -37,7 +40,17 @@ def load(name: str) -> Any:
 
 
 def esc(value: Any) -> str:
-    return html.escape(str(value), quote=True)
+    """*value* for the page, without what a reader cannot see or did not expect.
+
+    Recorded text can hold the title of any site, and zero-width characters with it.
+    """
+    text = re.sub(r"\s*[\u2012-\u2015]\s*", " - ", str(value))
+    text = "".join(
+        " " if unicodedata.category(c) == "Zs" else c
+        for c in text
+        if unicodedata.category(c) not in ("Cc", "Cf") or c in "\n\t"
+    )
+    return html.escape(text, quote=True)
 
 
 def is_cloudflare(row: Dict[str, Any]) -> bool:
@@ -112,12 +125,12 @@ def layer_chart(probe: List[Dict[str, Any]]) -> str:
   <div class="btrack">
     <div class="bpair">
       <div class="bar b-plain" style="width:{a / top * 100:.1f}%"
-           data-tip="plain client — {a} host{"s" if a != 1 else ""}"></div>
+           data-tip="plain client: {a} host{"s" if a != 1 else ""}"></div>
       <span class="bval">{a}</span>
     </div>
     <div class="bpair">
       <div class="bar b-imp" style="width:{b / top * 100:.1f}%"
-           data-tip="impersonated — {b} host{"s" if b != 1 else ""}"></div>
+           data-tip="impersonated: {b} host{"s" if b != 1 else ""}"></div>
       <span class="bval">{b}</span>
     </div>
   </div>
@@ -127,7 +140,7 @@ def layer_chart(probe: List[Dict[str, Any]]) -> str:
     return f"""<figure class="chart viz-root">
   <figcaption>
     <strong>Which detection layer each client meets</strong>
-    <span class="cap">Hosts, out of {len(probe)} probed. Lower is better — a layer met is a
+    <span class="cap">Hosts, out of {len(probe)} probed. Lower is better: a layer met is a
     layer that has to be answered.</span>
   </figcaption>
   <div class="legend">
@@ -139,12 +152,12 @@ def layer_chart(probe: List[Dict[str, Any]]) -> str:
 
 
 AREAS = [
-    ("Transport — layers 2–5", ["S01", "S02", "S03"]),
+    ("Transport: layers 2 to 5", ["S01", "S02", "S03"]),
     ("Diagnosis", ["S05", "S06", "S07", "S08", "S09", "S24", "S25", "S31"]),
-    ("Behaviour — layer 8", ["S04", "S10", "S16", "S20", "S21"]),
-    ("Addresses and tor-pool — layer 1", ["S11", "S12", "S13", "S14", "S15", "S26", "S28", "S32"]),
-    ("The ladder", ["S17", "S23", "S27", "S33"]),
-    ("Rendering — when the HTML is not the content", ["S30"]),
+    ("Behaviour: layer 8", ["S04", "S10", "S16", "S20", "S21"]),
+    ("Addresses and tor-pool: layer 1", ["S11", "S12", "S13", "S14", "S15", "S26", "S28", "S32"]),
+    ("The ladder", ["S17", "S23", "S33"]),
+    ("A real browser: clearance (S27) and rendering (S30)", ["S27", "S30"]),
     ("Identity and content safety", ["S18", "S19", "S22"]),
 ]
 
@@ -234,11 +247,11 @@ def corpus_section(probe: List[Dict[str, Any]], tor: Optional[List[Dict[str, Any
 <strong>{rep} reputation-blocked</strong>.</p>
 <p class="note-b">A negative result worth keeping: the reputation layer is not uniformly
 hostile to Tor on this corpus. The model treats a Tor exit as clearing nothing at layer 1,
-which is conservative rather than measured — and the consequence is that a browser solver
+which is conservative rather than measured. The consequence is that a browser solver
 buys more here than a residential proxy would.</p>"""
 
-    return f"""<p>The sites lncrawl reads were each probed twice — once with a
-plain <code>requests</code> session, once with the impersonating transport — and each
+    return f"""<p>The sites lncrawl reads were each probed twice, once with a
+plain <code>requests</code> session and once with the impersonating transport, and each
 response classified by the library's own diagnosis. The pair shows what a browser profile is
 worth, not which part of it counts: the two requests differ in how they connect and in their
 headers, where the plain one names itself <code>python-requests</code>.
@@ -262,32 +275,61 @@ def stat_row(total: int, cf: int, wins: int) -> str:
 </div>"""
 
 
+def profiles() -> str:
+    """What the requests claim to be, which depends on whether a browser is configured."""
+    from scraper import ScraperConfig
+    from scraper.cdp import CdpSolver
+    from scraper.transport import resolve_target
+
+    alone = resolve_target(ScraperConfig().profile())
+    beside = resolve_target(ScraperConfig(browser=CdpSolver()).profile())
+    return f"{alone}, and {beside} where a browser is configured"
+
+
+def browser() -> str:
+    from scraper.browsers import pick_chromium
+
+    found = pick_chromium()
+    return f"{pathlib.Path(found).stem} (headless)" if found else "none installed"
+
+
+def tor_pool() -> List[Tuple[str, str]]:
+    """The pool that the scenarios use, wherever `pool.py` finds it and whatever it is called."""
+    import pool
+
+    blocked = pool.ready()
+    if blocked:
+        return [("tor-pool", blocked)]
+    label = '{{.Image}} {{.Label "org.opencontainers.image.version"}}'
+    try:
+        port = urlsplit(pool.API).port or 80
+        listed = subprocess.run(
+            ["docker", "ps", "--filter", f"publish={port}", "--format", label],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        listed = []
+    return [
+        ("tor-pool", listed[0].strip() if listed else "running, version unknown"),
+        ("tor-pool exits", f"{len(pool.instances())} ready"),
+    ]
+
+
 def environment(version: str) -> str:
     rows = [
         ("scraper", version),
         ("Python (harness)", sh("uv run python -V")),
         ("Python (browser tier)", sh("python -V") or "same interpreter"),
         ("curl_cffi", sh('uv run python -c "import curl_cffi; print(curl_cffi.__version__)"')),
-        (
-            "impersonation profile",
-            sh(
-                'uv run python -c "from scraper.transport import resolve_target;'
-                " print(resolve_target('chrome'))\""
-            ),
-        ),
+        ("impersonation profile", profiles()),
         (
             "websockets",
             sh('python -c "import websockets; print(websockets.__version__)"'),
         ),
-        ("browser", "Google Chrome (headed)"),
-        ("tor-pool", sh("docker inspect tor-pool --format '{{.Config.Image}}' 2>/dev/null")),
-        (
-            "tor-pool exits",
-            sh(
-                "curl -s -m 5 http://127.0.0.1:8080/metrics | "
-                "awk '/^torpool_instances_total /{print $2\" instances\"}'"
-            ),
-        ),
+        ("browser", browser()),
+        *tor_pool(),
         (
             # Whether it is a Tor exit, and not the address: this page is published.
             "local egress",
@@ -437,13 +479,13 @@ def main() -> None:
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>lncrawl-scraper {esc(version)} — live verification report</title>
+<title>lncrawl-scraper {esc(version)}: live verification report</title>
 <style>{CSS}</style></head><body><div class="wrap">
 
 <p class="sub">lncrawl-scraper {esc(version)} · {esc(stamp)}</p>
 <h1>Live verification against real Cloudflare-protected sites</h1>
 <p class="lede">Every code path in the scraper, exercised against production Cloudflare
-deployments rather than fixtures — the transport group, the diagnosis classifier, the
+deployments rather than fixtures: the transport group, the diagnosis classifier, the
 escalation ladder, a real browser solve, the archive tier, and a live tor-pool.
 {passed} of {len(results)} scenarios pass. A stubbed transport can confirm that the code
 does what it says; only this can confirm that what it says is true of a real server.</p>
@@ -454,13 +496,13 @@ does what it says; only this can confirm that what it says is true of a real ser
 {corpus_section(probe, tor)}
 {layer_chart(probe)}
 <p class="note-b">Reading the chart: the impersonated client meets the managed challenge on
-far fewer hosts, and meets the lighter scoring tiers less often — those are the layers a
+far fewer hosts, and meets the lighter scoring tiers less often. Those are the layers a
 browser's headers and connection answer. It meets the behavioural layer <em>more</em> often, which is not
 a regression: that is this session's own request volume against the same hosts being rate
 limited, and it is the one layer no client-side change addresses.</p>
 
 <h2>Scenarios</h2>
-<p>Each one names the layer it exercises and what a pass actually proves — "it returned 200"
+<p>Each one names the layer it exercises and what a pass actually proves: "it returned 200"
 is not evidence about a detection layer on its own. Expand any row for the individual
 assertions and the values observed.</p>
 {scenarios_section(results)}

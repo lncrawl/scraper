@@ -249,7 +249,7 @@ def run(route: str) -> None:
     if route == "tor":
         import pool
 
-        blocked = pool.ready() if not pool.auth_required() else "the tor-pool wants a login"
+        blocked = pool.ready()
         if blocked:
             sys.exit(blocked)
     record = Record(route)

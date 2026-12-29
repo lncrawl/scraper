@@ -41,7 +41,7 @@ S27 and S30 are scripts of their own and take no scenario names.
 
 | File | |
 | --- | --- |
-| `pool.py` | Reaching the local tor-pool: whether it checks credentials at all, and against one that does, an operator login and a `proxy`-scoped token **minted on demand**. |
+| `pool.py` | Reaching the local tor-pool, which is taken to be open, and the proxy that refuses every login for S29. |
 | `where.py` | Prints the country the sites see this machine in and the clock it runs on, and warns when the two do not go together. The scripts whose results depend on the address say it first. Never written to a file. |
 | `targets.py` | Lists the sites of [lncrawl/sources](https://github.com/lncrawl/sources), from its published archive or from a checkout named by `LNCRAWL_SOURCES`. Leaves out sites that are turned off, and all but five blogs each on WordPress.com and Blogspot. |
 | `probe.py` | Hits every host with a plain **and** an impersonated client, and records the library's own diagnosis of each response. The pairing is the measurement. |
@@ -108,8 +108,8 @@ docker run -d --name tor-pool -p 127.0.0.1:8080:8080 -p 127.0.0.1:9250:9250 \
 The ports from 19600 are for a browser, one per instance. Publish as many as the pool is large, or
 will be made while it runs.
 S32 and S33 send a browser through them and are `inconclusive` when none can be reached. S33 needs
-two or more, and does better with ten: one exit in three let a browser in on one day, and one in
-ten the day after, with other relays.
+two or more. Its browser presses the box of the check (`tick=True`), because without that one exit
+in three let a browser in on one day, one in ten the day after, and none of five the day after that.
 
 That is all the setup there is. `AUTH_DISABLED=true` turns off every credential check —
 both ports are on `127.0.0.1`, so a token to talk to a container on this machine is
@@ -117,24 +117,12 @@ friction that buys nothing, and the dashboard opens straight to the pool. Never 
 on a pool anything else can reach: whoever opens a socket gets the Tor bandwidth, the
 session table, and the ability to restart instances.
 
-`pool.py` does not assume it. `/api/auth/status` says which kind of pool answered, and
-against a closed one it **mints its own `proxy`-scoped token** using the operator login
-(`TORPOOL_USER`/`TORPOOL_PASSWORD`, defaulting to `admin`/`admin`) — which is why
-`ADMIN_PASSWORD` is still set above: flipping to `AUTH_DISABLED=false` then needs no
-second edit.
+The harness takes the pool to be open and does not ask. It used to, and an answer that was late
+or missing counted as a pool that wants a login, which left every scenario above `inconclusive`.
+For a pool that does check, set `TORPOOL_TOKEN` to a token that may use its proxy and its API.
 
-Minting rather than requiring an exported `TORPOOL_TOKEN` is deliberate, and it is
-worth knowing why: an `export` does not survive the shell that ran it, so the second
-person to run this — or the same person in a new terminal — got a pool that rejected
-every SOCKS5 handshake. That failure is quiet, and it used to read as the *destination*
-refusing our address — four scenarios confidently reported a layer-1 reputation block
-that did not exist, and `tor_probe.py` would have inverted its own finding. Set
-`TORPOOL_TOKEN` explicitly to override, for a real deployment.
-
-**S29 needs a pool that still checks.** Its subject is a *refused* credential, so an
-open pool accepts the wrong token and the scenario would report the inverse of what it
-measures. It reports `inconclusive` with that reason instead; run it with
-`AUTH_DISABLED=false`.
+S29 is about a *refused* credential, which an open pool has none of. It sends its request to a
+small proxy of its own that refuses every login with the bytes tor-pool sends.
 
 **A real Chrome**, for S32 and S33, `clearance.py`, `render.py`, `headless.py` and `solvers.py` —
 and a real Firefox for `solvers.py`'s second arm.

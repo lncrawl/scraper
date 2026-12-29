@@ -1,5 +1,13 @@
 [
  {
+  "url": "https://18.foxaholic.com/",
+  "status": 403,
+  "action": "solve",
+  "layer": 9,
+  "layer_name": "L9 Managed challenge page",
+  "detail": "challenge served with 403"
+ },
+ {
   "url": "https://www.256wx.org/",
   "status": 200,
   "action": "accept",
@@ -105,14 +113,6 @@
  },
  {
   "url": "https://asianhobbyist.com/",
-  "status": 200,
-  "action": "accept",
-  "layer": null,
-  "layer_name": null,
-  "detail": ""
- },
- {
-  "url": "https://www.asianovel.net/",
   "status": 200,
   "action": "accept",
   "layer": null,

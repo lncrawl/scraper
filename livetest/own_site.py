@@ -233,7 +233,7 @@ def run(label: str, through_tor: bool) -> None:
     if through_tor:
         import pool
 
-        blocked = pool.ready() if not pool.auth_required() else "the tor-pool wants a login"
+        blocked = pool.ready()
         if blocked:
             sys.exit(blocked)
         routes["tor"] = True

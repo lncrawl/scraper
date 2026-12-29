@@ -10,7 +10,9 @@ Goes direct first, and through the local tor-pool if a browser is refused there,
 what happens behind most VPNs. Without a pool only the direct connection is tried.
 
 Headless, matching the shipped default — matching it is the point of a live harness,
-and `headless.py` measured that it costs nothing.
+and `headless.py` measured that it costs nothing. The box of the check is pressed, which is
+not the default: from an address that a site does not trust, such as a VPN or a Tor exit, the
+browser otherwise waits there until its time is up, and the reuse is never tested.
 """
 
 from __future__ import annotations
@@ -128,7 +130,7 @@ def main() -> None:
         print(f"inconclusive: {result['error']}")
         return
 
-    solver = CdpSolver(settle=4.0)
+    solver = CdpSolver(settle=4.0, tick=True)
     solves: List[str] = []
     exits = [ExitSpec(label="direct")]
     no_pool = pool.ready()
@@ -139,6 +141,9 @@ def main() -> None:
         browser=solver,
         pacing=PacingPolicy(interval=1.5, warmup=False, pause_chance=0.0),
         data_dir=WORKDIR,
+        # A clearance can be good for a year. The one of the last run would be replayed, and
+        # with no browser started there is nothing here to test.
+        remember=False,
         raise_for_status=False,
         guard_topic=False,
         # More moves than the default two: about one Tor exit in three lets a browser in, and

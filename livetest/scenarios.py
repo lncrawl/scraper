@@ -52,6 +52,7 @@ from scraper.browsers import pick_chromium  # noqa: E402
 from scraper.cdp import CdpSolver  # noqa: E402
 from scraper.exceptions import Exhausted, Impassable  # noqa: E402
 from scraper.layers import Layer  # noqa: E402
+from scraper.links import tokens  # noqa: E402
 from scraper.transport import (  # noqa: E402
     ImpersonateTransport,
     PlainTransport,
@@ -320,7 +321,7 @@ def s01(result: Result) -> None:
             time.sleep(1.0)
             b = imp.send("GET", url, timeout=30)
             result.check(
-                f"{url} — plain refused, impersonated served",
+                f"{url}: plain refused, impersonated served",
                 a.status_code != 200 and b.status_code == 200,
                 f"plain={a.status_code} impersonated={b.status_code} ({len(b.content)} bytes)",
             )
@@ -526,7 +527,7 @@ def s06(result: Result) -> None:
     "A host scored as automated escalates rather than rotating",
     ["L12"],
     "Nothing distinguishes the scoring tiers from outside, so the diagnosis names the "
-    "strictest emit-only one and asks for a stronger tier — not a new address.",
+    "strictest emit-only one and asks for a stronger tier, not a new address.",
     SCORED,
 )
 def s07(result: Result) -> None:
@@ -640,7 +641,7 @@ def s09(result: Result) -> None:
     "A throttle widens the interval and keeps the address",
     ["L8"],
     "The rule that matters most: a 429 says the address works and is being asked for too "
-    "much, so the remedy is arithmetic — not a new exit, which would reset the history "
+    "much, so the remedy is arithmetic and not a new exit, which would reset the history "
     "the layer measures.",
     ECHO,
 )
@@ -751,7 +752,7 @@ def s12(result: Result) -> None:
     "Rotating moves the session to a different exit",
     ["L1"],
     "Rotation is a reassignment inside the pool: the endpoint URL is unchanged, but the "
-    "address behind it — and therefore the identity — is not. The site is not sent back to "
+    "address behind it, and with it the identity, is not. The site is not sent back to "
     "an exit it has left either.",
     TOR_CHECK,
     requires=pool.ready,
@@ -944,7 +945,9 @@ def s33(result: Result) -> None:
         return
     result.target = target
 
-    solver = CdpSolver(settle=4.0)
+    # With the box of the check pressed. These sites show it to a Tor exit, and a browser that
+    # leaves it alone waits there on every exit of the pool until its time is up.
+    solver = CdpSolver(settle=4.0, tick=True)
     real = solver.solve
     tried: List[str] = []
     passed: List[str] = []
@@ -1052,8 +1055,8 @@ def s33(result: Result) -> None:
     "S14",
     "A failure report reaches the pool with the kind derived from the layer",
     ["L1", "L9"],
-    "This is the only signal that catches a soft block — a proxy relaying bytes cannot "
-    "see a 403 or a captcha inside an HTTPS tunnel — and the pool weighs a report by its "
+    "This is the only signal that catches a soft block, since a proxy relaying bytes cannot "
+    "see a 403 or a captcha inside an HTTPS tunnel, and the pool weighs a report by its "
     "kind.",
     POOL_API,
     requires=pool.ready,
@@ -1099,7 +1102,7 @@ def s14(result: Result) -> None:
     "Rotating between published ranges is refused, against live pool state",
     ["L1"],
     "THE headline rule. Every Tor exit is on the same published lists, so a reputation "
-    "block cannot be fixed by another one — and the decision is driven by what the "
+    "block cannot be fixed by another one, and the decision is driven by what the "
     "running pool actually offers, not by a hardcoded assumption.",
     POOL_API,
     requires=pool.ready,
@@ -1191,11 +1194,11 @@ def s16(result: Result) -> None:
     "A proxy that refuses our credential is not blamed on the site",
     ["L0"],
     "A failure on our side of the proxy must not become a detection story. The SOCKS5 "
-    "handshake has no status code, so this arrives as a bare transport error — and "
+    "handshake has no status code, so this arrives as a bare transport error, and "
     "attributing it to layer 1 caused a rotation, a false 'blocked' report against a "
     "healthy exit, and a persisted verdict that the site refuses our address.",
-    "tor-pool with a deliberately wrong token",
-    requires=pool.enforcing,
+    "a proxy on this machine that refuses every login",
+    requires=pool.ready,
 )
 def s29(result: Result) -> None:
     store = WORKDIR / "badcred"
@@ -1206,33 +1209,33 @@ def s29(result: Result) -> None:
         i["id"]: (i.get("health") or {}).get("failure_score") for i in pool_get("/api/instances")
     }
 
-    config = live_config(
-        # The proxy address is named as well, or a pool on other ports is asked about its
-        # credentials while the wrong one is sent to whichever pool holds 9250.
-        exits=[TorPoolSpec(url=pool.SOCKS, api_url=POOL_API, token="deliberately-wrong")],
-        data_dir=store,
-        max_attempts=3,
-    )
-    with Scraper(config=config) as scraper:
-        try:
-            scraper.get(TOR_CHECK)
-            result.check("the request failed", False, "it succeeded, so the token was accepted")
-            return
-        except Exhausted as exc:
-            result.check("nothing is attributed to a layer", exc.layer is None, str(exc.layer))
-            result.check(
-                "the message names the credential, not the site",
-                "credential" in exc.detail and "residential" not in exc.detail,
-                exc.detail,
-            )
-            result.check("no rotation was attempted", "rotate" not in exc.detail, exc.detail)
-
-        remembered = scraper.knows(TOR_CHECK).binding
-        result.check(
-            "no layer was written to the origin's memory — the durable half",
-            remembered is None,
-            str(remembered),
+    # The API is the running pool's, which would take a false report. Only the proxy refuses.
+    with pool.refusing_proxy() as refusing:
+        config = live_config(
+            exits=[TorPoolSpec(url=refusing, api_url=POOL_API, token="deliberately-wrong")],
+            data_dir=store,
+            max_attempts=3,
         )
+        with Scraper(config=config) as scraper:
+            try:
+                scraper.get(TOR_CHECK)
+                result.check("the request failed", False, "it succeeded, so the login was accepted")
+                return
+            except Exhausted as exc:
+                result.check("nothing is attributed to a layer", exc.layer is None, str(exc.layer))
+                result.check(
+                    "the message names the credential, not the site",
+                    "credential" in exc.detail and "residential" not in exc.detail,
+                    exc.detail,
+                )
+                result.check("no rotation was attempted", "rotate" not in exc.detail, exc.detail)
+
+            remembered = scraper.knows(TOR_CHECK).binding
+            result.check(
+                "no layer was written to the origin's memory, the durable half",
+                remembered is None,
+                str(remembered),
+            )
 
     scores_after = {
         i["id"]: (i.get("health") or {}).get("failure_score") for i in pool_get("/api/instances")
@@ -1314,7 +1317,7 @@ def s18(result: Result) -> None:
     result.note("pages read", ", ".join(hosts))
     totals = {"kept": 0, "rejected": 0}
     reasons: Dict[str, int] = {}
-    sample_html = ""
+    pages: List[str] = []
 
     with Scraper(config=live_config(remember=False)) as scraper:
         for host in hosts:
@@ -1327,7 +1330,7 @@ def s18(result: Result) -> None:
                 result.note(f"{host} unavailable", f"HTTP {response.status_code}")
                 continue
             html = response.text
-            sample_html = sample_html or html
+            pages.append(html)
             everything = safe_links(html, host, same_host=False, include_rejected=True)
             kept = [link for link in everything if link.followable]
             rejected = [link for link in everything if link.rejected]
@@ -1359,10 +1362,17 @@ def s18(result: Result) -> None:
         "real navigation. 11 of 11 rejections on one host were wrong.",
     )
 
+    # The page with the most words, not the first. The guard reads words in Latin letters only
+    # and says nothing until it knows enough of them, and the first page is a Chinese one
+    # whenever the probe finds 17k.com up. This failed there with nothing wrong in the guard.
     guard = TopicGuard(min_samples=2, threshold=0.3)
-    text = " ".join(sample_html.split())
+    text = " ".join(max(pages, key=lambda html: len(tokens(html)), default="").split())
     for _ in range(3):
         guard.learn(text)
+    if not guard.ready:
+        result.verdict = "inconclusive"
+        result.error = "no page in this sample has enough words for the topic guard"
+        return
     result.check("a page from the site is not suspected", guard.suspect(text) is None)
     alien = (
         "quarterly amortisation schedules reconciled against depreciating municipal "
@@ -1761,7 +1771,7 @@ def s26(result: Result) -> None:
     )
     result.note(
         "consequence",
-        "on this corpus the binding layer is the managed challenge, not the address — "
+        "on this corpus the binding layer is the managed challenge, not the address, "
         "so a browser solver buys more than a residential proxy would.",
     )
 

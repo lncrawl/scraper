@@ -1,32 +1,27 @@
-"""Credentials for the local tor-pool, shared by the harness scripts.
+"""Reaching the local tor-pool, shared by the harness scripts.
 
-The pool the README starts runs with `AUTH_DISABLED=true`: every port is published to
-`127.0.0.1`, so minting a token to talk to a container on this machine is friction that
-buys nothing. Nothing here assumes it, though — `/api/auth/status` says which kind of
-pool is running, and the authenticated path is kept for a closed one, which is both a
-real deployment and what S29 needs.
+The pool is taken to run with `AUTH_DISABLED=true`, as the README and lightnovel-crawler's
+compose file start it, and is never asked whether it does. It used to be, and an answer that
+was late or missing counted as a pool that wants a login. The login then failed, and every
+scenario that needs the pool was `inconclusive` though nothing was wrong with it.
 
-The proxy password is a placeholder rather than empty when checking is off. It has to be
-non-empty: urllib3's `SOCKSProxyManager` only splits userinfo that contains a colon, so
-`socks5h://session@host:9250` sends no username at all — and the username *is* the
-session key, so every scenario would quietly share one exit and the stickiness ones
-would fail for a reason nothing in the run reports.
+The proxy password is a placeholder rather than empty. It has to be non-empty: urllib3's
+`SOCKSProxyManager` only splits userinfo that contains a colon, so `socks5h://session@host:9250`
+sends no username at all — and the username *is* the session key, so every scenario would
+quietly share one exit and the stickiness ones would fail for a reason nothing in the run
+reports.
 
-For a closed pool the token is **minted here rather than read from the environment**.
-`export TORPOOL_TOKEN=…` does not survive the shell that ran it, and the failure that
-follows is quiet: the pool rejects the SOCKS5 handshake, which never becomes an HTTP
-response, and every request through the pool fails for a reason that has nothing to do
-with the site being measured. That produced four scenarios confidently reporting a
-layer-1 reputation block that did not exist, and a reputation probe in which every host
-appeared to refuse Tor. An explicit `TORPOOL_TOKEN` still wins, for a real deployment.
+For a pool that does check, set `TORPOOL_TOKEN` to a token that may use its proxy and its API.
 """
 
 from __future__ import annotations
 
 import os
 import socket
+import threading
 import uuid
-from typing import Any, Dict, List
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List
 from urllib.parse import urlsplit
 
 import requests
@@ -54,54 +49,15 @@ def _api() -> str:
 
 
 API = _api()
-USER = os.environ.get("TORPOOL_USER", "admin")
-PASSWORD = os.environ.get("TORPOOL_PASSWORD", "admin")
 SOCKS = os.environ.get("TORPOOL_SOCKS", "socks5h://127.0.0.1:9250")
 
 # Stands in for the password an open pool reads and drops. Non-empty on purpose — see
 # the module docstring.
 OPEN_TOKEN = "tp_auth_disabled"
 
-_CACHE: Dict[str, str] = {}
-_AUTH: Dict[str, bool] = {}
-
-
-def auth_required() -> bool:
-    """Whether the pool checks credentials at all. `AUTH_DISABLED` makes it false."""
-    if "required" not in _AUTH:
-        try:
-            reply = requests.get(f"{API}/api/auth/status", timeout=10)
-        except requests.RequestException:
-            # Silence is not evidence of an open pool. Assume checking is on, so the
-            # problem surfaces as a refused credential rather than as a handshake that
-            # mysteriously carries no session key.
-            return True
-        # Pools before 0.3.0 have no such route and always enforced.
-        if reply.status_code == 404:
-            _AUTH["required"] = True
-        else:
-            _AUTH["required"] = bool(reply.json().get("required", True))
-    return _AUTH["required"]
-
-
-def jwt() -> str:
-    """An operator JWT for the REST API, or `""` when the pool checks nothing."""
-    if not auth_required():
-        return ""
-    reply = requests.post(
-        f"{API}/api/auth/login", json={"user": USER, "password": PASSWORD}, timeout=10
-    )
-    if reply.status_code != 200:
-        raise RuntimeError(
-            f"tor-pool rejected the operator login for {USER!r} (HTTP {reply.status_code}); "
-            "set TORPOOL_USER and TORPOOL_PASSWORD"
-        )
-    return str(reply.json()["token"])
-
 
 def _call(method: str, path: str) -> requests.Response:
-    credential = jwt()
-    headers = {"Authorization": f"Bearer {credential}"} if credential else {}
+    headers = {"Authorization": f"Bearer {token()}"}
     return requests.request(method, f"{API}{path}", headers=headers, timeout=10)
 
 
@@ -170,26 +126,8 @@ def browser_ports() -> Dict[int, int]:
 
 
 def token() -> str:
-    """The password half of the proxy credential.
-
-    A `proxy`-scoped token against a closed pool, `OPEN_TOKEN` against an open one.
-    """
-    if "token" not in _CACHE:
-        supplied = os.environ.get("TORPOOL_TOKEN", "")
-        if supplied:
-            _CACHE["token"] = supplied
-        elif not auth_required():
-            _CACHE["token"] = OPEN_TOKEN
-        else:
-            reply = requests.post(
-                f"{API}/api/tokens",
-                headers={"Authorization": f"Bearer {jwt()}"},
-                json={"name": "livetest", "scope": "proxy"},
-                timeout=10,
-            )
-            reply.raise_for_status()
-            _CACHE["token"] = str(reply.json()["secret"])
-    return _CACHE["token"]
+    """The password half of the proxy credential, which an open pool reads and drops."""
+    return os.environ.get("TORPOOL_TOKEN") or OPEN_TOKEN
 
 
 def ready() -> str:
@@ -205,10 +143,6 @@ def ready() -> str:
             return f"tor-pool at {API} answered HTTP {health.status_code}"
     except requests.RequestException as exc:
         return f"no tor-pool at {API} ({type(exc).__name__}) - see livetest/README.md"
-    try:
-        token()
-    except Exception as exc:  # noqa: BLE001 - the reason is the payload
-        return f"tor-pool credential unavailable: {exc}"
     return ""
 
 
@@ -225,19 +159,34 @@ def ready_for_browser() -> str:
     return ""
 
 
-def enforcing() -> str:
-    """`""` when the pool checks credentials, otherwise the reason it does not.
+def _refuse(client: socket.socket) -> None:
+    with client:
+        client.settimeout(10)
+        try:
+            client.recv(257)  # the methods it offers
+            client.sendall(b"\x05\x02")  # a username and a password, please
+            client.recv(513)
+            client.sendall(b"\x01\x01")  # RFC 1929: refused
+        except OSError:
+            pass
 
-    The precondition for a scenario whose subject *is* a refused credential. Under
-    `AUTH_DISABLED` there is nothing left to refuse, so the request succeeds and the
-    scenario would report the opposite of what it measures.
+
+@contextmanager
+def refusing_proxy() -> Iterator[str]:
+    """A SOCKS5 proxy on this machine that refuses every login, as a pool that checks does.
+
+    An open pool has nothing to refuse, so a wrong token would simply work there. The two
+    answers are the bytes tor-pool sends.
     """
-    blocked = ready()
-    if blocked:
-        return blocked
-    if not auth_required():
-        return (
-            f"tor-pool at {API} runs with AUTH_DISABLED, so any credential is accepted "
-            "- restart it with AUTH_DISABLED=false to run this"
-        )
-    return ""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def serve() -> None:
+            while True:
+                try:
+                    client, _ = server.accept()
+                except OSError:
+                    return  # closed: the scenario is over
+                threading.Thread(target=_refuse, args=(client,), daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+        yield f"socks5h://127.0.0.1:{server.getsockname()[1]}"

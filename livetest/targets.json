@@ -5,6 +5,11 @@
   "lang": "zh"
  },
  {
+  "url": "https://18.foxaholic.com/",
+  "file": "specs/18.foxaholic.com.yaml",
+  "lang": null
+ },
+ {
   "url": "https://www.256wx.org/",
   "file": "specs/256wx.org.yaml",
   "lang": "zh"
@@ -1165,6 +1170,11 @@
   "lang": null
  },
  {
+  "url": "https://novelasligeras.net/",
+  "file": "specs/novelasligeras.net.yaml",
+  "lang": "es"
+ },
+ {
   "url": "https://novelbuddy.com/",
   "file": "specs/novelbuddy.com.yaml",
   "lang": null
@@ -1283,6 +1293,11 @@
   "url": "https://novelrare.com/",
   "file": "specs/novelrare.com.yaml",
   "lang": null
+ },
+ {
+  "url": "https://www.novels.pl/",
+  "file": "specs/novels.pl.yaml",
+  "lang": "en"
  },
  {
   "url": "https://novelscroll.com/",
@@ -1472,6 +1487,11 @@
  {
   "url": "https://www.quillofchaos.com/",
   "file": "specs/quillofchaos.com.yaml",
+  "lang": null
+ },
+ {
+  "url": "https://www.quotev.com/",
+  "file": "specs/quotev.com.yaml",
   "lang": null
  },
  {
@@ -1677,6 +1697,11 @@
  {
   "url": "https://www.shubaow.net/",
   "file": "specs/shubaow.net.yaml",
+  "lang": "zh"
+ },
+ {
+  "url": "https://www.shubaowb.com/",
+  "file": "specs/shubaowb.com.yaml",
   "lang": "zh"
  },
  {

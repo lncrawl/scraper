@@ -6,7 +6,7 @@
   "proves": "the one capability HTTP fidelity cannot substitute for, and the one failure that is silent: a shell parses to nothing and raises nothing.",
   "target": "https://www.wuxiaworld.com/",
   "verdict": "pass",
-  "seconds": 32.34,
+  "seconds": 32.28,
   "steps": [
    {
     "what": "HTTP visible text from https://www.wuxiaworld.com/",
@@ -20,17 +20,17 @@
    },
    {
     "what": "visible text after 6s",
-    "value": "10712 chars",
+    "value": "12842 chars",
     "ok": null
    },
    {
     "what": "the browser produced at least 5x the transport's text",
-    "value": "10 -> 10712 chars",
+    "value": "10 -> 12842 chars",
     "ok": true
    },
    {
     "what": "the rendered page parses into a usable document",
-    "value": "128",
+    "value": "129",
     "ok": true
    },
    {
@@ -40,12 +40,12 @@
    },
    {
     "what": "a satisfied selector ends the wait early, on evidence",
-    "value": "1.9s against a 6s settle, 565 chars",
+    "value": "1.3s against a 6s settle, 565 chars",
     "ok": true
    },
    {
     "what": "text present when the selector appeared",
-    "value": "10712 settled -> 565 with a.line-clamp-2",
+    "value": "12842 settled -> 565 with a.line-clamp-2",
     "ok": null
    },
    {
