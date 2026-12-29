@@ -42,6 +42,7 @@ All notable changes to this project are documented here. The format is based on 
 - **A failure at the Wayback Machine is no longer taken for the site's answer.** With `archive=True`, its 503 used up every attempt without the live site being asked, its 429 was remembered as the site's rate limit, and its 404 was returned as the page. Each now moves on to the live site.
 - **`render()` with `wait_for` no longer returns a page without the element it waited for.** The page was read first and the selector looked for afterwards, so one that filled in between the two came back empty, without an error. This affected Chrome and Firefox.
 - **A folder named after a browser is no longer taken for one.** On Linux and macOS, a `google-chrome` directory on the `PATH` was returned by `find_chrome()`, and starting it failed even with a real browser further along.
+- **Two threads on one site no longer make `get()` fail with `dictionary changed size during iteration`.** The topic guard and the stored profile of a site were changed by one request while another read them. It was rare, and the page had already arrived. Each now has a lock of its own.
 
 ## [1.16.0] - 2026-12-28
 

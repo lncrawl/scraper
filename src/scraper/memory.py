@@ -115,6 +115,13 @@ class OriginProfile:
     clearance: Optional[Dict[str, Any]] = None
     validators: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        # The loop writes to a live profile without holding the store's lock, and a write of
+        # the store reads all of them. Taken after the store's lock and never before it: no
+        # method here calls the store. Not a field, because `asdict` copies every field and
+        # a lock cannot be copied.
+        self._lock = threading.Lock()
+
     @property
     def binding(self) -> Optional[Layer]:
         if self.binding_layer is None:
@@ -163,11 +170,12 @@ class OriginProfile:
 
     def note_endpoint(self, url: str) -> bool:
         """Record a JSON endpoint seen behind this origin's HTML. True if new."""
-        if url in self.endpoints:
-            return False
-        self.endpoints.append(url)
-        del self.endpoints[:-MAX_ENDPOINTS]
-        return True
+        with self._lock:
+            if url in self.endpoints:
+                return False
+            self.endpoints.append(url)
+            del self.endpoints[:-MAX_ENDPOINTS]
+            return True
 
     def note_validators(self, url: str, *, etag: str = "", last_modified: str = "") -> bool:
         """Remember what would let *url* answer ``304`` next time. True if new.
@@ -179,32 +187,40 @@ class OriginProfile:
         if not (etag or last_modified):
             return False
         found = {"etag": etag, "last_modified": last_modified}
-        known = self.validators.pop(url, None)
-        # Re-inserted either way, because insertion order is the recency the cap
-        # evicts by: refreshing an endpoint has to move it to the back.
-        self.validators[url] = found
-        while len(self.validators) > MAX_VALIDATORS:
-            self.validators.pop(next(iter(self.validators)))
+        with self._lock:
+            known = self.validators.pop(url, None)
+            # Re-inserted either way, because insertion order is the recency the cap
+            # evicts by: refreshing an endpoint has to move it to the back.
+            self.validators[url] = found
+            while len(self.validators) > MAX_VALIDATORS:
+                self.validators.pop(next(iter(self.validators)))
         return known != found
 
     def validators_for(self, url: str) -> Dict[str, str]:
         """The stored ``ETag``/``Last-Modified`` pair for *url*, or an empty mapping."""
-        return dict(self.validators.get(url) or {})
+        with self._lock:
+            return dict(self.validators.get(url) or {})
 
     def note_decoy(self, url: str) -> None:
-        self.decoys[url] = time.time()
-        for stale in self._expired_decoys():
-            self.decoys.pop(stale, None)
-        for oldest in sorted(self.decoys, key=lambda key: self.decoys[key])[:-MAX_DECOYS]:
-            self.decoys.pop(oldest, None)
+        with self._lock:
+            self.decoys[url] = time.time()
+            for stale in self._expired_decoys_locked():
+                self.decoys.pop(stale, None)
+            for oldest in sorted(self.decoys, key=lambda key: self.decoys[key])[:-MAX_DECOYS]:
+                self.decoys.pop(oldest, None)
 
     def is_decoy(self, url: str) -> bool:
         noted = self.decoys.get(url)
         return noted is not None and (time.time() - noted) < DECOY_TTL
 
-    def _expired_decoys(self) -> List[str]:
+    def _expired_decoys_locked(self) -> List[str]:
         cutoff = time.time() - DECOY_TTL
         return [url for url, noted in self.decoys.items() if noted < cutoff]
+
+    def snapshot(self) -> Dict[str, Any]:
+        """Every field, copied while no other thread is writing to this profile."""
+        with self._lock:
+            return asdict(self)
 
 
 class Memory:
@@ -341,7 +357,7 @@ class Memory:
         """
         out: Dict[str, Dict[str, Any]] = {}
         for profile in self.profiles():
-            fields = asdict(profile)
+            fields = profile.snapshot()
             clearance = profile.clearance
             fields["clearance"] = (
                 None
@@ -386,7 +402,7 @@ class Memory:
                 return
             payload = {
                 "schema": SCHEMA,
-                "profiles": {key: asdict(value) for key, value in self._profiles.items()},
+                "profiles": {key: value.snapshot() for key, value in self._profiles.items()},
             }
             try:
                 with atomic_write(self.path, "w") as handle:
@@ -534,4 +550,4 @@ def _well_typed(stored: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _copy(profile: OriginProfile) -> OriginProfile:
-    return OriginProfile(**asdict(profile))
+    return OriginProfile(**profile.snapshot())

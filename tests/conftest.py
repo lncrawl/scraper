@@ -13,6 +13,7 @@ be slow and occasionally very slow.
 from __future__ import annotations
 
 import json
+import threading
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -25,6 +26,39 @@ import scraper.bidi
 import scraper.cdp
 from scraper import PacingPolicy, ScraperConfig
 from scraper.transport import Transport
+
+
+class Interloper:
+    """Runs *act* on another thread, once, in the middle of whatever calls it.
+
+    Two threads meeting inside one short loop happens about never in a test and now and
+    then in a long crawl, so the meeting is arranged. Code that holds a lock there keeps
+    the other thread waiting: the pause runs out, and :meth:`finish` sees it get its turn.
+    """
+
+    def __init__(self, act: Callable[[], Any]) -> None:
+        self.errors: List[BaseException] = []
+        self._act = act
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self.called = False
+
+    def _run(self) -> None:
+        try:
+            self._act()
+        except BaseException as exc:  # noqa: BLE001 - reported by finish()
+            self.errors.append(exc)
+
+    def __call__(self) -> None:
+        if not self.called:
+            self.called = True
+            self._thread.start()
+            self._thread.join(0.2)
+
+    def finish(self) -> None:
+        assert self.called, "the code under test never reached the interruption"
+        self._thread.join(5)
+        assert not self._thread.is_alive(), "the other thread never got its turn"
+        assert self.errors == []
 
 
 def make_response(

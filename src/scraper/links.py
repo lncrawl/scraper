@@ -22,6 +22,7 @@ and notices when they stop reading like that.
 from __future__ import annotations
 
 import re
+import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
@@ -255,6 +256,13 @@ class TopicGuard:
     _counts: Counter = field(default_factory=Counter, repr=False)
     _samples: int = 0
 
+    def __post_init__(self) -> None:
+        # One guard serves every request to a site, and counting the common words walks
+        # the whole vocabulary: a page learned meanwhile ended that with a RuntimeError,
+        # which cost the caller a page that had arrived. Not a field, so `asdict` and a
+        # comparison see only what was learned.
+        self._lock = threading.Lock()
+
     @property
     def ready(self) -> bool:
         # Never asked for more words than are kept, or a small guard would stay quiet.
@@ -270,10 +278,11 @@ class TopicGuard:
         found = tokens(text)
         if not found:
             return
-        self._counts.update(found)
-        self._samples += 1
-        if len(self._counts) > self.vocabulary_size * 2:
-            self._counts = Counter(dict(self._counts.most_common(self.vocabulary_size)))
+        with self._lock:
+            self._counts.update(found)
+            self._samples += 1
+            if len(self._counts) > self.vocabulary_size * 2:
+                self._counts = Counter(dict(self._counts.most_common(self.vocabulary_size)))
 
     def score(self, text: str) -> float:
         """Fraction of *text*'s content words the site is known to use.
@@ -287,7 +296,8 @@ class TopicGuard:
         total = sum(found.values())
         if not total:
             return 1.0
-        known = set(word for word, _ in self._counts.most_common(self.vocabulary_size))
+        with self._lock:
+            known = set(word for word, _ in self._counts.most_common(self.vocabulary_size))
         overlap = sum(count for word, count in found.items() if word in known)
         return overlap / total
 
@@ -303,10 +313,11 @@ class TopicGuard:
 
     def snapshot(self) -> Dict[str, Any]:
         """Serialisable state, so the vocabulary survives the process."""
-        return {
-            "samples": self._samples,
-            "counts": dict(self._counts.most_common(self.vocabulary_size)),
-        }
+        with self._lock:
+            return {
+                "samples": self._samples,
+                "counts": dict(self._counts.most_common(self.vocabulary_size)),
+            }
 
     @classmethod
     def restore(cls, state: Optional[Dict[str, Any]], **kwargs: Any) -> "TopicGuard":

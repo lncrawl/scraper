@@ -6,10 +6,13 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 from scraper.identity import Clearance, Identity
 from scraper.layers import Layer
-from scraper.memory import DECOY_TTL, SCHEMA, Memory, OriginProfile
+from scraper.memory import DECOY_TTL, MAX_VALIDATORS, SCHEMA, Memory, OriginProfile
+
+from .conftest import Interloper
 
 
 def test_an_origin_is_keyed_by_host_not_by_url():
@@ -186,8 +189,6 @@ class TestValidators:
         assert profile.validators == {}
 
     def test_the_store_is_bounded_and_refreshing_keeps_an_endpoint_alive(self):
-        from scraper.memory import MAX_VALIDATORS
-
         profile = OriginProfile(origin="example.com")
         profile.note_validators("https://example.com/first", etag='W/"first"')
         for index in range(MAX_VALIDATORS):
@@ -296,6 +297,84 @@ class TestInventory:
         assert memory.forget("https://example.com/page")
         assert not memory.forget("https://example.com/page")
         assert memory.count == 0
+
+
+class TestTwoRequestsToOneSite:
+    """The loop writes to a live profile while other threads read and save the store."""
+
+    def test_a_page_noted_during_a_write_does_not_break_it(self, tmp_path: Path):
+        # Saving reads every profile, and only an OSError is forgiven there. Anything else
+        # left the `get()` that happened to be due for a write, with its page in hand.
+        path = tmp_path / "origins.json"
+        memory = Memory(path)
+        profile = memory.profile("https://example.com/")
+        other = Interloper(lambda: profile.note_validators("https://example.com/new", etag="2"))
+
+        class Pages(dict):
+            def items(self) -> Any:
+                for item in super().items():
+                    yield item
+                    other()
+
+        profile.validators = Pages({"https://example.com/old": {"etag": "1", "last_modified": ""}})
+        memory.flush()
+        other.finish()
+        # Noted after the write, so it is in the profile and waits for the next one.
+        assert profile.validators_for("https://example.com/new")["etag"] == "2"
+        assert (
+            Memory(path).profile("https://example.com/").validators_for("https://example.com/old")
+        )
+
+    def test_a_decoy_noted_during_a_listing_does_not_break_it(self):
+        memory = Memory()
+        profile = memory.profile("https://example.com/")
+        other = Interloper(lambda: profile.note_decoy("https://example.com/maze/2"))
+
+        class Decoys(dict):
+            def items(self) -> Any:
+                for item in super().items():
+                    yield item
+                    other()
+
+        profile.decoys = Decoys({"https://example.com/maze/1": time.time()})
+        assert len(memory.profiles()) == 1
+        other.finish()
+        assert profile.is_decoy("https://example.com/maze/2")
+
+    def test_two_pages_do_not_both_evict_the_oldest(self):
+        # Both saw the same oldest entry, and the second to remove it raised a KeyError.
+        profile = OriginProfile(origin="example.com")
+        other = Interloper(lambda: profile.note_validators("https://example.com/y", etag="y"))
+
+        class Full(dict):
+            def pop(self, key: Any, *default: Any) -> Any:
+                if not default:
+                    other()
+                return super().pop(key, *default)
+
+        profile.validators = Full({str(n): {"etag": str(n)} for n in range(MAX_VALIDATORS)})
+        profile.note_validators("https://example.com/x", etag="x")
+        other.finish()
+        assert len(profile.validators) == MAX_VALIDATORS
+        assert {"https://example.com/x", "https://example.com/y"} <= set(profile.validators)
+
+    def test_a_page_being_refreshed_is_not_missing_for_a_moment(self):
+        # It is taken out and put back to renew its place in line. Asked in between,
+        # `unchanged()` found nothing and had the page read again for no reason.
+        profile = OriginProfile(origin="example.com")
+        found = []
+        other = Interloper(lambda: found.append(profile.validators_for("https://example.com/a")))
+
+        class Pages(dict):
+            def pop(self, key: Any, *default: Any) -> Any:
+                gone = super().pop(key, *default)
+                other()
+                return gone
+
+        profile.validators = Pages({"https://example.com/a": {"etag": "1"}})
+        profile.note_validators("https://example.com/a", etag="2")
+        other.finish()
+        assert found == [{"etag": "2", "last_modified": ""}]
 
 
 class TestTheFile:

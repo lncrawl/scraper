@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterator, List
+from collections import Counter
+from typing import Any, Callable, Iterator, List
+
+import pytest
 
 from scraper.links import (
     Link,
@@ -12,6 +15,8 @@ from scraper.links import (
     safe_links,
     tokens,
 )
+
+from .conftest import Interloper
 
 
 def alpha_word(index: int) -> str:
@@ -324,6 +329,36 @@ class TestTopicGuard:
         # anything. An unusable vocabulary means relearning, not raising on startup.
         restored = TopicGuard.restore({"samples": 9, "counts": "not a mapping"})
         assert restored.snapshot()["counts"] == {}
+
+    @pytest.mark.parametrize(
+        "read",
+        [
+            lambda guard: guard.suspect("chapter novel"),
+            lambda guard: guard.snapshot(),
+            lambda guard: guard.learn("another chapter"),
+        ],
+        ids=["judging", "saving", "learning"],
+    )
+    def test_a_page_learned_meanwhile_does_not_break_the_reading_of_another(
+        self, read: Callable[[TopicGuard], Any]
+    ):
+        # One guard serves every request to a site. The words were counted while another
+        # thread added to them, so a page that had arrived safely left `get()` as
+        # "dictionary changed size during iteration".
+        guard = TopicGuard(min_samples=1, min_vocabulary=0, vocabulary_size=2)
+        guard.learn("chapter novel sect elder")
+        other = Interloper(lambda: guard.learn("protagonist cultivation"))
+
+        class Words(Counter):
+            def items(self) -> Any:
+                for item in super().items():
+                    yield item
+                    other()
+
+        guard._counts = Words(guard._counts)
+        read(guard)
+        other.finish()
+        assert guard.samples >= 2
 
 
 def test_tokens_drop_stopwords_and_short_words():
