@@ -13,6 +13,7 @@ arbitrary without it.
 | [decoy-content.md](decoy-content.md) | The one layer that returns no error. |
 | [web-bot-auth.md](web-bot-auth.md) | Signed requests, and publishing a key directory. |
 | [diagnostics.md](diagnostics.md) | `explain()`, the exception taxonomy, and common conclusions. |
+| [by-hand.md](by-hand.md) | The same approach in a script that does not use the library. |
 | [migration.md](migration.md) | Porting from 0.2.x. |
 
 Runnable versions of most of this are in [../examples](../examples/), which are ordered so that

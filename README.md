@@ -65,8 +65,8 @@ history the detector is measuring, so it holds the address still and slows down.
 layers raise instead of retrying, because they read a secret you either hold or do not.
 
 Full treatment: [the model](https://lncrawl.github.io/scraper/model/). It comes from the paper
-this library implements — _A Layered Model of Modern Web Bot Protection and the Structural
-Limits of Its Circumvention_, included as
+this library implements, _Bypassing Cloudflare: The Layers of Bot Protection and Their
+Weaknesses_, included as
 [a PDF](https://lncrawl.github.io/scraper/whitepaper/Cloudflare_Bypass.pdf).
 
 ## What it does

@@ -46,8 +46,19 @@ S27 and S30 are scripts of their own and take no scenario names.
 | `targets.py` | Lists the sites of [lncrawl/sources](https://github.com/lncrawl/sources), from its published archive or from a checkout named by `LNCRAWL_SOURCES`. Leaves out sites that are turned off, and all but five blogs each on WordPress.com and Blogspot. |
 | `probe.py` | Hits every host with a plain **and** an impersonated client, and records the library's own diagnosis of each response. The pairing is the measurement. |
 | `header_control.py` | Separates what `probe.py` changes together. Every host gets seven requests: a Python or a browser connection, each with Python's or a browser's headers, a Python connection with only the `User-Agent` replaced, by a browser's or by a made-up one, and `requests` as it comes. `--report` re-reads the recorded run offline, and `--wire` prints what each request sends without leaving the machine. |
-| `header_control.json` | Its recorded run, and the main experiment in the [white paper](../whitepaper/README.md). It covers the 315 hosts `probe.json` listed in August 2026, before the host list was rebuilt. Running the script again uses the same hosts and overwrites this file. |
-| `header_control_first.json` | The first run, from another address and with five requests per host. The script takes its list of hosts from here, and the paper compares the two runs. |
+| `header_control.json` | Its recorded run. It covers the 315 hosts `probe.json` listed in August 2026, before the host list was rebuilt. Running the script again uses the same hosts and overwrites this file. |
+| `header_control_first.json` | The first run, from another address and with five requests per host. The script takes its list of hosts from here. |
+| `name_control.py` | How much of a browser a client has to claim to be, and the main experiment in the [white paper](../whitepaper/README.md). `run LABEL` sends sixteen clients to the hosts that were live in either run above, and `run LABEL tor` does so through the tor-pool. `words LABEL` changes only the name, to tell which names are refused. `control` asks three pages where Browser Integrity Check cannot be turned off. `report` prints everything the paper quotes without using the network. |
+| `name_control/` | One file for each round: `a1` and `a2` from a data centre, `b1` and `b2` from a home connection, `tor1` and `tor2`, one `words-` file for each of the three, `control`, and `own-site` from `own_site.py`. Its [README](name_control/README.md) is the log of these tests: method, results, limits and mistakes. `matrix/` holds the runs of `own_matrix.py`, with a log of its own, and `signatures/` and `predictions/` hold those of the two scripts of that name. |
+| `raw/` | What is not published: the same runs with times, all response headers and saved pages, the printed output of every attempt, and private notes. Gitignored. **Do not delete it**, because it cannot be made again. |
+| `own_site.py` | The same clients against a site of your own, with one Cloudflare setting switched on at a time. Its docstring says what it needs. `report` prints the recorded answers, and how many hosts of the main experiment answer like a page in Bot Fight Mode, without using the network. |
+| `own_matrix.py` | The large version of `own_site.py`: thousands of names, connections, paths, headers and orders of requests under every setting of the Free plan. `lists` downloads two public lists of names, `switches` tries the settings, and `run ROUTE` asks. It never overwrites a run. |
+| `own_cases.py` | The second round of cases for it, which came from the answers of the first. |
+| `own_report.py` | Reads the recorded runs of `own_matrix.py` and prints what they say, without using the network. |
+| `signatures.py` | Asks the hosts of the main experiment with six clients and keeps how they turn one away: the type of the challenge, the error code and the headers. `report` works without using the network. |
+| `predictions.py` | Tests the rules found on the page of one's own against those hosts: nine requests, each with an answer that was written down before the first one was sent. `report` counts how many came out that way, without using the network. |
+| `procedure.py` | Scores orders of clients on the recorded rounds: what each step of the procedure in the [white paper](../whitepaper/README.md) opens and costs, with and without a second address or a browser. Sends nothing. |
+| `clients/` | One request with the HTTP client of Go and of Node, for `own_matrix.py`. |
 | `tor_probe.py` | The same classification through the local tor-pool, on one sticky session. |
 | `scenarios.py` | The scenarios. Each declares the layers it exercises and what a pass proves. |
 | `clearance.py` | S27, the browser tier. Goes direct first, and through the tor-pool if the browser is refused there. Needs a real Chrome. |
@@ -63,7 +74,7 @@ S27 and S30 are scripts of their own and take no scenario names.
 | `profile_sweep.py` | Which impersonation profile wins, across the corpus. How the default came to be Firefox. |
 | `referer_probe.py` | Sizes one header's effect: same transport, same profile, `Referer` the only difference. Its output marks four hosts `rescued`, and three is the finding: the fourth, `arangscans.com`, failed to resolve on the request without the header, so it was never refused. |
 | `probe.json`, `tor_probe.json`, `results.json`, `clearance.json`, `render.json`, `headless.json`, `solvers.json`, `bidi-corpus.json`, `container.json` | Recorded output. Committed as a baseline — a diff after a change is the fastest way to see what moved. |
-| `state/` | Scraper data dir for the runs (learned memory, browser profiles, downloads). Gitignored; safe to delete. |
+| `state/` | Scraper data dir for the runs (learned memory, browser profiles, downloads). Gitignored; safe to delete, apart from `own_site.env` and `test-notes.md`. |
 
 ## Requirements
 
@@ -91,9 +102,11 @@ docker run -d --name tor-pool -p 127.0.0.1:8080:8080 -p 127.0.0.1:9250:9250 \
   -e AUTH_DISABLED=true -e ADMIN_PASSWORD=admin ghcr.io/lncrawl/tor-pool:latest
 ```
 
-The ports from 19600 are for a browser, one per instance. Publish as many as the pool is large.
+The ports from 19600 are for a browser, one per instance. Publish as many as the pool is large, or
+will be made while it runs.
 S32 and S33 send a browser through them and are `inconclusive` when none can be reached. S33 needs
-two or more, and does better with ten: about one exit in three lets a browser in.
+two or more, and does better with ten: one exit in three let a browser in on one day, and one in
+ten the day after, with other relays.
 
 That is all the setup there is. `AUTH_DISABLED=true` turns off every credential check —
 both ports are on `127.0.0.1`, so a token to talk to a container on this machine is

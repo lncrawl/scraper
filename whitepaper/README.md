@@ -1,6 +1,6 @@
 # White paper
 
-_A Layered Model of Modern Web Bot Protection and the Structural Limits of Its Circumvention_
+_Bypassing Cloudflare: The Layers of Bot Protection and Their Weaknesses_
 
 | File                    | What it is                                                                  |
 | ----------------------- | --------------------------------------------------------------------------- |
@@ -60,16 +60,26 @@ Some things to keep in mind:
   they are listed, so put a new one where it is first cited. There is no BibTeX or Biber step.
 - **Measurements** in the evidence section come from the JSON files in
   [`livetest/`](../livetest/README.md). If those are recorded again, update the numbers in the
-  paper. It does not give the dates of the measurements. The main experiment is
-  `header_control.json`, and this prints its figures without using the network:
-  `uv run python livetest/header_control.py --report`
-- **There are two runs of it.** The paper reports the second and compares it with the first,
-  which is `header_control_first.json`. Put that path after `--report` to print its figures. The
-  paper counts one site there differently: it sent the Python connection with browser headers a
-  compressed challenge page, which the script took for content.
+  paper. It does not give the dates of the measurements. The main experiment is the folder
+  `name_control/`, with one file for each round, and this prints its figures without using the
+  network: `uv run python livetest/name_control.py report`. For the page with known settings it
+  is `uv run python livetest/own_site.py report`, and for the large test with its single changes
+  `uv run python livetest/own_report.py`. The recommended procedure and its shares come from
+  `uv run python livetest/procedure.py`.
+- **Patterns, not counts.** The counts depend on the address. The paper reports what came back in
+  every round, with the range, and gives each operator one vote however many sites it has.
+- **Fifteen layers in five groups.** A layer is one question that a platform asks about a request, and the
+  layers of a group share a weakness. A product is not a layer. The library counts nineteen, and the
+  table at the end of [`docs/layers.md`](../docs/layers.md) relates the two, so change it when a layer is
+  added to either.
+- **Nothing about this project.** The paper does not mention the library, its scripts or this repository,
+  and neither do the comments in the `.tex`.
+- **Tested or documented.** Only the Free plan was tested. What the paper says about the paid plans and
+  about other platforms comes from their own pages, and it has to say so each time.
 - **Claims about Cloudflare** go out of date quickly. Cite the vendor's own page and the month it
   was read.
-- **Code listings** should run as printed. Run them after changing one.
+- **Instructions** belong in the documentation, in [`docs/by-hand.md`](../docs/by-hand.md). The
+  listings there should run as printed. Run them after changing one.
 
 ## Where the PDF is used
 

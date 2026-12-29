@@ -53,25 +53,27 @@ group with no configuration, and `scraper.layers.expand` closes any reach set ov
 declaring one automatically declares all of them.
 
 That makes them look like a single check, and they do not behave like one.
-[`livetest/header_control.py`](https://github.com/lncrawl/scraper/blob/main/livetest/header_control.py)
-varied the connection (layers 2 to 4) and the headers (layer 5) separately, over 207 live sites:
+[`livetest/name_control.py`](https://github.com/lncrawl/scraper/blob/main/livetest/name_control.py)
+varied the connection (layers 2 to 4), the name and the other headers (layer 5) separately, over
+some 200 live sites, twice each from a data centre, a home connection and Tor. How many sites
+refused something depended on the address. These four things did not:
 
-| Connection | Headers | Sites that served the page |
-| ---------- | ------------------------- | --- |
-| Python     | Python                    | 125 |
-| browser    | Python                    | 125 |
-| Python     | browser `User-Agent` only | 157 |
-| Python     | `my-app/1.0` as the name  | 168 |
-| Python     | all of the browser's      | 155 |
-| browser    | all of the browser's      | 165 |
+- The default name of a library is what most sites refuse.
+- A browser's connection under that name gains nothing.
+- A made-up application name such as `my-app/1.0` does about as well as the whole browser profile.
+- A browser's headers over Python's connection do worse than the made-up name. Some sites see
+  that the two do not go together.
 
-A browser's connection under Python's headers gained nothing. The browser's `User-Agent` alone
-gained 37 sites and lost 5. With all of the browser's headers in place, its connection gained 12
-more and lost 2. A made-up application name did as well as the whole profile, so what these sites
-refuse is mostly the default name of the library. An earlier run from another address gave the
-same picture with a larger effect. Section 5 of the
+The name is compared with a list of known ones. `my-app/1.0 python-requests/2.34.2` is refused like
+`python-requests` alone. For an address in a data centre, Bot Fight Mode (layer 11) does this:
+switched on alone on a page of our own, it gave the answers that most of these sites gave. It
+challenged nobody from a home connection or through Tor, so other checks use such a list as well.
+The [test log](https://github.com/lncrawl/scraper/blob/main/livetest/name_control/README.md) has
+all the figures, and a [second one](https://github.com/lncrawl/scraper/blob/main/livetest/name_control/matrix/README.md)
+says what each setting of the Free plan looks for, over tens of thousands of requests. The section on the experiment in the
 [white paper](https://lncrawl.github.io/scraper/whitepaper/Cloudflare_Bypass.pdf) has the method
-and its limits.
+and its limits. The paper sorts them differently, into fifteen layers in five groups. The
+[table at the end](#the-layers-of-the-white-paper) says which is which.
 
 Changing only the `User-Agent` is still no substitute for the profile. A client that claims to
 be a browser in its headers should connect like one, and a clearance is bound to the TLS
@@ -80,10 +82,15 @@ fingerprint that earned it.
 The mistake to avoid here is pinning a stale profile. An older
 impersonation target is a signal on its own: no real user runs a two-year-old browser, and
 the older profile predates the post-quantum key share that current builds all send. A
-client claiming to be current Chrome without one contradicts its own User-Agent. Use the
-bare family alias (`"chrome"`, `"firefox"`, `"safari"`, `"edge"`) and it tracks whatever
-the installed build considers current. `scraper.transport.stale_profile_warning` checks
-this at construction and logs if you pinned something older.
+client claiming to be current Chrome without one contradicts its own User-Agent. This was
+measured on a page of our own: from a data centre, Bot Fight Mode challenged the profiles
+`chrome99` to `chrome116`, `edge99`, `edge101` and `safari153` whatever name they sent, and none of
+the newer ones. Python's own connection did better than those. Use the
+bare family alias (`"chrome"`, `"firefox"`, `"safari"`) and it tracks whatever
+the installed build considers current. Not `"edge"`: curl_cffi has no newer Edge than 101,
+so in 0.17.1 that alias still means a profile that was challenged with any name.
+`scraper.transport.stale_profile_warning` checks this at construction and logs if you
+pinned something older.
 
 ## Layer 1: addresses
 
@@ -149,3 +156,23 @@ Layer 19 is authentication, not bot mitigation, and is out of scope: retrieving 
 behind it without credentials would be unauthorised access.
 
 Both raise `scraper.Impassable`, whose message names the legitimate route.
+
+## The layers of the white paper
+
+The paper has its own numbering and does not mention this library. These are its layers next to the
+numbers used here. Exceeding a request rate, its layer 10, has no number of its own here.
+
+| Layer in the paper                                          | Number here |
+| ----------------------------------------------------------- | ----------- |
+| Address (1)                                                 | 1           |
+| Lists (2 to 4), name with connection (5) or headers (6)      | 2, 3, 4, 5  |
+| Browser environment (7)                                     | 6, 7        |
+| Challenge page (8)                                          | 9, 13       |
+| Turnstile (9)                                               | 10          |
+| Bot score (11)                                              | 14          |
+| Session (12)                                                | 8           |
+| Traps (13)                                                  | 17          |
+| Signed and verified bots (14)                               | 18          |
+| Sign-in (15)                                                | 19          |
+| Products, which the paper does not count as layers          | 11, 12, 16  |
+| Rules of the operator, likewise                             | 15          |
