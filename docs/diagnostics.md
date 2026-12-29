@@ -83,7 +83,8 @@ wrong:
 
 - **A `200` can be a challenge.** The interstitial is a normal page with a normal status.
   Parsed as content it yields a successful-looking scrape of nothing, and nothing else in the
-  stack notices.
+  stack notices. It can be a refusal as well: Anubis turns away a client on its list with a
+  `200`. That page has no check on it to pass, so look first at the `User-Agent` your code sets.
 - **A `403` with code 1010 is not about the address.** It bans the browser's signature, and the
   check [Cloudflare names](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
   is Browser Integrity Check, which reads the headers and the `User-Agent`. Rotating the exit

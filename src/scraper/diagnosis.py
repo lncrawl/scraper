@@ -188,6 +188,8 @@ class _Vendor(NamedTuple):
         challenge: Markers that mean this product is *serving* an interstitial rather
             than having refused. These are the expensive ones to miss: they arrive with
             a 200, so a caller parses a captcha page and records a successful scrape.
+        refusal: Markers of a page that turns the client away and arrives with a 200 as well.
+            Not a challenge: there is nothing on it for a browser to pass.
         by_address: See :attr:`Diagnosis.by_address`.
     """
 
@@ -198,6 +200,7 @@ class _Vendor(NamedTuple):
     cookies: Tuple[str, ...] = ()
     body: Tuple[str, ...] = ()
     challenge: Tuple[str, ...] = ()
+    refusal: Tuple[str, ...] = ()
     by_address: bool = False
 
 
@@ -214,10 +217,14 @@ _VENDORS: Tuple[_Vendor, ...] = (
     # First, because this is in the page and not in a header: whatever else is in front of
     # the site, Anubis wrote this one. Its challenge is in _CHALLENGE_MARKERS, where the
     # solvers look as well. Its cookies can be renamed by the operator, so none is listed.
+    #
+    # Its refusal is told by the picture on it, because the words are translated. The empty
+    # challenge would not do: Anubis has pages with one that turn nobody away.
     _Vendor(
         "Anubis",
         Layer.SUPER_BOT_FIGHT,
         body=('<script id="anubis_version"',),
+        refusal=("/x/cmd/anubis/static/img/reject.webp",),
     ),
     # A visitor who passes gets no cookie for it. Their address is let in for 48 hours, by every
     # site of the hosting company: https://docs.20i.com/web-hosting/what-is-stackprotect
@@ -664,6 +671,15 @@ def diagnose(
                 Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
                 f"{who}challenge served with a success status",
                 by_address=by_address,
+            )
+        if vendor is not None and _has(peek, vendor.refusal):
+            # The same trap without a way through. Anubis turns away a client on its list
+            # with a 200 unless the operator chose another status, and the verdict is the
+            # one it gets with a 403: another name or profile is what may be let in.
+            return Diagnosis(
+                Action.ESCALATE,
+                vendor.layer,
+                f"{vendor.name} refused the request with a success status",
             )
         return Diagnosis(Action.ACCEPT)
 

@@ -140,13 +140,16 @@ class TestAnubis:
     Anubis runs on the site's own server, so there is no Cloudflare marker on the page.
     """
 
-    # The page it refuses a visitor with: the same template, with no challenge in it.
+    # The page it refuses a visitor with: the same template, with no challenge in it. Saved
+    # from a site running Anubis 1.27.0 and shortened.
     REFUSAL = (
         '<!doctype html><html lang="en"><head><title>Oh noes!</title>'
-        '<script id="anubis_version" type="application/json">"1.25.0"\n</script>'
+        '<script id="anubis_version" type="application/json">"v1.27.0"\n</script>'
         '<script id="anubis_challenge" type="application/json">null\n</script></head>'
-        '<body id="top"><h1 id="title">Oh noes!</h1><p>Access Denied: error code ab12.</p>'
-        "</body></html>"
+        '<body id="top"><main><h1 id="title" class="centered-div">Oh noes!</h1>'
+        '<img id="image" alt="Sad Anubis" src="/.within.website/x/cmd/anubis/static/img/'
+        'reject.webp?cacheBuster=v1.27.0"><p>Access Denied: error code 8d404b6f750adefd.</p>'
+        '<p><a href="/">Go home</a></p></main></body></html>'
     )
 
     def test_its_check_page_behind_a_200_is_a_challenge(self):
@@ -191,6 +194,36 @@ class TestAnubis:
         assert result.action is Action.ESCALATE
         assert result.layer is Layer.SUPER_BOT_FIGHT
         assert "Anubis" in result.detail
+
+    def test_its_refusal_behind_a_200_is_not_content(self):
+        """Found live: two sites turned away the name of Scrapy with a 200, and it was served.
+
+        The verdict is the one for a 403. The page has the same meaning with either status.
+        """
+        headers = {"server": "cloudflare", "cf-ray": "abc123"}
+        result = diagnose(status=200, headers=headers, body=self.REFUSAL)
+        assert result.action is Action.ESCALATE
+        assert result.layer is Layer.SUPER_BOT_FIGHT
+        assert "Anubis" in result.detail
+
+    def test_the_language_of_the_refusal_does_not_matter(self):
+        # As the same site sends it for `Accept-Language: de`.
+        german = self.REFUSAL.replace("Oh noes!", "Oh nein!").replace(
+            "Access Denied: error code", "Zugriff verweigert: Fehlercode"
+        )
+        assert "Oh noes!" not in german and "Access Denied" not in german
+        assert diagnose(status=200, body=german).action is Action.ESCALATE
+
+    def test_a_page_of_a_site_behind_it_is_content(self):
+        # A client it lets in gets the site's own page, with nothing of Anubis but a cookie.
+        # The words of the refusal are ordinary ones, so they decide nothing.
+        page = (
+            "<!doctype html><html><head><title>Oh noes!</title></head><body>"
+            "<h1>Chapter 12: Oh noes!</h1><p>Access Denied: error code 8d404b6f, it said.</p>"
+            "</body></html>"
+        )
+        headers = {"server": "nginx", "set-cookie": "techaro.lol-anubis-auth=x; Path=/"}
+        assert diagnose(status=200, headers=headers, body=page).ok
 
     def test_it_is_named_when_another_edge_is_in_front(self):
         headers = {"server": "cloudflare", "cf-ray": "abc123", "x-amz-cf-id": "x"}
