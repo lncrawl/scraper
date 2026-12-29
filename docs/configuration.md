@@ -47,6 +47,31 @@ page that is only slow.
 which is what a server has in place of the person. It is off unless set. [Tiers](tiers.md) has
 what was measured and what it leaves alone.
 
+On a machine without a graphics card, such as a container, Chrome has no WebGL, and a site sent
+such a browser back to the box after every press. With Mesa installed (`libgl1-mesa-dri`,
+`libegl1`, `libgles2`) the hidden browser is started so that Mesa draws it, and the same browser
+passed. `CdpSolver` finds that out by itself on Linux, with one look at the browser when it is
+first used, and warns where Mesa is missing. `software_gl=True` or `False` decides it for you
+instead:
+
+```python
+CdpSolver(tick=True, software_gl=False)
+```
+
+Where no browser is installed beside the scraper, `FlareSolverrSolver` asks a service for the
+pass instead:
+
+```python
+from scraper import FlareSolverrSolver, Scraper, ScraperConfig
+
+config = ScraperConfig(browser=FlareSolverrSolver("http://127.0.0.1:8191", token=""))
+```
+
+It speaks the interface of FlareSolverr and Byparr, and was tried against
+[lncrawl-solver](https://github.com/lncrawl/solver) alone. The service has to leave by the same address as the requests do, so it is sent the proxy of each
+request and must be able to reach it. A proxy with a login is sent with it, and whether the
+service can use one is the service's to say.
+
 One browser of each engine runs at a time, since exceeding what the platform allows fails in
 a way that looks like the site refusing the request rather than a local limit. Firefox and
 Chrome do not contend with each other; `set_browser_slots(count, engine)` raises either.

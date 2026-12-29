@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`FlareSolverrSolver(endpoint)` asks a solving service for the pass**, where no browser is installed beside the scraper. It speaks FlareSolverr's interface, sends the proxy of the request along, and counts a pass by the names of the cookies, since such a service answers `ok` for a refusal too.
+- **A `RenderedPage` carries the cookies, the User-Agent and the status of the visit** that rendered it, for a caller that hands the page on with the pass.
+- **`CdpSolver` lets Mesa draw WebGL for a hidden Chrome that has none.** A machine without a graphics card, such as a container, gives Chrome no WebGL, and from an address they trusted little, three sites sent that browser back to the box of their check after every press. On Linux the solver now looks once, starts the hidden browser with `--use-angle=gl-egl --ignore-gpu-blocklist` where that gives it WebGL, and warns where Mesa is not installed. `software_gl=True` or `False` decides it without a look.
+
+### Fixed
+
+- **A check that came back is no longer taken for a pass.** A site that was not satisfied with a browser stored `cf_clearance` at every press of its box and showed the box again two seconds later. A look while that new check page was still arriving saw no check on it and the cookie, so `solve()` reported a pass and `render()` handed back the half-read page with its `403`. A page that the browser is still reading is now neither judged nor returned.
+- **A page that kept the address of its check is no longer read as the check.** While Cloudflare's check runs, the address carries `?__cf_chl_tk=...`, and an advert on the page that opened after a pressed box had put that address into a link. The token is a mark of a challenge, so on about one visit in three the solve waited on the open page until its time was up and `render()` refused it. The token as a parameter of an address no longer counts, and a challenge page is told by its other marks.
+- **The window for a person closes on the site's answer, not on the cookie.** The same cookie closed the window before the box came back, and the solve was a pass. The window now waits until the site has answered a request after the cookie with something of its own, takes the cookie back when that answer is a check, and a window that ended on the check brings back no cookies and says `pending`.
+
 ## [1.17.0] - 2026-12-29
 
 ### Added

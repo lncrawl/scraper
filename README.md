@@ -176,7 +176,9 @@ Two solvers ship: `BidiSolver` drives **Firefox** over WebDriver BiDi, `CdpSolve
 **Chrome** over the DevTools protocol. They clear a comparable share of challenged hosts and
 disagree on which ones, so neither dominates — prefer `BidiSolver`, because a clearance binds
 to the fingerprint that earned it and firefox is the impersonation profile that reaches the
-most hosts. A tor-pool is configured the same way, with `TorPoolSpec`.
+most hosts. A tor-pool is configured the same way, with `TorPoolSpec`. Where no browser is
+installed, `FlareSolverrSolver("http://127.0.0.1:8191")` asks a solving service for the pass
+in FlareSolverr's interface.
 
 ## Signing in
 

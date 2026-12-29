@@ -91,6 +91,7 @@ from typing import (
     Iterable,
     Iterator,
     List,
+    Mapping,
     NamedTuple,
     Optional,
     Protocol,
@@ -176,6 +177,13 @@ so a pass is recognised under a name nobody has seen before.
 
 PAGE_STATUS = "(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0"
 """The expression for the HTTP status of the page a browser is on."""
+
+PAGE_CONTENT = "document.readyState === 'loading' ? null : document.documentElement.outerHTML"
+"""The expression for the page a browser is on, or ``null`` while it is still reading it.
+
+One expression, because asked as two questions the page can start over between them. Why a page
+that is still arriving is not handed on is told at :func:`look_at`.
+"""
 
 HEADLESS_TOKEN = "HeadlessChrome/"
 """The substring a headless Chrome puts in its own User-Agent.
@@ -265,6 +273,40 @@ def launch_flags(
         flags.append(f"--proxy-server={chrome_proxy(proxy)}")
     flags.extend(extra or ())
     return flags
+
+
+HAS_WEBGL = "!!document.createElement('canvas').getContext('webgl')"
+"""The expression for whether the browser can draw WebGL. It needs no page to be open."""
+
+SOFTWARE_GL_FLAGS = ("--use-angle=gl-egl", "--ignore-gpu-blocklist")
+"""The flags with which Mesa draws WebGL for a Chrome that has no graphics card.
+
+Measured from one address on three hosts that show the box of a check. Chrome in a Linux
+container had no WebGL, and each host answered every press of its box by showing the box again.
+With these two flags, and ``libgl1-mesa-dri``, ``libegl1`` and ``libgles2`` installed, the same
+browser was let in after one press. Neither flag does anything without the other. SwiftShader,
+Chrome's own software renderer, did not help: with it the box came back as before.
+"""
+
+_OWN_GL_FLAGS = ("--use-angle", "--use-gl", "--disable-gpu", "--enable-unsafe-swiftshader")
+
+
+def wants_software_gl(asked: Optional[bool], extra: Sequence[str], platform: str) -> Optional[bool]:
+    """Whether :data:`SOFTWARE_GL_FLAGS` go on the command line, or ``None`` to look first.
+
+    Args:
+        asked: What the caller said. ``None`` leaves it to the browser.
+        extra: The flags the caller added. One that chooses a renderer is the caller's answer.
+        platform: ``sys.platform``. Only Linux is looked at: there Chrome has no renderer to
+            fall back on, where Windows has one of its own and passed with it.
+    """
+    if asked is not None:
+        return asked
+    if any(flag.split("=", 1)[0] in _OWN_GL_FLAGS for flag in extra):
+        return False
+    if not platform.startswith("linux"):
+        return False
+    return None
 
 
 BROWSER_MODES = ("auto", "headed", "headless")
@@ -659,7 +701,9 @@ class SolveResult(NamedTuple):
 class _OpenPage(Protocol):
     """What :func:`look_at` needs of a browser. Both bundled backends have it."""
 
-    def content(self) -> str: ...
+    def content(self) -> Optional[str]:
+        """The page, or ``None`` while the browser is still reading it."""
+        ...
 
     def status(self) -> int: ...
 
@@ -694,8 +738,16 @@ def look_at(browser: _OpenPage, url: str) -> Look:
     away for their country with a page that is no check, and sets three cookies with it. So the
     page goes through :func:`~scraper.diagnosis.diagnose` like any answer over HTTP, with the
     status and the cookie names that the browser has for it.
+
+    A page that is still arriving says nothing yet. Found live: a site answered a pressed box by
+    storing ``cf_clearance`` and asking again, two seconds later. Its check page is 313 KB with
+    what marks it as one at the end, so for the half second in which the new one was being read
+    nothing on it said check, and the cookie was there. A look in that half second ended the
+    solve as passed, and a render handed the half-read page on as the site's.
     """
     page = browser.content()
+    if page is None:
+        return Look(pending=True, passed=False, cookies={}, expires_at=0.0)
     status = browser.status()
     # After the page. A cookie that opened it is there by now, and one read before may not be.
     cookies, expires_at = browser.cookies(url)
@@ -727,13 +779,36 @@ class RenderedPage(str):
     Args:
         url: ``location.href`` when the page was read. Empty when unknown, which a check
             reads as nothing to check.
+        cookies: What the browser held for the site when the page was read, by name. For a
+            caller that hands the visit on, as a service that solves for somebody else does:
+            the page and the pass then come from one browser, not from two visits.
+        user_agent: The browser's exact User-Agent, which those cookies are bound to.
+        expires_at: When the pass among the cookies ends, in UNIX seconds. ``0`` when unknown.
+        status: The HTTP status the page came with. ``0`` when unknown.
     """
 
     url: str
+    cookies: Dict[str, str]
+    user_agent: str
+    expires_at: float
+    status: int
 
-    def __new__(cls, html: str, url: str = "") -> "RenderedPage":
+    def __new__(
+        cls,
+        html: str,
+        url: str = "",
+        *,
+        cookies: Optional[Mapping[str, str]] = None,
+        user_agent: str = "",
+        expires_at: float = 0.0,
+        status: int = 0,
+    ) -> "RenderedPage":
         page = super().__new__(cls, html)
         page.url = url
+        page.cookies = dict(cookies or {})
+        page.user_agent = user_agent
+        page.expires_at = expires_at
+        page.status = status
         return page
 
 

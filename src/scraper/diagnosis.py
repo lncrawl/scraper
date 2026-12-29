@@ -60,6 +60,18 @@ _CHALLENGE_MARKERS = (
     _STACKPROTECT_CHALLENGE,
 )
 
+# Cloudflare's token as a parameter in an address, plain or percent-encoded any number of
+# times. While its check runs, the page's address carries `?__cf_chl_tk=...`, and whatever
+# takes the address from the browser then keeps it. Found live: an advert on the page that
+# opened after a pressed box held the address it was loaded from, token and all. The open
+# page was read as the check, so the solve waited on it to its end and a render refused it,
+# on about one visit in three. A challenge page has the same parameter and is told by the
+# other marks, which are in every one of them.
+_CHL_TOKEN = _CHALLENGE_MARKERS[0]
+_CHL_TOKEN_PARAM = re.compile(
+    r"(?:[?&]|&amp;|%(?:25)*(?:3f|26))__cf_chl_[a-z_]*tk[a-z_]*(?:=|%(?:25)*3d)"
+)
+
 # The interstitial's own visible copy, held apart from the markers above because unlike
 # them it is ordinary English and content can contain it. Found live: a novel chapter
 # whose prose ran "wait just a moment longer" was diagnosed as a challenge, so the
@@ -435,6 +447,14 @@ def _has(body: str, markers: Tuple[str, ...]) -> str:
     return ""
 
 
+def _challenge_mark(text: str) -> str:
+    """The mark of a challenge in *text*, which is lowered already. See :data:`_CHL_TOKEN_PARAM`."""
+    found = _has(text, _CHALLENGE_MARKERS)
+    if found != _CHL_TOKEN:
+        return found
+    return _has(_CHL_TOKEN_PARAM.sub("", text), _CHALLENGE_MARKERS)
+
+
 _JS_REDIRECT = re.compile(
     r"""window\.location(?:\.replace|\.assign|\.href\s*=|\s*=)\s*\(?\s*['"]([^'"\s]+)['"]""",
     re.IGNORECASE,
@@ -676,9 +696,7 @@ def is_challenge(body: str) -> bool:
     costs a browser launch on a page that had already arrived.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    return bool(_has(peek, _CHALLENGE_MARKERS) or _has(_tail(body), _CHALLENGE_MARKERS)) or (
-        _titled_challenge(peek)
-    )
+    return bool(_challenge_mark(peek) or _challenge_mark(_tail(body))) or (_titled_challenge(peek))
 
 
 def is_still_challenged(body: str) -> bool:
@@ -695,9 +713,7 @@ def is_still_challenged(body: str) -> bool:
     """
     peek = (body or "")[:_BODY_PEEK].lower()
     return bool(
-        _has(peek, _CHALLENGE_MARKERS)
-        or _has(peek, _TURNSTILE_MARKERS)
-        or _has(_tail(body), _CHALLENGE_MARKERS)
+        _challenge_mark(peek) or _has(peek, _TURNSTILE_MARKERS) or _challenge_mark(_tail(body))
     ) or _titled_challenge(peek)
 
 
@@ -798,10 +814,10 @@ def diagnose(
     challenged = (
         mitigated == "challenge"
         or stackprotect
-        or bool(_has(peek, _CHALLENGE_MARKERS))
+        or bool(_challenge_mark(peek))
         # The end of a long page counts on a refusal only: a page that was served is judged by
         # its head, as before.
-        or bool(status >= 400 and _has(_tail(body), _CHALLENGE_MARKERS))
+        or bool(status >= 400 and _challenge_mark(_tail(body)))
         or _titled_challenge(peek)
         or bool(vendor is not None and _has(peek, vendor.challenge))
         # A bare captcha widget only counts on a refusal. See _CAPTCHA_MARKERS.

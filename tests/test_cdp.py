@@ -20,7 +20,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
@@ -163,7 +163,7 @@ def hidden(captured: Dict[str, Any]) -> List[bool]:
 
 
 def scripted(
-    pages: List[str],
+    pages: Sequence[Optional[str]],
     *,
     cookies: Optional[List[Dict[str, Any]]] = None,
     user_agent: str = HEADED_UA,
@@ -171,7 +171,9 @@ def scripted(
     landed: str = "https://site.test/",
     status: int = 200,
 ) -> Callable[[Dict[str, Any]], Any]:
-    """A handler serving *pages* in turn to each HTML read, from the page at *landed*."""
+    """A handler serving *pages* in turn to each HTML read, from the page at *landed*.
+
+    ``None`` among them is a page the browser is still reading."""
     remaining = list(pages)
 
     def handle(message: Dict[str, Any]) -> Any:
@@ -204,6 +206,9 @@ def scripted(
                 return {"result": {"value": landed}}
             if "responseStatus" in expression:
                 return {"result": {"value": status}}
+            if "getContext" in expression:
+                # A browser that can draw WebGL, as on a desktop. `TestDrawingWebGL` has the rest.
+                return {"result": {"value": True}}
         if method == "Browser.close":
             return {}
         raise AssertionError(f"unscripted method {method}")
@@ -1046,6 +1051,35 @@ class TestSolve:
         )
         assert result.pending and not result.cleared
 
+    def test_a_check_page_that_is_still_arriving_is_not_a_pass(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live, in a container whose browser a site was not satisfied with. Each press of
+        the box stored `cf_clearance`, and two seconds later the check was loaded again. A look
+        while that page was being read saw no check on it and a cookie with the name of a pass,
+        and the solve ended as passed. `look_at` has the rest."""
+        captured = install_cdp(monkeypatch, scripted([None, CHALLENGE]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert result.pending and not result.cleared
+        assert result.cookies == {}
+        asked = [
+            m["params"]["expression"]
+            for m in captured["sockets"][-1].sent
+            if m["method"] == "Runtime.evaluate" and "outerHTML" in m["params"]["expression"]
+        ]
+        assert "readyState" in asked[0], "the page and whether it is whole, in one question"
+
+    def test_the_look_after_it_has_arrived_decides(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_cdp(monkeypatch, scripted([None, None, CLEARED_PAGE]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and result.passed and not result.pending
+
     def test_a_page_that_opened_is_not_a_check_still_up(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -1054,6 +1088,21 @@ class TestSolve:
             "https://site.test/", profile_dir=tmp_path
         )
         assert result.cleared and not result.pending
+
+    def test_a_page_that_kept_the_address_of_its_check_has_opened(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live: after a pressed box the site's page was open, and an advert on it held the
+        address it was loaded from, with Cloudflare's token on it. The solve took the page for
+        the check and waited a minute on it. `test_diagnosis` has the rest."""
+        advert = '<a href="https://ads.test/c?to=https%3A%2F%2Fsite.test%2F%3F__cf_chl_tk%3DCrXNrQ">x</a>'
+        install_cdp(
+            monkeypatch, scripted([CHALLENGE, CLEARED_PAGE.replace("</body>", advert + "</body>")])
+        )
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=5.0
+        )
+        assert result.cleared and result.passed and not result.pending
 
     def test_a_page_with_cloudflares_own_script_still_counts(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1213,6 +1262,28 @@ class TestRender:
         )
         assert "Chapter 12" in html
 
+    def test_a_page_that_is_still_arriving_is_not_handed_on(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live: a render came back with the first 8 KB of a check page that was still
+        being read, a 403, as the page of the site. Nothing in that part said check."""
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        install_cdp(monkeypatch, scripted([None, None, CLEARED_PAGE]))
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+
+    def test_a_page_that_never_arrives_is_an_error_and_not_an_empty_page(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        install_cdp(monkeypatch, scripted([None]))
+        with pytest.raises(RenderError):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+                "https://site.test/", profile_dir=tmp_path, timeout=0.05
+            )
+
     def test_a_render_says_where_the_browser_ended(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -1224,6 +1295,25 @@ class TestRender:
         )
         assert isinstance(html, RenderedPage)
         assert html.url == "https://site.test/moved"
+
+    def test_a_render_brings_the_pass_of_the_same_visit(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # For a caller that hands the visit on. A second one for the cookies would be another
+        # browser at the check, and its pass would not be the one this page was read under.
+        cookies = [
+            {"name": "cf_clearance", "value": "abc", "domain": ".site.test", "expires": 2e9},
+            {"name": "other", "value": "x", "domain": "elsewhere.test", "expires": 2e9},
+        ]
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], cookies=cookies, status=200))
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert isinstance(html, RenderedPage)
+        assert html.cookies == {"cf_clearance": "abc"}
+        assert html.user_agent == HEADED_UA
+        assert html.expires_at == 2e9
+        assert html.status == 200
 
     def test_a_selector_that_never_appears_raises_rather_than_returning_the_shell(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1323,13 +1413,21 @@ class TestAskingAPerson:
     """The window of a solve. It is not driven, and what it earned is read afterwards."""
 
     @staticmethod
-    def _stage(monkeypatch: pytest.MonkeyPatch, pages: List[str], stored: List[Dict[str, Any]]):
-        """*pages* are for the hidden attempt, *stored* is what each browser then holds."""
+    def _stage(
+        monkeypatch: pytest.MonkeyPatch,
+        pages: List[str],
+        stored: List[Dict[str, Any]],
+        let_in: Optional[bool] = True,
+    ):
+        """*pages* are for the hidden attempt, *stored* is what each browser then holds.
+
+        *let_in* is what the window saw of the site: let in, not let in, or no log to tell by."""
         asked: List[Dict[str, Any]] = []
 
-        def wait(browser: str, url: str, profile: Path, **options: Any) -> None:
+        def wait(browser: str, url: str, profile: Path, **options: Any) -> Optional[bool]:
             asked.append({"browser": browser, "url": url, "profile": profile, **options})
             assert profile.is_dir()
+            return let_in
 
         monkeypatch.setattr("scraper.cdp.wait_for_person", wait)
         monkeypatch.setattr("scraper.cdp.unattended_budget", lambda _: 0.0)
@@ -1359,6 +1457,31 @@ class TestAskingAPerson:
         # site after the window: it would be challenged, and may lose what was just given.
         assert all(hidden(captured))
         assert "Page.navigate" not in captured["sockets"][-1].methods()
+
+    def test_a_cookie_the_site_then_asked_past_earned_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live, in a container whose browser a site was not satisfied with. Each click on
+        the box stored `cf_clearance` and a counter beside it, and two seconds later the site
+        showed the box again. The window closed on the cookie and the solve was a pass."""
+        counter = {**self.PASSED, "name": "cf_chl_rc_ni", "value": "1"}
+        self._stage(monkeypatch, [CHALLENGE], [self.PASSED, counter], let_in=False)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path
+        )
+        assert not result.cleared and result.cookies == {}
+        assert result.pending, "the check was still there when the window closed"
+
+    def test_a_window_that_kept_no_log_is_judged_by_the_names(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # A browser that does not write one, or a folder it could not write to. The person
+        # passed and closed the window, and that must not be thrown away.
+        self._stage(monkeypatch, [CHALLENGE], [self.PASSED], let_in=None)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path
+        )
+        assert result.cleared and not result.pending
 
     def test_the_window_has_a_profile_of_its_own(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1522,6 +1645,135 @@ class TestTheHonestUserAgent:
         )
         assert "--headless=new" in captured["argv"]
         assert f"--user-agent={HEADED_UA}" in captured["argv"]
+
+
+class TestDrawingWebGL:
+    """A hidden Chrome without a graphics card has no WebGL, and Mesa can draw it one.
+
+    Found live, in a container: three hosts sent such a browser back to the box of their check
+    after every press, and let the same one in once Mesa drew its WebGL.
+    """
+
+    MESA = ["--use-angle=gl-egl", "--ignore-gpu-blocklist"]
+
+    @staticmethod
+    def _stage(
+        monkeypatch: pytest.MonkeyPatch,
+        webgl: Callable[[List[str]], bool],
+        platform: str = "linux",
+    ) -> Dict[str, Any]:
+        """A machine on which a browser started with *argv* has WebGL where *webgl* says so."""
+        found: List[Dict[str, Any]] = []
+        rest = scripted([CLEARED_PAGE], user_agent=HEADLESS_UA)
+
+        def handle(message: Dict[str, Any]) -> Any:
+            expression = str((message.get("params") or {}).get("expression") or "")
+            if message["method"] == "Runtime.evaluate" and "getContext" in expression:
+                captured = found[0]
+                captured.setdefault("looks", []).append(list(captured["argv"]))
+                return {"result": {"value": webgl(captured["argv"])}}
+            return rest(message)
+
+        monkeypatch.setattr("scraper.cdp.sys.platform", platform)
+        found.append(install_cdp(monkeypatch, handle))
+        return found[0]
+
+    def _started_with_mesa(self, captured: Dict[str, Any]) -> bool:
+        return all(flag in captured["argv"] for flag in self.MESA)
+
+    def test_a_browser_without_webgl_is_started_with_mesas(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ):
+        caplog.set_level("INFO", logger="scraper.cdp")
+        captured = self._stage(monkeypatch, lambda argv: "--use-angle=gl-egl" in argv)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        solver.solve("https://site.test/", profile_dir=tmp_path)
+        assert self._started_with_mesa(captured)
+        assert len(captured["processes"]) == 3, "a look, a look with the flags, and the solve"
+        assert "started with Mesa's" in caplog.text
+        solver.solve("https://site.test/", profile_dir=tmp_path)
+        assert len(captured["processes"]) == 4, "it is looked at once"
+        assert self._started_with_mesa(captured)
+
+    def test_a_browser_that_has_webgl_is_left_as_it_is(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        captured = self._stage(monkeypatch, lambda argv: True)
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert not self._started_with_mesa(captured)
+        assert len(captured["processes"]) == 2, "the look costs no browser of its own"
+
+    def test_where_mesa_does_not_help_it_is_said_and_not_used(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ):
+        # Mesa is not installed. The flags would do nothing, and the failure that follows at
+        # a site names no cause, so this is the one place that can.
+        captured = self._stage(monkeypatch, lambda argv: False)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        solver.solve("https://site.test/", profile_dir=tmp_path)
+        solver.solve("https://site.test/", profile_dir=tmp_path)
+        assert not self._started_with_mesa(captured)
+        said = [r for r in caplog.records if "libgl1-mesa-dri" in r.getMessage()]
+        assert len(said) == 1 and said[0].levelname == "WARNING"
+
+    def test_only_linux_is_looked_at(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        # Windows has a software renderer of its own, and the same check passed with it.
+        captured = self._stage(monkeypatch, lambda argv: False, platform="win32")
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "looks" not in captured and not self._started_with_mesa(captured)
+
+    @pytest.mark.parametrize(
+        "own",
+        ["--use-angle=vulkan", "--use-gl=egl", "--disable-gpu", "--enable-unsafe-swiftshader"],
+    )
+    def test_a_renderer_the_caller_chose_is_theirs(
+        self, own: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        captured = self._stage(monkeypatch, lambda argv: False)
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, args=[own]).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "looks" not in captured and not self._started_with_mesa(captured)
+        assert own in captured["argv"]
+
+    @pytest.mark.parametrize("asked,platform", [(True, "win32"), (False, "linux")])
+    def test_what_was_asked_for_is_done_without_a_look(
+        self, asked: bool, platform: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        captured = self._stage(monkeypatch, lambda argv: False, platform=platform)
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, software_gl=asked).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "looks" not in captured
+        assert self._started_with_mesa(captured) is asked
+
+    def test_a_window_keeps_chromes_own_choice(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Only the hidden browser was looked at, so only it is changed.
+        monkeypatch.setattr("scraper.cdp.has_display", lambda: True)
+        captured = self._stage(monkeypatch, lambda argv: False)
+        CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0, software_gl=True).render(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert not self._started_with_mesa(captured)
+
+    def test_a_browser_that_cannot_be_asked_is_started_as_before(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        def broken(argv: List[str]) -> bool:
+            raise RuntimeError("no page to ask")
+
+        captured = self._stage(monkeypatch, broken)
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and not self._started_with_mesa(captured)
+        assert f"--user-agent={HEADED_UA}" in captured["argv"], "what it did say is still used"
 
 
 class TestWhatTheSolverDeclares:

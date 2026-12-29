@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .browser import (
+    PAGE_CONTENT,
     PAGE_STATUS,
     BrowserCookie,
     BrowserSolver,
@@ -268,8 +269,10 @@ class FirefoxBackend:
             return None
         return (result.get("result") or {}).get("value")
 
-    def content(self) -> str:
-        return str(self.evaluate("document.documentElement.outerHTML") or "")
+    def content(self) -> Optional[str]:
+        """The page's HTML as it stands now, or ``None`` while the browser is still reading it."""
+        found = self.evaluate(PAGE_CONTENT)
+        return None if found is None else str(found)
 
     def user_agent(self) -> str:
         return self._user_agent
@@ -528,11 +531,19 @@ class BidiSolver(BrowserSolver):
             if wait_for is None:
                 pause(self._settle, signal)
             announced = headless
+            blocked = False
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
                 # between the two is returned as it was while it was still empty.
                 there = wait_for is None or browser.has(wait_for)
                 content = browser.content()
+                if content is None:
+                    # Still arriving, so it is neither the page nor a check yet. `look_at` has
+                    # what was returned from here before this was asked.
+                    if time.monotonic() - started >= timeout:
+                        break
+                    pause(_RENDER_POLL, signal)
+                    continue
                 if there and not is_still_challenged(content):
                     return RenderedPage(content, browser.location())
                 blocked = is_interstitial(content)

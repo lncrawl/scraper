@@ -96,6 +96,7 @@ from .failure import (
     status_note,
     summarise,
 )
+from .flaresolverr import FlareSolverrSolver
 from .identity import Clearance, Identity
 from .layers import LAYERS, Layer, LayerInfo, Stance, Trait, weakest
 from .links import Link, TopicGuard, safe_links
@@ -167,6 +168,7 @@ __all__ = [
     "BrowserSolver",
     "CallableSolver",
     "CdpSolver",
+    "FlareSolverrSolver",
     "SolveResult",
     "RenderedPage",
     # an account a person holds

@@ -631,7 +631,8 @@ contradictions between attributes reduced the evasion of two commercial detector
 A single value can be decisive. Once the string \code{HeadlessChrome} had been replaced in its
 \code{User-Agent}, a headless instance of Chrome cleared the challenge on as many sites as a visible one, and
 Firefox controlled through WebDriver BiDi, a standard automation protocol, cleared nearly three times as many challenges
-when \code{navigator.webdriver} was hidden as when it was visible (Table~\ref{tab:small}). A browser that uses a proxy may also
+when \code{navigator.webdriver} was hidden as when it was visible (Table~\ref{tab:small}). At three sites, a browser that pressed the box of a challenge was admitted or challenged again
+according to the software that drew its WebGL (Table~\ref{tab:renderer}). A browser that uses a proxy may also
 reveal its real address through WebRTC, unless the setting that prevents this is enabled.
 
 Most tools control Chrome through the Chrome DevTools Protocol (CDP), and detectors look for the side effects of that control. An ordinary
@@ -1518,6 +1519,58 @@ between the Firefox and Chrome profiles nor the presence of a referrer made a si
 only when it sent a referrer and none only without it, and at one of the four the request without a referrer had failed for a reason unrelated to the site,
 which leaves three.
 
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{One build of Chrome at sites that showed one address the form of the challenge in which a box has to be pressed. The box was pressed in every
+  case in which one was shown. The first and the last block refer to three sites of three operators and the second to one of them. On the desktop, two of
+  the sites were visited with the graphics card and one without it.}
+\label{tab:renderer}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\columnwidth}{@{}L l@{}}
+\toprule
+\textbf{Browser} & \textbf{Result} \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{On a machine without a graphics card}} \\
+Without WebGL, as it starts there & Challenged again \\
+WebGL drawn by the Mesa library & Admitted \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{The same machine without Mesa, one change at a time}} \\
+WebGL drawn by the renderer built into Chrome & Challenged again \\
+The time zone of the address & Challenged again \\
+A pointing device declared & Challenged again \\
+Further fonts & Challenged again \\
+A connection opened by another operating system & Challenged again \\
+A window that nothing controlled, pressed at its display & Challenged again \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{On a desktop}} \\
+With its graphics card & Admitted \\
+With the graphics card disabled & Admitted \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{The first machine from a residential address}} \\
+Without WebGL & Admitted \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\emph{The renderer of the browser.} Three sites of three operators showed one address of a VPN service the form of the challenge in which a box has to
+be pressed. Chrome has no WebGL on a Linux machine without a graphics card. When that browser pressed the box through its control channel, none of the three
+sites admitted it within ninety seconds, and the one that was observed more closely showed the box again after every press (Table~\ref{tab:renderer}). With WebGL drawn in software by the
+Mesa library and nothing else changed, the same browser was admitted at all three after one press, within 13 to 21 seconds. At one of the sites, other
+properties were changed singly without Mesa. Neither the time zone of the address, a declared pointing device, further fonts, nor a connection opened by another operating
+system changed the result, and neither did a window that nothing controlled, in which the box was pressed at the display. The software renderer built into Chrome,
+which names itself in the string that WebGL reports, was challenged again as well. From the same address, a desktop browser was admitted, also with its graphics card
+disabled, in which case the operating system draws WebGL in software. A graphics card was therefore not required. From a second address, a residential one, the browser
+without WebGL was admitted at all three sites, at two of them after one press and at the third without a box. The renderer therefore decided only in combination with the
+address, which is what a score would produce and a separate test would not. The observation rests on two addresses, three sites, and one build
+of Chrome, and it does not show which property of the renderer is examined.
+
+\emph{A cookie without admission.} At the site where the exchange was recorded, every press that led back to the challenge was nevertheless answered with the
+cookie \code{cf\_clearance}. A second cookie, \code{cf\_chl\_rc\_ni}, was stored with it, the page was requested again after two seconds, and the answer had status \code{403} and
+the header \code{cf-mitigated: challenge}. Where the browser was admitted, the page was requested again at once and returned with status \code{200}, and the second cookie did
+not appear. The presence of the clearance cookie in a browser is therefore no evidence that the challenge was passed, and the answer to the next request is. This agrees with
+the result for light clients (\layerref{8}).
+
 \emph{Consistency with the model.} These results are compatible with a conjunction. For the library name, the
 name was the limiting check, and an improved connection gained nothing as long as that check failed. The
 results do not show that the connection and the headers are checked separately, and the behaviour of the partial
@@ -1913,7 +1966,8 @@ Section~\ref{sec:procedure} has taken their place. The following claims of the f
 \item that error \code{1010} indicates detection of the automation channel (Section~\ref{sec:practice}).
 \end{itemize}
 
-An earlier issue of this revision has since been extended by a test of further pages (Section~\ref{sec:depth}), and the following statements of that issue have been withdrawn or corrected:
+An earlier issue of this revision has since been extended by a test of further pages (Section~\ref{sec:depth}) and by an observation on the renderer of a
+browser (Table~\ref{tab:renderer}), and the following statements of that issue have been withdrawn or corrected:
 
 \begin{itemize}
 \setlength{\itemsep}{1pt}

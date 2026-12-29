@@ -12,7 +12,7 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import pytest
 
@@ -28,6 +28,7 @@ from scraper.browser import (
     passes,
     profile_dir_for,
     site_cookies,
+    wants_software_gl,
 )
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
@@ -221,15 +222,40 @@ class TestWhatAPassIsCalled:
         assert clearance_only({"anp-anubis-cookie-verification": "id", "token": "secret"}) == {}
 
 
+class TestWhoDecidesHowWebGLIsDrawn:
+    @pytest.mark.parametrize(
+        "asked,extra,platform,expected",
+        [
+            (None, [], "linux", None),
+            (None, ["--lang=es"], "linux", None),
+            (None, [], "win32", False),
+            (None, [], "darwin", False),
+            (None, ["--use-angle=vulkan"], "linux", False),
+            (None, ["--disable-gpu"], "linux", False),
+            (True, [], "win32", True),
+            (True, ["--use-gl=egl"], "linux", True),
+            (False, [], "linux", False),
+        ],
+    )
+    def test_the_caller_first_then_their_flags_then_a_look_on_linux(
+        self, asked: Optional[bool], extra: List[str], platform: str, expected: Optional[bool]
+    ):
+        assert wants_software_gl(asked, extra, platform) is expected
+
+
 class Page:
     """A browser that is on one page."""
 
     def __init__(
-        self, html: str, cookies: Dict[str, str], status: int = 200, at: str = "https://site.test/"
+        self,
+        html: Optional[str],
+        cookies: Dict[str, str],
+        status: int = 200,
+        at: str = "https://site.test/",
     ) -> None:
         self.html, self.jar, self.code, self.at = html, cookies, status, at
 
-    def content(self) -> str:
+    def content(self) -> Optional[str]:
         return self.html
 
     def status(self) -> int:
@@ -306,6 +332,17 @@ class TestLookingAtThePage:
         seen = look_at(Page(page, {"cf_clearance": "old"}, status=403), self.URL)
         assert seen.pending and not seen.passed
         assert seen.cookies == {}, "a pass that was not accepted is not one to keep"
+
+    def test_a_page_that_is_still_arriving_says_nothing(self):
+        """Found live. A site that was not satisfied with a browser stored `cf_clearance` each
+        time its box was pressed, and loaded its check again two seconds later. For the half
+        second in which that page was being read, nothing on it said check yet. A look just
+        then ended the solve as passed, with the names of these two cookies."""
+        jar = {"cf_clearance": "x", "cf_chl_rc_ni": "1"}
+        seen = look_at(Page(None, jar, status=403), self.URL)
+        assert seen.pending and not seen.passed
+        assert seen.cookies == {}, "what the site will not take is not kept"
+        assert not SolveResult(seen.cookies, "ua", passed=seen.passed).cleared
 
     def test_a_page_that_is_missing_is_still_the_sites_own(self):
         assert look_at(Page("<html>No such novel</html>", {"a": "x"}, status=404), self.URL).passed

@@ -49,7 +49,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .browser import (
+    HAS_WEBGL,
+    PAGE_CONTENT,
     PAGE_STATUS,
+    SOFTWARE_GL_FLAGS,
     BrowserCookie,
     BrowserSolver,
     RenderedPage,
@@ -68,6 +71,7 @@ from .browser import (
     resolve_mode,
     site_cookies,
     unattended_budget,
+    wants_software_gl,
     www_or_not,
 )
 from .browsers import pick_chromium
@@ -348,9 +352,12 @@ class ChromeBackend:
         time.sleep(random.uniform(0.07, 0.12) * _HAND)
         mouse("mouseReleased", point, button="left", buttons=0, clickCount=1)
 
-    def content(self) -> str:
-        """The page's HTML as it stands now, hydration included."""
-        return str(self.evaluate("document.documentElement.outerHTML") or "")
+    def content(self) -> Optional[str]:
+        """The page's HTML as it stands now, hydration included.
+
+        ``None`` while the browser is still reading the page, or cannot say."""
+        found = self.evaluate(PAGE_CONTENT)
+        return None if found is None else str(found)
 
     def user_agent(self) -> str:
         return str(self.evaluate("navigator.userAgent") or "")
@@ -478,6 +485,13 @@ class CdpSolver(BrowserSolver):
             answers a question that the site meant for a person, and that is for whoever
             runs this to decide. :mod:`scraper.tick` has what was measured. A window that
             was opened for a person is never ticked.
+        software_gl: Whether Mesa draws WebGL for the hidden browser, with
+            :data:`~scraper.browser.SOFTWARE_GL_FLAGS`. ``None``, the default, decides by a
+            look at the browser: on Linux, where a hidden Chrome without a graphics card has
+            no WebGL, the flags are used if it has none without them and has one with them.
+            A site sent a browser without WebGL back to the box of its check every time.
+            ``True`` always sets them and ``False`` never does, and a renderer chosen in
+            *args* is left alone. A window keeps Chrome's own choice.
     """
 
     name = "cdp"
@@ -493,6 +507,7 @@ class CdpSolver(BrowserSolver):
         args: Optional[List[str]] = None,
         settle: float = 3.0,
         tick: bool = False,
+        software_gl: Optional[bool] = None,
     ) -> None:
         self._executable = executable
         self._extra = list(args or [])
@@ -500,6 +515,7 @@ class CdpSolver(BrowserSolver):
         self.tick = tick
         self._lock = threading.Lock()
         self._user_agent: Optional[str] = None
+        self._software_gl = wants_software_gl(software_gl, self._extra, sys.platform)
         self.mode = resolve_mode(mode, headless)
         self.interactive = self.mode != "headless" and has_display()
 
@@ -561,11 +577,15 @@ class CdpSolver(BrowserSolver):
 
         Not in the profile kept for the address. A clearance that the site stopped accepting
         stays in there, and nothing would tell it from a new one.
+
+        The cookies count only if the window saw the site let the person in. Also found live:
+        a site that was not satisfied stored ``cf_clearance`` each time its box was pressed and
+        then asked again, so the profile of a window that failed holds the name of a pass.
         """
         executable = self._resolve_executable()
         address = chrome_proxy(proxy or "")
         with own_profile() as profile:
-            wait_for_person(
+            let_in = wait_for_person(
                 executable,
                 url,
                 profile,
@@ -588,9 +608,17 @@ class CdpSolver(BrowserSolver):
                 browser.close()
 
         cookies, expires_at = site_cookies(stored, www_or_not(url))
-        if not passes(cookies) or not user_agent:
+        # `None` is a window that kept no log, and then the names are all there is.
+        if let_in is False or not passes(cookies) or not user_agent:
             cookies = {}
-        return SolveResult(cookies=cookies, user_agent=user_agent, expires_at=expires_at)
+        return SolveResult(
+            cookies=cookies,
+            user_agent=user_agent,
+            expires_at=expires_at,
+            # The window was on the check to its end, which is what this says of a hidden
+            # browser too.
+            pending=let_in is False,
+        )
 
     def _attempt(
         self,
@@ -695,14 +723,31 @@ class CdpSolver(BrowserSolver):
                 # and this delay would be dead time.
                 pause(self._settle, signal)
             announced = headless
+            blocked = False
             ticker = Ticker() if self.tick else None
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
                 # between the two is returned as it was while it was still empty.
                 there = wait_for is None or browser.has(wait_for)
                 content = browser.content()
+                if content is None:
+                    # Still arriving, so it is neither the page nor a check yet. `look_at` has
+                    # what was returned from here before this was asked.
+                    if time.monotonic() - started >= timeout:
+                        break
+                    pause(_RENDER_POLL, signal)
+                    continue
                 if there and not is_still_challenged(content):
-                    return RenderedPage(content, browser.location())
+                    # After the page, as in a solve: a cookie that opened it is there by now.
+                    cookies, expires_at = browser.cookies(url)
+                    return RenderedPage(
+                        content,
+                        browser.location(),
+                        cookies=cookies,
+                        user_agent=browser.user_agent(),
+                        expires_at=expires_at,
+                        status=browser.status(),
+                    )
                 blocked = is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:
@@ -765,15 +810,16 @@ class CdpSolver(BrowserSolver):
         # this browser cannot use is not worth launching one to find out about, and
         # running headless there is a whole browser start spent on a refusal.
         usable = chrome_proxy(proxy or "")
+        # The probe first: it also settles how the hidden browser draws.
+        user_agent = self._honest_user_agent() if headless else ""
+        extra = (
+            self._extra + list(SOFTWARE_GL_FLAGS) if headless and self._software_gl else self._extra
+        )
         return _Session(
             executable=executable,
             headless=headless,
             profile_dir=profile_dir,
-            flags=launch_flags(
-                usable,
-                user_agent=self._honest_user_agent() if headless else "",
-                extra=self._extra,
-            ),
+            flags=launch_flags(usable, user_agent=user_agent, extra=extra),
         )
 
     def _resolve_executable(self) -> str:
@@ -795,21 +841,53 @@ class CdpSolver(BrowserSolver):
 
         Cheap, at least: ``Browser.getVersion`` answers without a page, a session or
         a navigation.
+
+        The same launch says whether this browser can draw WebGL, where that was left to it
+        (*software_gl*). Without one, a second launch tries Mesa's flags, and they are kept
+        only if they gave it one.
         """
         if self._user_agent is None:
             reported = ""
             try:
-                with _Session(
-                    executable=self._resolve_executable(),
-                    headless=True,
-                    profile_dir=None,
-                    flags=launch_flags(extra=self._extra),
-                ) as browser:
+                with self._throwaway(self._extra) as browser:
                     reported = str(browser.version().get("userAgent") or "")
+                    if self._software_gl is None:
+                        self._software_gl = self._needs_software_gl(browser)
             except Exception:  # noqa: BLE001 - launching as-is beats not launching
                 logger.debug("could not read the browser's User-Agent", exc_info=True)
             self._user_agent = honest_user_agent(reported)
         return self._user_agent
+
+    def _throwaway(self, extra: List[str]) -> "_Session":
+        return _Session(
+            executable=self._resolve_executable(),
+            headless=True,
+            profile_dir=None,
+            flags=launch_flags(extra=extra),
+        )
+
+    def _needs_software_gl(self, browser: ChromeBackend) -> bool:
+        """Whether Mesa's flags are to be used: *browser* has no WebGL, and one with them has."""
+        browser.attach()
+        if browser.evaluate(HAS_WEBGL):
+            return False
+        try:
+            with self._throwaway(self._extra + list(SOFTWARE_GL_FLAGS)) as other:
+                other.attach()
+                helped = bool(other.evaluate(HAS_WEBGL))
+        except Exception:  # noqa: BLE001 - a browser that will not start with them goes without
+            logger.debug("could not start the browser with Mesa's flags", exc_info=True)
+            helped = False
+        if helped:
+            logger.info("Chrome has no WebGL of its own here, so it is started with Mesa's.")
+        else:
+            # A warning, once for a solver: what follows is a failure that names no cause.
+            logger.warning(
+                "Chrome has no WebGL here, with Mesa's renderer or without. A check that shows "
+                "a box to tick sends such a browser back to it. Installing libgl1-mesa-dri, "
+                "libegl1 and libgles2 gives it one."
+            )
+        return helped
 
 
 class _Session:

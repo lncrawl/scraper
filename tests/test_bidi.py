@@ -16,7 +16,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import pytest
 
@@ -125,7 +125,7 @@ def install_bidi(
 
 
 def scripted(
-    pages: List[str],
+    pages: Sequence[Optional[str]],
     *,
     cookies: Optional[List[Dict[str, Any]]] = None,
     user_agent: str = FIREFOX_UA,
@@ -155,6 +155,9 @@ def scripted(
             expression = message["params"]["expression"]
             if "outerHTML" in expression:
                 page = remaining.pop(0) if len(remaining) > 1 else remaining[0]
+                if page is None:
+                    # A page the browser is still reading.
+                    return {"type": "success", "result": {"type": "null"}}
                 return {"type": "success", "result": {"type": "string", "value": page}}
             if "querySelector" in expression:
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
@@ -558,6 +561,26 @@ class TestRendering:
             "https://site.test/", wait_for="h1", profile_dir=tmp_path
         )
         assert "Chapter 12" in html
+
+    def test_a_page_that_is_still_arriving_is_not_handed_on(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Found with Chrome, and the same question is asked here: `look_at` has what happened.
+        monkeypatch.setattr("scraper.bidi._RENDER_POLL", 0.0)
+        install_bidi(monkeypatch, scripted([None, None, CLEARED_PAGE]))
+        html = BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+
+    def test_a_check_page_that_is_still_arriving_is_not_a_pass(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_bidi(monkeypatch, scripted([None]))
+        result = BidiSolver(executable="/usr/bin/firefox", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert result.pending and not result.cleared and result.cookies == {}
 
     def test_a_render_says_where_the_browser_ended(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

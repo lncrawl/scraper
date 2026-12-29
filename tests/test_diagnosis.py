@@ -186,6 +186,71 @@ class TestAChallengePageWithTheSitesOwnLook:
         assert not is_still_challenged(served)
 
 
+class TestAPageThatKeptTheAddressOfItsCheck:
+    """Found live: the page that opened after a pressed box was read as the check.
+
+    While Cloudflare's check runs, the address has ``?__cf_chl_tk=...`` on it. An advert on the
+    page that came after took the address it was loaded from and put it into a link, encoded.
+    That string is a mark of a challenge, so the solve waited on the open page until its time
+    was up, and a render refused the page as a challenge. About one visit in three.
+    """
+
+    TOKEN = "__cf_chl_tk=CrXNrQOSH4KKFvfRCpUjQZVG5c2qZbqldmWR96veLn6Y"
+
+    def served(self, link: str) -> str:
+        return (
+            "<html><head><title>A novel</title></head><body>"
+            + "<p>The story goes on.</p>" * 400
+            + f'<a href="{link}">An advert</a></body></html>'
+        )
+
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "https://ads.example/c?to=https%3A%2F%2Fsite.example%2Fnovel%2F1.html%3F"
+            + TOKEN.replace("=", "%3D"),
+            "https://ads.example/c?to=https%253A%252F%252Fsite.example%252F1.html%253F"
+            + TOKEN.replace("=", "%253D"),
+            "https://ads.example/c?a=1%26" + TOKEN.replace("=", "%3D"),
+            "https://site.example/novel/1.html?" + TOKEN,
+            "https://site.example/novel/1.html?page=2&amp;" + TOKEN,
+            "https://site.example/novel/1.html?page=2&" + TOKEN,
+            "https://site.example/novel/1.html?__cf_chl_rt_tk=abc",
+            "https://site.example/novel/1.html?__CF_CHL_F_TK=abc",
+        ],
+    )
+    def test_the_token_in_an_address_is_not_a_check(self, link):
+        page = self.served(link)
+        assert diagnose(status=200, body=page).ok
+        assert not is_challenge(page)
+        assert not is_still_challenged(page)
+        assert not is_interstitial(page)
+
+    def test_the_check_itself_has_the_token_and_is_still_a_check(self):
+        check = (
+            "<html><head><title>Just a moment...</title></head><body><script>"
+            "window._cf_chl_opt={cUPMDTk:'/novel/1.html?" + self.TOKEN + "'}</script></body></html>"
+        )
+        assert diagnose(status=403, body=check).action is Action.SOLVE
+        assert is_challenge(check)
+        assert is_still_challenged(check)
+        assert is_interstitial(check)
+
+    def test_the_mark_anywhere_else_than_in_an_address_still_counts(self):
+        page = self.served("https://site.example/") + "<script>window.__cf_chl_ctx = 1</script>"
+        assert is_challenge(page)
+        assert is_still_challenged(page)
+
+    def test_a_long_page_with_the_token_at_its_end_is_still_the_page(self):
+        page = (
+            "<html><head><title>A novel</title></head><body>"
+            + "<p>The story goes on.</p>" * 6000
+            + f'<a href="https://ads.example/c?to=%3F{self.TOKEN.replace("=", "%3D")}">An advert</a></body></html>'
+        )
+        assert not is_still_challenged(page)
+        assert diagnose(status=403, body=page).action is not Action.SOLVE
+
+
 class TestAnubis:
     """Found live: three sites sent its check page with a 200, and it was read as content.
 

@@ -244,6 +244,67 @@ question that the site meant for a person, so whoever runs it decides. Nothing i
 answer is made up: the browser runs the check as it does for anyone. A window that was opened for
 a person is still left alone, and is not ticked.
 
+**`FlareSolverrSolver` hands the visit to a browser somewhere else.** A server image may carry no
+Chrome, and one browser can answer for several processes. The solver asks a service over HTTP in
+the interface FlareSolverr made common, `POST /v1` with `request.get`, and reads back the cookies
+and the User-Agent. Three things decide whether what comes back is of any use:
+
+- **The service has to leave by the address the requests use.** The proxy of the request is sent
+  along, so the service must reach it under the same name. Without a proxy the service's address
+  has to be this process's own: one machine, or one router.
+- **`ok` is not a pass.** FlareSolverr answers `ok` for any page that is not Cloudflare's check, a
+  refusal of another product included. So the names of the cookies decide, as with a window that
+  nothing is attached to. A service built on this library says more, in `solution.passed` and in
+  `pending` on a failure, and then that is taken.
+- **The User-Agent is the service's**, and the identity is pinned to it as after a local solve.
+
+`interactive` and `tick` are asked of the service once, at its front page, so the tier gives it
+the longer budget only where it says that a person can reach its window.
+[lncrawl-solver](https://github.com/lncrawl/solver) is such a service: `CdpSolver` behind this
+interface, in an image with Chrome in it.
+
+**A browser without WebGL is sent back to the box, however it is pressed.** Measured from one VPN
+address on three hosts that show the box. Chrome on a machine without a graphics card, such as a
+container, has no WebGL at all. There the site answered every press by storing `cf_clearance`,
+waiting two seconds and showing the box again: to the hidden browser, to a window, and to a click
+made at the display of a window that nothing drove. From the same address the press passed on a
+desktop, with its graphics card and with the card turned off (`--disable-gpu`).
+
+| In the container                                                    | Result       |
+| ------------------------------------------------------------------- | ------------ |
+| No WebGL, as Chrome starts there                                     | The box again |
+| The time zone of the exit, a declared mouse, more fonts              | The box again |
+| The connection made by a Linux network stack, not Docker Desktop's   | The box again |
+| SwiftShader, Chrome's own software renderer                          | The box again |
+| Mesa's software renderer                                             | Passed        |
+
+Mesa needs `libgl1-mesa-dri`, `libegl1` and `libgles2` installed, and two flags on Chrome's
+command line, `--use-angle=gl-egl` and `--ignore-gpu-blocklist`. Neither flag brings WebGL up
+without the other. With them and nothing else changed, the same container passed on all three
+hosts hidden, and on one in a window with a click at its display.
+
+The address decides whether any of this matters. From a second address, a home line, the same
+container without WebGL passed on all three hosts, on two after one press and on one without a
+box at all. So the renderer was what the site went by only where it already doubted the address.
+
+`CdpSolver` sets the two flags itself, where they are needed and do something. On Linux the
+launch that reads the browser's User-Agent also asks it whether it can draw WebGL. If it cannot,
+one more launch asks the same with the flags, and they are kept only if the answer changed.
+Where it did not, a warning names the three packages, since the failure that follows at a site
+names no cause. This costs one browser start more, once for a solver, and none where the browser
+has WebGL. `software_gl=True` sets the flags without a look and `software_gl=False` never does. A
+renderer chosen in `args` is left alone, and so is a window: only the hidden browser was looked
+at. It was tried in a container. On a Linux desktop with a graphics card it was not.
+
+**The cookie of a pass is not the pass.** In that loop the site stored `cf_clearance` on every
+round, with a counter beside it (`cf_chl_rc_ni`), and answered the next request for the page
+with the check again (`cf-mitigated: challenge`). Where it let the browser in, the page was asked
+for again at once and came back as itself. Two things here went by the cookie and called the
+loop a pass. A look at the page in the half second while the new check page was still arriving
+found nothing on it that said check, so a page that the browser is still reading is no longer
+judged or handed on. And the window for a person closed on the cookie, so it now waits for how
+the site answers the next request, and a window that ended on the check brings back nothing.
+
 The browser build matters second. Debian's `chromium` omits the `Google Chrome` brand from
 `Sec-CH-UA` and cleared 1 of those 6 even with the clock right — headless, headless with
 the User-Agent fixed, or headed under Xvfb alike. Install the browser a real visitor runs;
@@ -333,7 +394,9 @@ would be a claim about defences that are not there.
 Under `public_only` the address is checked before the browser starts and again where the page
 ended, because the browser follows redirects and runs the page's script by itself. The bundled
 solvers say where they ended by returning a `RenderedPage`, a `str` whose `url` is that
-address. A solver of your own that returns a plain `str` is checked only at the start.
+address. A solver of your own that returns a plain `str` is checked only at the start. A
+`RenderedPage` also has the `cookies`, `user_agent`, `expires_at` and `status` of the visit, for
+a caller that passes the page on together with the pass.
 
 A solve brings back the cookies of the site asked for, and of the host the page ended on only
 when that is the same site, such as its `www.` name. The profile holds cookies from every site
