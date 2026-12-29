@@ -296,6 +296,17 @@ class TestLookingAtThePage:
         seen = look_at(Page(page, {"datadome": "x"}, status=403), self.URL)
         assert seen.pending and not seen.passed
 
+    def test_a_check_at_the_end_of_a_long_page_is_waited_for(self):
+        """Found live. A site's own look made Cloudflare's challenge page 313 KB, with the check
+        in its last 4 KB. It read as a refusal, so the solve ended and its box was never ticked."""
+        page = (
+            "<html><head><style>" + "A" * 300_000 + "</style></head><body>"
+            "<script>window._cf_chl_opt={cvId:'3'}</script></body></html>"
+        )
+        seen = look_at(Page(page, {"cf_clearance": "old"}, status=403), self.URL)
+        assert seen.pending and not seen.passed
+        assert seen.cookies == {}, "a pass that was not accepted is not one to keep"
+
     def test_a_page_that_is_missing_is_still_the_sites_own(self):
         assert look_at(Page("<html>No such novel</html>", {"a": "x"}, status=404), self.URL).passed
 

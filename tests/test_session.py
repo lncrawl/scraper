@@ -259,6 +259,31 @@ class TestAPageThatIsOnlyAScript:
             assert scraper.get(URL, navigation=False).text == script
 
 
+class TestANameThatIsForSale:
+    """Found live: a name that led to a seller had the seller's challenge solved by a browser.
+
+    The browser passed it and was shown the offer, so the request ended 20 to 30 seconds later as
+    a solve that failed, with nothing in the words about the site being gone.
+    """
+
+    OFFER = "https://www.hugedomains.com/domain_profile.cfm?d=example.com"
+
+    def test_it_is_said_at_the_first_answer_and_no_browser_is_sent(self):
+        transport = FakeTransport(
+            handler=lambda method, url, kwargs: make_response(
+                403, CHALLENGE_BODY, url=self.OFFER, headers={"cf-mitigated": "challenge"}
+            )
+        )
+        solver = RecordingSolver()
+        with scraper_for(transport, browser=solver) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is None
+        assert "for sale" in str(caught.value)
+        assert solver.calls == []
+        assert transport.urls == [URL]
+
+
 class TestTheEasyPath:
     def test_a_clean_page_comes_back(self):
         transport = FakeTransport([make_response(body=PAGE, url=URL)])

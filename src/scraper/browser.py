@@ -33,7 +33,14 @@ unless told otherwise, and a browser whose timezone disagrees with where its add
 geolocates is read as automation. Same six challenged hosts, same binary, same egress
 address: **1 of 6 under UTC and 5 of 6 with ``TZ`` matching the exit.** Nothing else
 measured came close — a full font set was worth the sixth host and only once the clock
-was right, and the browser's version none at all.
+was right, and the browser's version none at all. On Windows there is nothing to set: Chrome
+reads neither ``TZ`` nor a switch there, and reports the machine's zone.
+
+**An address can be asked for a click, and then no setting helps.** From one datacentre address
+every challenged host showed the widget's box to tick. A hidden browser, driven or left alone,
+and a window nobody touched all waited there until the time ran out, with the clock right or
+wrong. That is :attr:`SolveResult.pending`, and it wants a person, another address, or a
+solver that was told it may press the box (:mod:`scraper.tick`).
 
 **The browser build shows through too, and a virtual display does not hide it.**
 Debian's ``chromium`` cleared 1 of the same 6 even with the clock corrected, because
@@ -617,12 +624,17 @@ class SolveResult(NamedTuple):
             are called, and so does having none: a check may let the address in instead. Without
             it they count only under a name known from Cloudflare or Anubis, and a solver for any
             other check has to set it.
+        pending: The check was still up when the time ran out. That is not the same as a
+            refusal, and it is what a check that waits for a click looks like to a hidden
+            browser. Found live: from one address every challenged host showed the box to tick,
+            and a hidden browser, a window nobody touched and a matching clock all ended here.
     """
 
     cookies: Dict[str, str]
     user_agent: str
     expires_at: float = 0.0
     passed: bool = False
+    pending: bool = False
 
     @property
     def cleared(self) -> bool:

@@ -457,7 +457,7 @@ class BidiSolver(BrowserSolver):
                 "the browser did not report a User-Agent; the clearance is bound to it "
                 "and cannot be replayed without it"
             )
-        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed)
+        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed, seen.pending)
 
     def render(
         self,

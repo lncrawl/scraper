@@ -244,10 +244,21 @@ and whose other pages answered "confirm you aren't a bot" with a `503`. The retr
 or, after three in a row, at L14. Such a page can still be read with `render()`, which returns
 what the browser itself was shown.
 
+**"cdp was still at the check when its 60s ran out."** The check did not refuse the browser and
+did not let it in. From an address it does not trust, Cloudflare's widget shows a box to tick and
+waits, and a hidden browser ticks nothing unless it was told to. A longer `solve_timeout` changes
+nothing. `CdpSolver(tick=True)` presses the box, `CdpSolver(mode="auto")` opens a window where a
+person can reach the screen, and another address may not be asked at all: [tiers](tiers.md) has
+the measurements. With `tick` on, the message says that ticking did not open it.
+"finished without a clearance cookie" is the other ending, where the check went away and no pass
+came of it.
+
 **`Exhausted` with no layer.** Nothing tested the client. The reason names what happened instead:
-"the domain is parked", "the site's certificate is not valid", "the server has no site of this
-name", "the site redirects in a circle", or a transport failure with curl's own words after the
-name of the error. None of the first four is asked a second time. `summarise()` opens these with
+"the domain is parked", "the domain is for sale", "the site's certificate is not valid", "the
+server has no site of this name", "the site redirects in a circle", or a transport failure with
+curl's own words after the name of the error. None of the first five is asked a second time. A
+name is for sale when asking for it ends at a seller's page that names it; the seller's own
+challenge is not solved, since passing it shows the offer. `summarise()` opens these with
 "The request failed, and not because the site refused it".
 
 **`Exhausted` at L14.** The zone is running the per-zone composite, reached by promotion after

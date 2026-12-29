@@ -211,6 +211,150 @@ def scripted(
     return handle
 
 
+def with_a_widget(
+    pages: List[str],
+    *,
+    size: Tuple[float, float] = (300.0, 65.0),
+    at: Tuple[float, float] = (24.0, 304.0),
+    broken: bool = False,
+) -> Callable[[Dict[str, Any]], Any]:
+    """`scripted`, on a page that keeps the widget of a check in a closed shadow root."""
+    rest = scripted(pages)
+    frame = {
+        "nodeName": "IFRAME",
+        "backendNodeId": 8,
+        "attributes": ["src", "https://challenges.cloudflare.com/cdn-cgi/turnstile/if/x/"],
+    }
+    host = {"nodeName": "DIV", "shadowRoots": [{"nodeName": "#fragment", "children": [frame]}]}
+
+    def handle(message: Dict[str, Any]) -> Any:
+        method = message["method"]
+        if method == "DOM.getDocument":
+            if broken:
+                raise RuntimeError("the document could not be read")
+            return {"root": {"nodeName": "#document", "children": [host]}}
+        if method == "DOM.getBoxModel":
+            left, top = at
+            return {"model": {"border": [left, top], "width": size[0], "height": size[1]}}
+        if method == "Runtime.evaluate" and "innerWidth" in message["params"]["expression"]:
+            return {"result": {"value": [800, 600]}}
+        if method in ("Input.dispatchMouseEvent", "DOM.scrollIntoViewIfNeeded"):
+            return {}
+        return rest(message)
+
+    return handle
+
+
+def presses(captured: Dict[str, Any]) -> List[Tuple[float, float]]:
+    """Where the left button went down, in every browser that was started."""
+    return [
+        (message["params"]["x"], message["params"]["y"])
+        for sock in captured["sockets"]
+        for message in sock.sent
+        if message["method"] == "Input.dispatchMouseEvent"
+        and message["params"]["type"] == "mousePressed"
+    ]
+
+
+class TestTickingTheBox:
+    """A check that waits for a click, and a solver that was told it may give one."""
+
+    @pytest.fixture(autouse=True)
+    def no_waiting(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("scraper.tick.STEADY", 0.0)
+        monkeypatch.setattr("scraper.tick.LOOK_EVERY", 0.0)
+        monkeypatch.setattr("scraper.cdp._HAND", 0.0)
+
+    def test_the_box_is_pressed_and_the_page_comes_back(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live: a hidden browser waited at the box until its time ran out.
+
+        On a site under Under Attack Mode, from an address the check did not trust. With the
+        box pressed over the pipe the page was open two seconds later, four times of four.
+        """
+        captured = install_cdp(monkeypatch, with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True)
+        result = solver.solve("https://site.test/", profile_dir=tmp_path)
+        assert result.cleared
+        assert presses(captured) == [(45.0, 336.5)]
+
+    def test_the_button_is_let_go_where_it_went_down(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        captured = install_cdp(monkeypatch, with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        mouse = [
+            (m["params"]["type"], m["params"]["x"], m["params"]["y"])
+            for m in captured["sockets"][-1].sent
+            if m["method"] == "Input.dispatchMouseEvent"
+        ]
+        assert mouse[-2:] == [("mousePressed", 45.0, 336.5), ("mouseReleased", 45.0, 336.5)]
+        assert {kind for kind, _, _ in mouse[:-2]} == {"mouseMoved"}
+
+    def test_nothing_is_pressed_unless_it_was_asked_for(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # It answers a question meant for a person. That is not a default.
+        captured = install_cdp(monkeypatch, with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        methods = [m for sock in captured["sockets"] for m in sock.methods()]
+        assert not any(m.startswith(("Input.", "DOM.")) for m in methods)
+
+    def test_no_domain_is_turned_on_for_it(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        # The property this solver exists to keep. Every command here works without one.
+        captured = install_cdp(monkeypatch, with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        methods = [m for sock in captured["sockets"] for m in sock.methods()]
+        assert "Input.dispatchMouseEvent" in methods
+        assert not any(m.endswith(".enable") for m in methods)
+
+    def test_a_widget_of_another_shape_is_left_alone(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        handler = with_a_widget([CHALLENGE], size=(150.0, 140.0))
+        captured = install_cdp(monkeypatch, handler)
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert result.pending and presses(captured) == []
+
+    def test_a_widget_below_the_window_is_brought_into_view_and_not_pressed_there(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        handler = with_a_widget([CHALLENGE], at=(24.0, 900.0))
+        captured = install_cdp(monkeypatch, handler)
+        CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert "DOM.scrollIntoViewIfNeeded" in captured["sockets"][-1].methods()
+        assert presses(captured) == []
+
+    def test_a_tick_that_cannot_be_made_does_not_fail_the_solve(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        handler = with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE], broken=True)
+        install_cdp(monkeypatch, handler)
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared
+
+    def test_a_page_that_is_rendered_is_ticked_too(self, monkeypatch: pytest.MonkeyPatch):
+        # `render()` is the way to a site that lets the browser in and not its cookie.
+        captured = install_cdp(monkeypatch, with_a_widget([CHALLENGE, CHALLENGE, CLEARED_PAGE]))
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0, tick=True)
+        assert "Chapter 12" in solver.render("https://site.test/")
+        assert presses(captured) == [(45.0, 336.5)]
+
+
 class TestSharedHelpers:
     """The rules two solvers must not disagree about."""
 
@@ -887,6 +1031,29 @@ class TestSolve:
             "https://site.test/", profile_dir=tmp_path, timeout=0.05
         )
         assert not result.cleared
+
+    def test_a_check_still_up_at_the_end_is_reported_as_one(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found live: a check that waited for a click ended like a browser that was refused.
+
+        From one address every challenged host showed the box to tick, and a solve that ran out
+        of time there said nothing that told it from any other failure.
+        """
+        install_cdp(monkeypatch, scripted([CHALLENGE]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path, timeout=0.05
+        )
+        assert result.pending and not result.cleared
+
+    def test_a_page_that_opened_is_not_a_check_still_up(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE]))
+        result = CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert result.cleared and not result.pending
 
     def test_a_page_with_cloudflares_own_script_still_counts(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

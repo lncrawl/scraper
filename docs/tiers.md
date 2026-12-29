@@ -216,6 +216,33 @@ otherwise, and a browser whose timezone contradicts where its address geolocates
 automation: the same browser on the same six challenged hosts cleared **1 of 6 under UTC
 and 5 of 6 with `TZ` set to match the exit**. Set it to the zone the traffic appears to
 come from. A full set of fonts brought in the sixth, and did nothing without the clock.
+That is for Linux. Chrome on Windows reads neither `TZ` nor a command-line switch for the zone,
+so the clock there is the machine's.
+
+**From some addresses the check asks for a click, and then nothing unattended passes.** Measured
+from one datacentre address, on a site under Under Attack Mode and on four challenged hosts: the
+widget showed its box to tick and waited. A hidden browser with the pipe attached, a hidden one
+with nothing attached and an ordinary window that nobody touched all ended there, in 40 to 60
+seconds each, and a clock that matched the exit changed nothing. A person who ticked the box in
+that window was through in 16 seconds. So the figures above hold where the check passes a browser
+without asking, and whether it does is decided by the address. A solve that ends this way comes
+back with `SolveResult.pending` set, and the error says that the check was still up when the time
+ran out. More time does not help. A window for a person does (`mode="auto"`), and so may another
+address.
+
+**`CdpSolver(tick=True)` presses that box.** Same site, same address, same hidden browser: with
+the pointer moved to the box and pressed over the debugging pipe, the page was open two seconds
+later, four times of four, and the request that followed was served to the HTTP client with the
+clearance. The box is found from the structure of the page, as the frame from
+`challenges.cloudflare.com`, which Cloudflare's own page keeps in a closed shadow root. It is
+pressed once the widget has been in one place for four seconds and the check is still up, and
+at most twice. A widget of another shape than the usual 300 by 65 is left alone, as are two in
+one page. No CDP domain is turned on for it. `render()` does the same on a page that is a check.
+
+It is off by default. Everything else here is a real browser being one, and this answers a
+question that the site meant for a person, so whoever runs it decides. Nothing is computed and no
+answer is made up: the browser runs the check as it does for anyone. A window that was opened for
+a person is still left alone, and is not ticked.
 
 The browser build matters second. Debian's `chromium` omits the `Google Chrome` brand from
 `Sec-CH-UA` and cleared 1 of those 6 even with the clock right — headless, headless with

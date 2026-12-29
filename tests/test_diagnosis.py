@@ -136,6 +136,56 @@ class TestChallengeWithASuccessStatus:
         assert is_challenge(interstitial)
 
 
+class TestAChallengePageWithTheSitesOwnLook:
+    """Found live: a challenge page of 313 KB, with the script of the check in its last 4 KB.
+
+    The site had put its fonts and pictures into Cloudflare's page. A browser has no header that
+    names the page, so it was read as the site's own refusal: the solve stopped after 13 seconds,
+    and the box the page asked the visitor to tick was never looked for.
+    """
+
+    LONG = (
+        "<!doctype html><html><head><title>Entering...</title><style>@font-face{src:url(data:"
+        + "A" * 300_000
+        + ")}</style></head><body><p>Checking that you are human...</p>"
+        "<script>window._cf_chl_opt={cvId:'3'}</script>"
+        '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1?ray=a1"></script>'
+        "</body></html>"
+    )
+
+    def test_it_is_a_challenge_without_the_header(self):
+        result = diagnose(status=403, body=self.LONG)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.MANAGED_CHALLENGE
+
+    def test_a_browser_on_it_is_not_done(self):
+        assert is_challenge(self.LONG)
+        assert is_still_challenged(self.LONG)
+        assert is_interstitial(self.LONG)
+
+    def test_a_long_page_that_was_served_is_still_the_page(self):
+        # Cloudflare adds a script of its own to the end of pages it has let through.
+        served = (
+            "<html><head><title>Chapter 12</title></head><body>"
+            + "<p>The story goes on.</p>" * 6000
+            + '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></body></html>'
+        )
+        assert diagnose(status=200, body=served).ok
+        assert not is_challenge(served)
+        assert not is_still_challenged(served)
+        assert not is_interstitial(served)
+
+    def test_words_at_the_end_of_a_long_page_are_not_read(self):
+        # Only the exact marks of a challenge are looked for there, and no ordinary words.
+        served = (
+            "<html><head><title>Chapter 12</title></head><body>"
+            + "<p>The story goes on.</p>" * 6000
+            + "<p>Just a moment, she said. Access denied, error 1020.</p></body></html>"
+        )
+        assert diagnose(status=200, body=served).ok
+        assert not is_still_challenged(served)
+
+
 class TestAnubis:
     """Found live: three sites sent its check page with a 200, and it was read as content.
 
@@ -535,6 +585,82 @@ class TestAPageThatAsksForAButtonToBePressed:
         # Without an error status there is only the wording, and a page may say this.
         page = "<html><body><p>Tick the box to confirm you are not a robot.</p></body></html>"
         assert diagnose(status=200, body=page).ok
+
+
+class TestADomainForSale:
+    """Found live: eight names of sources led to a seller, whose own challenge was then solved.
+
+    A browser passed it each time and was shown the offer for the name, which is no clearance for
+    the site that was asked for. So each ended as a solve that failed, 20 to 30 seconds later.
+    """
+
+    CHECK = (
+        "<!doctype html><html><head><title>Just a moment...</title></head><body>"
+        "<script>window._cf_chl_opt={cZone:'www.hugedomains.com'}</script></body></html>"
+    )
+    OFFER = "https://www.hugedomains.com/domain_profile.cfm?d="
+
+    def asked(self, url: str, landed: str, status: int = 403):
+        return diagnose(
+            status=status,
+            headers={"cf-mitigated": "challenge", "content-type": "text/html"},
+            body=self.CHECK,
+            url=url,
+            landed=landed,
+        )
+
+    def test_a_name_that_leads_to_its_offer_is_no_site(self):
+        result = self.asked("https://example.test/novel/1", self.OFFER + "example.test")
+        assert result.action is Action.REFUSE
+        assert result.layer is None
+        assert "for sale" in result.detail and "hugedomains.com" in result.detail
+
+    def test_a_host_of_the_domain_is_sold_with_it(self):
+        # `m.` and `www.` lead to the offer for the domain they are part of.
+        result = self.asked("https://m.example.test/", self.OFFER + "example.test")
+        assert result.action is Action.REFUSE
+
+    @pytest.mark.parametrize(
+        "landed",
+        [
+            "https://forsale.godaddy.com/forsale/example.test?utm_source=parkedpages",
+            "https://expireddomains.com/domain/example.test?utm_source=redirect",
+        ],
+    )
+    def test_an_offer_that_was_served_is_not_the_page(self, landed: str):
+        """Found live: these two sellers answer with a 200, and the offer was returned as the
+        site's page, 245 KB of it, for a definition to find no novel in."""
+        result = diagnose(status=200, body="<html><h1>example.test</h1></html>", landed=landed)
+        assert result.ok, "nothing was asked for, so there is no name to compare"
+        result = diagnose(
+            status=200,
+            body="<html><h1>example.test</h1></html>",
+            url="https://www.example.test/novel/1",
+            landed=landed,
+        )
+        assert result.action is Action.REFUSE
+        assert "for sale" in result.detail
+
+    def test_the_challenge_of_a_site_that_did_not_move_is_still_one(self):
+        result = self.asked("https://example.test/", "https://example.test/")
+        assert result.action is Action.SOLVE
+
+    def test_the_sellers_own_pages_can_be_read(self):
+        result = self.asked("https://www.hugedomains.com/", "https://www.hugedomains.com/")
+        assert result.action is Action.SOLVE
+
+    def test_another_page_of_the_seller_is_not_an_offer_for_the_name(self):
+        # Without the name in it, this is a link that somebody followed.
+        result = self.asked("https://example.test/", "https://www.hugedomains.com/about")
+        assert result.action is Action.SOLVE
+
+    def test_a_site_that_only_looks_like_the_seller_is_not_one(self):
+        landed = "https://nothugedomains.com.example/?d=example.test"
+        assert self.asked("https://example.test/", landed).action is Action.SOLVE
+
+    @pytest.mark.parametrize("landed", ["", "not an address", "https://"])
+    def test_an_answer_that_does_not_say_where_it_is_from_is_read_as_before(self, landed: str):
+        assert self.asked("https://example.test/", landed).action is Action.SOLVE
 
 
 class TestAParkedDomain:
@@ -977,6 +1103,8 @@ class TestTransportFailures:
 def test_only_the_head_of_a_large_body_is_examined():
     body = ("x" * 200_000) + "__cf_chl_"
     assert diagnose(status=200, body=body).ok
+    # Nor is the middle, with any status. Only the end is, of a refusal.
+    assert diagnose(status=403, body=body + "x" * 20_000).action is not Action.SOLVE
 
 
 def test_a_diagnosis_renders_readably():

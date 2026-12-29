@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on 
 - **`app_name` is checked.** A name that claims to be a browser (`Mozilla` anywhere, or a token such as `Chrome/126`) or a crawler that sites check by address is a `ValueError`, as is one over 256 characters or not printable ASCII. A text that sites challenge by itself, such as `curl/` or `python-requests`, logs a warning.
 - **`ScraperConfig.named_transport`** hands in the client of the `named` tier. With a transport of your own in `Scraper(transport=...)` and none here, the tier is not built and a warning says so, since the library would otherwise open a connection that your transport does not know of.
 - **A tier can say which layers it `sidesteps`**, for a client that is not asked about a check it could not pass, and set `claims_browser = False` to keep a referrer, fetch metadata and the profile's cookies out of its calls.
+- **`CdpSolver(tick=True)` presses the box of a check that waits for a click.** From an address Cloudflare does not trust, its widget shows "Verify you are human" and waits, and a hidden browser was still there when its time ran out. With the box pressed over the debugging pipe the page opened two seconds later, four times of four. Off by default, because it answers a question meant for a person. No CDP domain is turned on, nothing is computed, and a window opened for a person is not ticked.
 - **`PlainTransport(system_proxies=False)`** leaves by the proxy of the request or of the environment variables only, as the impersonating transport does. The default is unchanged.
 
 ### Changed
@@ -20,10 +21,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 
+- **A solve that ran out of time at a check says so.** "finished without a clearance cookie" was all it said, also where the check showed a box to tick and waited, which a hidden browser does not pass in any amount of time. `SolveResult.pending` is set there, and the error names `tick`, a window for a person and another address. Chrome on Windows does not read `TZ`, which the docs now say.
 - **A page that is only a script is no longer returned as the page.** A `200` of a few hundred bytes whose script sets a cookie and reloads, or a document of one `<script src>` and no more, is read as a page that wants a browser (layer 6). With a browser solver the page comes back. Without one the error says what the page did.
 - **A site's own "confirm you are not a bot" page is read as a challenge.** One sent with a `503` was taken for an outage and asked for again four times in a row.
 - **Cloudflare's block page is read as a rule of the site (layer 1), not as a score.** "Sorry, you have been blocked" was taken for Super Bot Fight Mode, so a browser was sent after every such site and was shown the same page.
 - **A parked domain is reported as one.** The holding page of a parking company or a registrar was followed to its advertiser, or read as the site's own edge code.
+- **A domain that is for sale is reported as one.** A name that redirects to its offer at a seller had the seller's challenge solved by a browser, which was then shown the offer, or had the offer returned as the page. It now ends at the first answer.
+- **A challenge page with the site's own look is waited for in the browser.** One site had put 310 KB of fonts into Cloudflare's page, ahead of the script of the check. A browser has no header that names the page, so it read as a refusal: the solve ended early, and its box was not ticked. The end of a long refusal is now read for the marks of a challenge.
 - **A script redirect written with escapes goes where it points.** `"\/\/host\/path\u003Fa"` was joined to the address as a path. A circle of script redirects on one site is now given to the browser where one is configured.
 - **A certificate that is not valid, a server without the name and a circle of redirects are not asked again.** Each failed the same way on the retry. A circle now ends at its second turn, where it took thirty requests.
 - **A transport failure says what curl said**, as in `transport failure (HTTPError: HTTP/2 stream 1 reset by server)`.

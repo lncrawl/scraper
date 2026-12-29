@@ -23,7 +23,9 @@ including Chrome's own WebDriver BiDi, which is implemented over CDP internally 
 gives that control away.
 
 **What this does not do** is synthesise mouse, scroll or keystroke dynamics. Behaviour
-is :mod:`scraper.pacing`'s job and stays there.
+is :mod:`scraper.pacing`'s job and stays there. The one exception is asked for by name:
+with ``tick=True`` the box of a check is pressed, once or twice, and :mod:`scraper.tick`
+says why that is worth an exception and what was measured.
 
 The split into a transport, a backend and a solver was not premature: the transport is
 :mod:`scraper.wire`, and :mod:`scraper.bidi` drives Firefox over it without changing a
@@ -35,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -69,6 +72,7 @@ from .browser import (
 )
 from .browsers import pick_chromium
 from .diagnosis import is_interstitial, is_still_challenged
+from .tick import Point, Ticker, box_in, check_frames, way_to
 from .utils.signals import AbortSignal, holding, pause
 from .window import own_profile, wait_for_person
 from .wire import PageNotLoaded, PipeSocket, ProtocolError, WsClient
@@ -77,6 +81,9 @@ logger = logging.getLogger(__name__)
 
 _RENDER_POLL = 0.25
 """How often to ask whether a rendering page is done. Matches ``browser.py``."""
+
+_HAND = 1.0
+"""Scales the pauses of a press. The tests set it to nothing."""
 
 _START_WAIT = 30.0
 """How long to wait for the browser to answer its first command.
@@ -283,6 +290,64 @@ class ChromeBackend:
             return None
         return (result.get("result") or {}).get("value")
 
+    def check_box(self) -> Optional[Point]:
+        """Where the box of a check is in the page, or ``None`` if there is none to tick.
+
+        ``None`` too for two widgets in one page, for one whose layout is not known, and for
+        one that was out of view, which is brought into view for the next look.
+
+        Two commands of the ``DOM`` domain and neither turns it on. A script of the page could
+        not answer this: Cloudflare's own page keeps the frame in a closed shadow root.
+        """
+        try:
+            tree = self._rpc.send(
+                "DOM.getDocument", {"depth": -1, "pierce": True}, session=self._session
+            )
+            frames = check_frames(tree.get("root") or {})
+            if len(frames) != 1:
+                return None
+            frame = {"backendNodeId": frames[0]}
+            reply = self._rpc.send("DOM.getBoxModel", frame, session=self._session)
+            model = reply.get("model") or {}
+            quad = model.get("border") or []
+            if len(quad) < 2:
+                return None
+            box = box_in(
+                float(quad[0]),
+                float(quad[1]),
+                float(model.get("width") or 0),
+                float(model.get("height") or 0),
+            )
+            if box is None:
+                return None
+            view = self.evaluate("[innerWidth, innerHeight]") or [0, 0]
+            if not (0 <= box[0] < float(view[0]) and 0 <= box[1] < float(view[1])):
+                # A press outside the window lands on nothing.
+                self._rpc.send("DOM.scrollIntoViewIfNeeded", frame, session=self._session)
+                return None
+            return box
+        except (ProtocolError, TypeError, ValueError, IndexError):
+            # A frame without a layout yet is an error of the protocol, and not of the solve.
+            return None
+
+    def press(self, point: Point) -> None:
+        """Move the pointer to *point* and press the left button there, as was measured."""
+
+        def mouse(kind: str, at: Point, **more: Any) -> None:
+            self._rpc.send(
+                "Input.dispatchMouseEvent",
+                {"type": kind, "x": at[0], "y": at[1], **more},
+                session=self._session,
+            )
+
+        for at in way_to(point):
+            mouse("mouseMoved", at)
+            time.sleep(random.uniform(0.008, 0.02) * _HAND)
+        time.sleep(random.uniform(0.2, 0.4) * _HAND)
+        mouse("mousePressed", point, button="left", buttons=1, clickCount=1)
+        time.sleep(random.uniform(0.07, 0.12) * _HAND)
+        mouse("mouseReleased", point, button="left", buttons=0, clickCount=1)
+
     def content(self) -> str:
         """The page's HTML as it stands now, hydration included."""
         return str(self.evaluate("document.documentElement.outerHTML") or "")
@@ -408,6 +473,11 @@ class CdpSolver(BrowserSolver):
             :data:`~scraper.browser.BROWSER_MODES`, and it wins over *headless*.
         args: Extra command-line flags, appended after the defaults.
         settle: Seconds to let a page run before first reading it.
+        tick: Press the box of a check that is waiting for a click, in the browser this
+            solver drives, for :meth:`solve` and :meth:`render` alike. Off by default: it
+            answers a question that the site meant for a person, and that is for whoever
+            runs this to decide. :mod:`scraper.tick` has what was measured. A window that
+            was opened for a person is never ticked.
     """
 
     name = "cdp"
@@ -422,10 +492,12 @@ class CdpSolver(BrowserSolver):
         mode: Optional[str] = None,
         args: Optional[List[str]] = None,
         settle: float = 3.0,
+        tick: bool = False,
     ) -> None:
         self._executable = executable
         self._extra = list(args or [])
         self._settle = settle
+        self.tick = tick
         self._lock = threading.Lock()
         self._user_agent: Optional[str] = None
         self.mode = resolve_mode(mode, headless)
@@ -535,11 +607,13 @@ class CdpSolver(BrowserSolver):
             deadline = time.monotonic() + timeout
             browser.attach()
             browser.navigate(url, timeout=timeout, signal=signal)
+            ticker = Ticker() if self.tick else None
             while True:
                 pause(self._settle, signal)
                 seen = look_at(browser, url)
                 if not seen.pending or time.monotonic() >= deadline:
                     break
+                self._tick_if_due(browser, ticker, url)
             user_agent = browser.user_agent()
 
         if not user_agent:
@@ -547,7 +621,7 @@ class CdpSolver(BrowserSolver):
                 "the browser did not report a User-Agent; the clearance is bound to it "
                 "and cannot be replayed without it"
             )
-        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed)
+        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed, seen.pending)
 
     def render(
         self,
@@ -621,6 +695,7 @@ class CdpSolver(BrowserSolver):
                 # and this delay would be dead time.
                 pause(self._settle, signal)
             announced = headless
+            ticker = Ticker() if self.tick else None
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
                 # between the two is returned as it was while it was still empty.
@@ -636,12 +711,27 @@ class CdpSolver(BrowserSolver):
                     announced = True
                 if elapsed >= (patience if blocked and patience is not None else timeout):
                     break
+                if blocked:
+                    self._tick_if_due(browser, ticker, url)
                 pause(_RENDER_POLL, signal)
 
         if blocked:
             return None
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
         raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}")
+
+    @staticmethod
+    def _tick_if_due(browser: ChromeBackend, ticker: Optional[Ticker], url: str) -> None:
+        """Press the box of the check on the page, if there is one and it has waited enough."""
+        if ticker is None or not ticker.looking():
+            return
+        try:
+            box = browser.check_box()
+            if ticker.due(box) and box is not None:
+                browser.press(box)
+                logger.info("Ticked the box of the check at %s.", urlsplit(url).hostname)
+        except Exception:  # noqa: BLE001 - a tick that failed must not fail the solve with it
+            logger.debug("could not tick the box of the check", exc_info=True)
 
     def _announce(self, browser: ChromeBackend, url: str, timeout: float) -> None:
         """Put the window in front of somebody, and say what it is for."""

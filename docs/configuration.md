@@ -43,6 +43,10 @@ solvers accept the older `headless=` boolean, where `False` now means
 `auto`. The mode holds for `render()` too, where `auto` opens a window for a challenge and never for a
 page that is only slow.
 
+`CdpSolver(tick=True)` lets the hidden browser press the box of a check that waits for a click,
+which is what a server has in place of the person. It is off unless set. [Tiers](tiers.md) has
+what was measured and what it leaves alone.
+
 One browser of each engine runs at a time, since exceeding what the platform allows fails in
 a way that looks like the site refusing the request rather than a local limit. Firefox and
 Chrome do not contend with each other; `set_browser_slots(count, engine)` raises either.

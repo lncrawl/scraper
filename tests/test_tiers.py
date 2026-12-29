@@ -586,6 +586,39 @@ class TestClearanceTier:
             tier.send(call_for())
 
     @pytest.mark.parametrize("attended", [False, True])
+    def test_a_check_that_was_still_up_is_named_as_one(self, attended: bool):
+        """Found live: nine hosts in a row ended as "finished without a clearance cookie".
+
+        Each was showing a box to tick, which no hidden browser passes however long it waits.
+        Only a browser that was alone is told so. A person who was shown the window knows.
+        """
+
+        def solve(url: str, **_: Any) -> SolveResult:
+            return SolveResult(cookies={}, user_agent="Mozilla/5.0", pending=True)
+
+        solver = CallableSolver(solve, name="stub")
+        solver.interactive = attended
+        tier = clearance_tier(solver, FakeTransport([make_response()]), solve_timeout=45.0)
+        with pytest.raises(TierUnavailable) as caught:
+            tier.send(call_for())
+        told = "still at the check when its 45s ran out" in str(caught.value)
+        assert told is not attended
+        assert ("open a window for a person" in str(caught.value)) is not attended
+        assert ("only when told to (`tick`)" in str(caught.value)) is not attended
+
+    def test_a_solver_that_ticked_the_box_is_not_told_to(self):
+        # It did what the message would advise. What is left is a person or another address.
+        def solve(url: str, **_: Any) -> SolveResult:
+            return SolveResult(cookies={}, user_agent="Mozilla/5.0", pending=True)
+
+        solver = CallableSolver(solve, name="stub")
+        solver.tick = True  # pyright: ignore[reportAttributeAccessIssue]
+        tier = clearance_tier(solver, FakeTransport([make_response()]))
+        with pytest.raises(TierUnavailable, match="ticking its box did not open it") as caught:
+            tier.send(call_for())
+        assert "only when told to" not in str(caught.value)
+
+    @pytest.mark.parametrize("attended", [False, True])
     def test_it_says_whether_another_address_is_worth_a_try(self, attended: bool):
         # A person who did not pass the check would be asked again on every address.
         solver = stub_solver({"sid": "x"})

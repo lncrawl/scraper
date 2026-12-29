@@ -506,6 +506,7 @@ class Scraper:
             body=body,
             url=call.url,
             user_agent=self._sent_user_agent(response, call),
+            landed=str(getattr(response, "url", "") or ""),
         )
         return response, self._overrule(response, body, diagnosis)
 

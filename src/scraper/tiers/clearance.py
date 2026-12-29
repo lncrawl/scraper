@@ -188,11 +188,26 @@ class ClearanceTier(Tier):
                 )
             if not result.cleared:
                 turn.failed(identity.exit_id, interactive=interactive)
-                raise nothing_earned(
-                    self.name,
-                    f"{self.solver.name} finished without a clearance cookie",
-                    url,
-                )
+                said = f"{self.solver.name} finished without a clearance cookie"
+                if result.pending and not interactive:
+                    # Found live: "without a clearance cookie" was all that nine hosts in a row
+                    # said, and each was showing a box to tick. More time changes nothing there.
+                    said = (
+                        f"{self.solver.name} was still at the check when its "
+                        f"{self._solve_timeout:.0f}s ran out"
+                    )
+                    if getattr(self.solver, "tick", False):
+                        said += (
+                            ", and ticking its box did not open it. A window for a person "
+                            "may, or another address"
+                        )
+                    else:
+                        said += (
+                            ". It may be waiting for a click, which a hidden browser gives "
+                            "only when told to (`tick`). Otherwise let the solver open a "
+                            "window for a person, or ask from another address"
+                        )
+                raise nothing_earned(self.name, said, url)
             clearance = result.as_clearance(origin, identity)
             if clearance.expired:
                 raise TierUnavailable(

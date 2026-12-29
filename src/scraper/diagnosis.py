@@ -346,6 +346,22 @@ prefix. Every automation library that impersonates one copies these; the ones th
 not impersonate anything carry none of them."""
 
 _BODY_PEEK = 64 * 1024
+_BODY_TAIL = 16 * 1024
+
+
+def _tail(body: str) -> str:
+    """The end of a *body* that is longer than what is read of it, lowered. Empty for any other.
+
+    Found live: a site had put its own fonts and pictures into Cloudflare's challenge page, 310 KB
+    of them, and the script of the check came after all of it. Over HTTP a header says what the
+    page is. A browser has no headers, so the page was read as the site's own refusal: the solve
+    stopped looking after a few seconds, and the box that page asked for was never ticked.
+
+    Only the marks of a challenge itself are looked for here. They are exact strings of a
+    product, where the rest of what is read in a page is ordinary words.
+    """
+    text = body or ""
+    return text[-_BODY_TAIL:].lower() if len(text) > _BODY_PEEK else ""
 
 
 class Action(Enum):
@@ -578,6 +594,35 @@ def parked(head: Mapping[str, str], peek: str) -> bool:
     return head.get("server", "").startswith("parking/") or bool(_PARKED_PAGE.search(peek))
 
 
+_SELLERS = ("hugedomains.com", "forsale.godaddy.com", "expireddomains.com")
+"""Companies that sell names, and send a visitor of one they hold to their own site.
+
+Only what was seen. Another one is added here when a name is found to lead to it."""
+
+
+def for_sale(url: str, landed: str) -> str:
+    """The company offering the name of *url* for sale, when asking for it ended at *landed*.
+
+    Both have to hold: the address ended at a seller, and it names the domain that was asked
+    for, as in ``/domain_profile.cfm?d=example.com``. Empty otherwise, and for the seller's
+    own pages.
+
+    Found live: eight hosts in a row ended as a challenge that a browser could not pass. The
+    browser did pass it, and was then on the seller's page for the name. The challenge was the
+    seller's own, so every solve was time spent to be shown an offer.
+    """
+    asked = (urlsplit(url).hostname or "").lower()
+    there = (urlsplit(landed).hostname or "").lower()
+    seller = next((s for s in _SELLERS if there == s or there.endswith(f".{s}")), "")
+    if not asked or not seller or asked == seller or asked.endswith(f".{seller}"):
+        return ""
+    labels = asked.split(".")
+    # With and without what stands in front of the domain: `m.example.com` is sold as
+    # `example.com`.
+    names = [".".join(labels[at:]) for at in range(max(1, len(labels) - 1))]
+    return seller if any(name in landed.lower() for name in names) else ""
+
+
 def _identify(head: Mapping[str, str], peek: str) -> Optional[_Vendor]:
     """Which mitigation product answered, if one announced itself."""
     cookies = head.get("set-cookie", "").lower()
@@ -631,7 +676,9 @@ def is_challenge(body: str) -> bool:
     costs a browser launch on a page that had already arrived.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    return bool(_has(peek, _CHALLENGE_MARKERS)) or _titled_challenge(peek)
+    return bool(_has(peek, _CHALLENGE_MARKERS) or _has(_tail(body), _CHALLENGE_MARKERS)) or (
+        _titled_challenge(peek)
+    )
 
 
 def is_still_challenged(body: str) -> bool:
@@ -647,9 +694,11 @@ def is_still_challenged(body: str) -> bool:
     it is more than enough to say a page being solved is not finished.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    return bool(_has(peek, _CHALLENGE_MARKERS) or _has(peek, _TURNSTILE_MARKERS)) or (
-        _titled_challenge(peek)
-    )
+    return bool(
+        _has(peek, _CHALLENGE_MARKERS)
+        or _has(peek, _TURNSTILE_MARKERS)
+        or _has(_tail(body), _CHALLENGE_MARKERS)
+    ) or _titled_challenge(peek)
 
 
 def is_interstitial(body: str) -> bool:
@@ -661,7 +710,7 @@ def is_interstitial(body: str) -> bool:
     """
     peek = (body or "")[:_BODY_PEEK].lower()
     own = ("cf_chl_opt", _ANUBIS_CHALLENGE, _STACKPROTECT_CHALLENGE)
-    return bool(_has(peek, own)) or _titled_challenge(peek)
+    return bool(_has(peek, own) or _has(_tail(body), own)) or _titled_challenge(peek)
 
 
 def _cf_code(body: str) -> Optional[int]:
@@ -723,13 +772,18 @@ def diagnose(
     body: str = "",
     url: str = "",
     user_agent: str = "",
+    landed: str = "",
 ) -> Diagnosis:
     """Classify one response.
 
     Pure by design: it reads primitives, not a response object, so it can be
     exercised against recorded pages without a transport. *body* may be a
-    prefix — only the first :data:`_BODY_PEEK` bytes are examined, since every
-    marker of interest appears in the head of the document.
+    prefix: the first :data:`_BODY_PEEK` bytes are examined, and of a longer one that
+    is a refusal the end as well, for the marks of a challenge only (see :func:`_tail`).
+
+    Args:
+        landed: The address the answer came from, where redirects were followed. Only read
+            for where *url* was sent to, see :func:`for_sale`.
     """
     head = _lower_headers(headers or {})
     peek = (body or "")[:_BODY_PEEK].lower()
@@ -745,6 +799,9 @@ def diagnose(
         mitigated == "challenge"
         or stackprotect
         or bool(_has(peek, _CHALLENGE_MARKERS))
+        # The end of a long page counts on a refusal only: a page that was served is judged by
+        # its head, as before.
+        or bool(status >= 400 and _has(_tail(body), _CHALLENGE_MARKERS))
         or _titled_challenge(peek)
         or bool(vendor is not None and _has(peek, vendor.challenge))
         # A bare captcha widget only counts on a refusal. See _CAPTCHA_MARKERS.
@@ -770,6 +827,14 @@ def diagnose(
         # tests the visitor, and no tier or address finds a site that is not there.
         return Diagnosis(
             Action.REFUSE, None, "the domain is parked: a holding page, with no site behind it"
+        )
+    seller = for_sale(url, landed)
+    if seller:
+        # Ahead of the challenge that such a page comes with, which is the seller's own.
+        return Diagnosis(
+            Action.REFUSE,
+            None,
+            f"the domain is for sale: its address leads to {seller}, with no site behind it",
         )
     # A 401 is a login unless StackProtect wrote the page. Not `challenged`, which also counts
     # a captcha widget on a refusal, and a login form can carry one of those.

@@ -48,6 +48,7 @@ src/scraper/
 ├── wire.py         # one WebSocket JSON-RPC channel, shared by both solvers
 ├── cdp.py          # a bundled solver: Chrome over CDP, no driver library
 ├── bidi.py         # a bundled solver: Firefox over WebDriver BiDi
+├── tick.py         # pressing the box of a check: which frame, where, when. Pure. Opt-in.
 ├── window.py       # a browser window for a person, with nothing attached to it
 ├── signin.py       # sign_in(): a person signs in, the login comes back (layer 19)
 ├── botauth.py      # RFC 9421 Ed25519 signing (layer 18)
@@ -123,6 +124,11 @@ Do not add back: TLS cipher rotation, header randomisation, in-process challenge
 a User-Agent generator, `fallback_to_direct`, pre/post request hooks, or a session-refresh
 timer. Each is argued in the CHANGELOG's 1.0.0 section; several were actively breaking a
 layer above them.
+
+`CdpSolver(tick=True)` is not in-process solving and does not open the door to it. The browser
+runs the check as it does for anyone, and the one thing added is a press on its box. Keep it
+off by default, keep it to a widget whose layout was measured, and do not grow it into answering
+a check by computing anything: [src/scraper/tick.py](src/scraper/tick.py) says what was measured.
 
 ## Conventions
 
