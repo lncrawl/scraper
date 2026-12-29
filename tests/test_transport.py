@@ -226,6 +226,67 @@ class TestImpersonation:
         assert "python-requests" in sent.lower()
 
 
+class TestWhereAPlainClientLeavesBy:
+    """The client that sends a name of the caller's own has to leave as the profile does.
+
+    Found by review. curl reads a proxy from the environment's variables only, and
+    ``requests`` reads the settings of Windows and macOS as well, so with a proxy set
+    there the challenged profile and the name left by two addresses.
+    """
+
+    VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
+
+    @pytest.fixture(autouse=True)
+    def bare_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for name in self.VARIABLES:
+            monkeypatch.delenv(name, raising=False)
+            monkeypatch.delenv(name.lower(), raising=False)
+
+    def test_not_by_the_proxy_of_the_operating_system(self):
+        transport = PlainTransport(system_proxies=False)
+        assert transport._session.trust_env is False  # noqa: SLF001
+        assert "proxies" not in transport._prepared("https://example.com/", {})  # noqa: SLF001
+
+    def test_by_the_proxy_the_environment_names(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("HTTPS_PROXY", "http://env.test:3128")
+        transport = PlainTransport(system_proxies=False)
+        sent = transport._prepared("https://example.com/", {})  # noqa: SLF001
+        assert sent["proxies"] == {"https": "http://env.test:3128"}
+
+    def test_and_not_for_a_host_the_environment_exempts(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("HTTPS_PROXY", "http://env.test:3128")
+        monkeypatch.setenv("NO_PROXY", "example.com")
+        transport = PlainTransport(system_proxies=False)
+        assert "proxies" not in transport._prepared("https://example.com/", {})  # noqa: SLF001
+
+    def test_a_proxy_of_the_call_comes_before_either(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("HTTPS_PROXY", "http://env.test:3128")
+        lease = {"http": "socks5h://pool.test:9250", "https": "socks5h://pool.test:9250"}
+        transport = PlainTransport(system_proxies=False)
+        sent = transport._prepared("https://example.com/", {"proxies": lease})  # noqa: SLF001
+        assert sent["proxies"] == lease
+
+    def test_by_itself_it_is_left_as_requests_made_it(self):
+        transport = PlainTransport()
+        assert transport._session.trust_env is True  # noqa: SLF001
+        assert "proxies" not in transport._prepared("https://example.com/", {})  # noqa: SLF001
+
+    def test_a_cookie_cleared_by_another_thread_is_no_error(self):
+        # Two requests of one origin can both list a domain before either clears it.
+        transport = PlainTransport()
+        transport.set_cookie("a", "1", domain="example.com")
+        jar = transport._session.cookies  # noqa: SLF001
+        original = jar.clear
+
+        def cleared_already(domain: str = "", *rest: str) -> None:
+            original(domain, *rest)
+            original(domain, *rest)
+
+        jar.clear = cleared_already  # type: ignore[method-assign]
+        transport.clear_cookies("example.com")
+        assert len(jar) == 0
+
+
 class TestTargets:
     def test_a_family_alias_resolves_to_a_concrete_profile(self):
         pytest.importorskip("curl_cffi")

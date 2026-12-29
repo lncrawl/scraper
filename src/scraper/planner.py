@@ -38,6 +38,12 @@ exits are challenged and which let a browser through are two questions. Of ten T
 tried on two sites, a browser passed both on three, one of them on one, and neither on six,
 while a plain request was challenged wherever it was tried. The move is still bounded by
 ``max_rotations``, and it is the last thing tried.
+
+**A check may be gone around as well as passed.** Some sites test only a client that
+claims to be a browser. A tier that makes no such claim cannot pass that test, and is
+not given it. It is one request, so it is tried after the profile has been challenged
+and before a browser is started, and where it is refused as well the retrieval goes on
+to the tier that answers the challenge.
 """
 
 from __future__ import annotations
@@ -45,7 +51,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, FrozenSet, List, Optional, Sequence
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set
 
 from .diagnosis import Action, Diagnosis
 from .layers import FORGEABLE, IMPASSABLE, Layer, Trait, expand, is_impassable, trait
@@ -84,14 +90,23 @@ class Capability:
         reach: Layers this tier can pass. Closed over the transport group on
             construction, because one impersonating client answers all of layers 2-5
             in a single call.
+        sidesteps: Layers this tier cannot pass and may not be asked about. A site that
+            tests only a client claiming to be a browser gives no test to one that
+            claims nothing. Whether a given site is such a site is not known until it
+            has answered, so this is a reason to try the tier and never a promise.
     """
 
     name: str
     cost: int
     reach: FrozenSet[Layer] = frozenset()
+    sidesteps: FrozenSet[Layer] = frozenset()
 
     def covers(self, layer: Optional[Layer]) -> bool:
         return layer is None or layer in self.reach
+
+    def avoids(self, layer: Optional[Layer]) -> bool:
+        """Whether this tier goes around *layer* without being able to pass it."""
+        return layer is not None and layer in self.sidesteps and layer not in self.reach
 
     def with_reach(self, extra: FrozenSet[Layer]) -> "Capability":
         """A copy that also reaches *extra*.
@@ -99,7 +114,12 @@ class Capability:
         Used to fold in what the configured addresses provide: a tier's own reach
         does not include the reputation layer, the exit it runs on does.
         """
-        return Capability(name=self.name, cost=self.cost, reach=expand(self.reach | extra))
+        return Capability(
+            name=self.name,
+            cost=self.cost,
+            reach=expand(self.reach | extra),
+            sidesteps=self.sidesteps,
+        )
 
 
 class Move(Enum):
@@ -166,6 +186,8 @@ class Context:
     """Whether a better *kind* of address than the one just used is free."""
     solve_failed: bool = False
     """Whether a browser has just been refused on this address, with nobody watching it."""
+    tried: FrozenSet[str] = frozenset()
+    """Tiers this retrieval has already moved on from, on the address in use."""
 
 
 class Planner:
@@ -271,13 +293,45 @@ class Planner:
         ladder = self.ladder(exit_reach)
         if preferred:
             for cap in ladder:
-                if cap.name == preferred and cap.covers(binding):
+                if cap.name != preferred:
+                    continue
+                if cap.avoids(binding):
+                    return cap
+                # A tier that goes around a check is a place to start only while that
+                # check binds. With nothing binding, the profile is asked first again.
+                if cap.covers(binding) and (binding is not None or not cap.sidesteps):
                     return cap
         if binding is not None and not is_impassable(binding):
             for cap in ladder:
                 if cap.covers(binding):
                     return cap
         return ladder[0]
+
+    def goes_around(self, tier: str, layer: Optional[Layer]) -> bool:
+        """Whether *tier*, used where *layer* binds, is a way around it and not past it."""
+        found = self._by_name.get(tier)
+        return found is not None and found.avoids(layer)
+
+    def bound_by(
+        self, tier: str, layer: Optional[Layer], exit_reach: FrozenSet[Layer] = frozenset()
+    ) -> bool:
+        """Whether *layer* stops *tier*: it can neither pass that layer nor go around it.
+
+        A page served to such a tier shows that the layer did not bind that request.
+        """
+        found = self._by_name.get(tier)
+        if found is None or layer is None:
+            return False
+        found = found.with_reach(exit_reach)
+        return not found.covers(layer) and not found.avoids(layer)
+
+    def _only_goes_around(self, tier: str) -> bool:
+        """Whether *tier* reaches no layer of its own, and is only ever a way around one.
+
+        Judged without the exits, which lend their reach to every tier alike.
+        """
+        found = self._by_name.get(tier)
+        return found is not None and bool(found.sidesteps) and not found.reach
 
     def react(self, diagnosis: Diagnosis, context: Context) -> Decision:
         """Translate a diagnosis into the next move."""
@@ -431,11 +485,62 @@ class Planner:
 
     def _escalate(self, diagnosis: Diagnosis, context: Context, current: Capability) -> Decision:
         layer = diagnosis.layer
+        ladder = self.ladder(context.exit_reach)
+
+        if current.avoids(layer):
+            # Begun on what memory said went around this layer, and it no longer does.
+            # The site may have stopped asking anybody, which one request by the tier
+            # that was skipped finds out, and a browser started first would not. That
+            # tier cannot come back here: this one is among the tried by then.
+            unasked = [
+                cap
+                for cap in ladder
+                if cap.cost < current.cost
+                and cap.name not in context.tried
+                and not cap.covers(layer)
+                and not cap.avoids(layer)
+            ]
+            if unasked:
+                return Decision(
+                    Move.ESCALATE,
+                    tier=unasked[-1].name,
+                    layer=layer,
+                    reason=f"{diagnosis.detail}; {unasked[-1].name} has not been asked yet",
+                )
+
+        # A tier that only goes around a check is no stronger than the one in use. Where
+        # nothing is attributed, or the layer is one an exit lends to every tier, it would
+        # otherwise be the cheapest that "covers" it.
         stronger = [
             cap
-            for cap in self.ladder(context.exit_reach)
-            if cap.cost > current.cost and cap.covers(layer)
+            for cap in ladder
+            if cap.cost > current.cost
+            and cap.covers(layer)
+            and not self._only_goes_around(cap.name)
         ]
+        # Only in answer to a challenge the tier in use was just given. A layer that came
+        # from memory, with a tier that could not serve, is not such an answer: the page
+        # has not been asked for by anything the layer would test.
+        around = [
+            cap
+            for cap in ladder
+            if diagnosis.action is Action.SOLVE
+            and cap.cost > current.cost
+            and cap.avoids(layer)
+            and cap.name not in context.tried
+        ]
+        if around and (not stronger or around[0].cost < stronger[0].cost):
+            # Only while it is the cheaper of the two. It is a guess about the site, and
+            # a guess is worth one request, not a browser.
+            return Decision(
+                Move.ESCALATE,
+                tier=around[0].name,
+                layer=layer,
+                reason=(
+                    f"{diagnosis.detail or layer}; {around[0].name} does not claim to be "
+                    "a browser and may not be asked"
+                ),
+            )
         if stronger:
             return Decision(
                 Move.ESCALATE,
@@ -443,6 +548,30 @@ class Planner:
                 layer=layer,
                 reason=diagnosis.detail or f"{current.name} cannot reach this layer",
             )
+
+        if diagnosis.action is not Action.SOLVE and any(
+            cap.cost > current.cost and cap.avoids(layer) and cap.name not in context.tried
+            for cap in ladder
+        ):
+            # Nothing passes the layer and a way around it is there, but no tier has been
+            # given the challenge in this retrieval: the archive had no capture, and the
+            # layer is what memory holds. The tier the layer would test is asked first,
+            # and where it is challenged the way around follows from that.
+            tested = [
+                cap
+                for cap in ladder
+                if cap.cost > current.cost
+                and cap.name not in context.tried
+                and not cap.covers(layer)
+                and not cap.avoids(layer)
+            ]
+            if tested:
+                return Decision(
+                    Move.ESCALATE,
+                    tier=tested[0].name,
+                    layer=layer,
+                    reason=f"{diagnosis.detail or layer}; {tested[0].name} is asked first",
+                )
 
         if current.covers(layer) and diagnosis.action is Action.SOLVE:
             # The tier that owns this layer is already in use and the challenge came
@@ -465,6 +594,20 @@ class Planner:
                 layer=layer,
                 reason=f"{diagnosis.detail}; another address may let the browser through",
             )
+
+        if current.avoids(layer):
+            # Nothing passes the layer and the way around is closed. What is left is a
+            # cheaper tier that was never asked, such as the archive.
+            skipped = [
+                cap for cap in ladder if cap.cost < current.cost and cap.name not in context.tried
+            ]
+            if skipped:
+                return Decision(
+                    Move.ESCALATE,
+                    tier=skipped[-1].name,
+                    layer=layer,
+                    reason=f"{diagnosis.detail}; {skipped[-1].name} has not been asked yet",
+                )
 
         return Decision(
             Move.STOP,
@@ -514,9 +657,21 @@ class Planner:
             # solver's own output — where the actual reason is.
             because = f": {detail}" if detail else ""
             return f"{layer} is handled by {current.name}, which ran and did not succeed{because}"
+        # Not a tier that only goes around a check: it passes nothing, and named as the
+        # strongest it reads as though it had been expected to. Of all that is
+        # configured, and not only up to the tier in use. Found live: with a browser
+        # set up, "direct is the strongest" read as though the browser had not been seen.
+        strongest = next(
+            (cap.name for cap in reversed(self._by_cost) if not self._only_goes_around(cap.name)),
+            current.name,
+        )
+        # The name of the script layer does not say what the page did, and a caller
+        # choosing between a browser and giving up on the site needs to know.
+        tell = self._only_goes_around(current.name) or layer is Layer.BROWSER_JS
+        said = f" {detail}." if detail and tell else ""
         return (
-            f"{layer} is beyond every configured tier ({current.name} is the strongest). "
-            f"{_hint(layer)}"
+            f"{layer} is beyond every configured tier ({strongest} is the strongest). "
+            f"{_hint(layer)}{said}"
         )
 
 
@@ -553,6 +708,9 @@ def default_capabilities(
     comes first when enabled because the cheapest way past a protected site is not
     to touch it, and last-resort delegation comes last because it is the only tier
     that costs money per request.
+
+    The client that sends the caller's own name is not here. It reaches none of the
+    layers, and describes itself: see :class:`~scraper.tiers.NamedTier`.
     """
     # No tier claims layers 18 and 19. A signature and a password are held or they
     # are not, and a reach that listed them would make the planner offer a stronger
@@ -615,6 +773,36 @@ class Attempt:
     number: int = 1
     rotations: int = 0
     history: List[str] = field(default_factory=list)
+    tried: Set[str] = field(default_factory=set)
+    """Tiers moved on from. Emptied with a change of address, where each may do better."""
+    around: Optional[Layer] = None
+    """The layer the tier in use was sent around, when it is not one that can pass it."""
+    remembered: bool = False
+    """Whether that tier was begun with on what memory said, with no challenge seen by
+    this retrieval. It is then the client in use for the site, and not a single request
+    made on the way to a browser."""
+
+    def begin_around(self, layer: Layer) -> None:
+        """Mark the tier this retrieval starts on as one memory says goes around *layer*."""
+        self.around = layer
+        self.remembered = True
+
+    def move_to(self, tier: str, around: Optional[Layer] = None) -> None:
+        """Go on with *tier*, remembering the one left behind as tried."""
+        if tier != self.tier:
+            self.tried.add(self.tier)
+        self.tier = tier
+        self.around = around
+        self.remembered = False
+
+    def new_address(self, tier: str = "") -> None:
+        """Start over from another address, on *tier* when one is named."""
+        self.rotations += 1
+        self.tried.clear()
+        if tier:
+            self.tier = tier
+            self.around = None
+            self.remembered = False
 
     def note(self, decision: Decision) -> None:
         self.history.append(str(decision))

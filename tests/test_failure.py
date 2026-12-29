@@ -63,6 +63,26 @@ class TestNamingTheFailure:
         # "Refused" and "never arrived" are different things to act on.
         assert failure.failure_kind(Blocked(None, "no route", "u")) == failure.UNREACHABLE
 
+    def test_it_names_the_failure_without_pillow(self, monkeypatch):
+        """Found live: without the `image` extra every failure was answered with an ImportError.
+
+        The reason that was asked about was lost with it.
+        """
+        import builtins
+
+        real = builtins.__import__
+
+        def without_pillow(name, *args, **kwargs):
+            if name == "PIL" or name.startswith("PIL."):
+                raise ModuleNotFoundError("No module named 'PIL'", name="PIL")
+            return real(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", without_pillow)
+        error = Exhausted(Layer.MANAGED_CHALLENGE, "gave up", "u")
+        assert failure.failure_kind(error) == failure.EXHAUSTED
+        assert failure.failure_kind(RequestException("reset")) == failure.UNREACHABLE
+        assert failure.summarise(error)[0].startswith("The site refused")
+
     def test_every_name_is_listed(self):
         assert set(failure.FAILURE_KINDS) == {
             failure.failure_kind(e)
@@ -130,6 +150,14 @@ class TestTheProseItProduces:
         parts = failure.summarise(Blocked(Layer.IP_REPUTATION, "x", "u"))
         assert any(str(Layer.IP_REPUTATION) in p for p in parts)
         assert any(LAYERS[Layer.IP_REPUTATION].summary in p for p in parts)
+
+    def test_a_retrieval_that_ended_without_a_layer_is_not_called_a_refusal(self):
+        """Found live: a timeout and a parked name opened with the words for a refusal."""
+        gone = Exhausted(None, "gave up after 2 attempts; transport failure (Timeout)", "u")
+        parts = failure.summarise(gone)
+        assert parts[0] == f"{failure.NOT_A_REFUSAL} for u"
+        # The name of the kind stays: tallies are keyed on it.
+        assert failure.failure_kind(gone) == failure.EXHAUSTED
 
     def test_an_unattributed_block_says_so_rather_than_guessing(self):
         parts = failure.summarise(Blocked(None, "x", "u"))

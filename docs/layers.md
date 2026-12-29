@@ -55,14 +55,25 @@ declaring one automatically declares all of them.
 That makes them look like a single check, and they do not behave like one.
 [`livetest/name_control.py`](https://github.com/lncrawl/scraper/blob/main/livetest/name_control.py)
 varied the connection (layers 2 to 4), the name and the other headers (layer 5) separately, over
-some 200 live sites, twice each from a data centre, a home connection and Tor. How many sites
-refused something depended on the address. These four things did not:
+some 200 live sites, twice each from a data centre, a home connection and Tor. Sites of one
+operator are counted together. How many operators refused something depended on the address.
+These things did not:
 
-- The default name of a library is what most sites refuse.
+- The default name of a library is what operators refuse most often.
 - A browser's connection under that name gains nothing.
-- A made-up application name such as `my-app/1.0` does about as well as the whole browser profile.
-- A browser's headers over Python's connection do worse than the made-up name. Some sites see
-  that the two do not go together.
+- An application name such as `my-app/1.0`, with nothing else, is served by nearly as many
+  operators as the whole browser profile: between 0.4 and 3.4 in a hundred fewer in each round. Five
+  of the largest sites served such a name only about half the time from a data centre.
+- A browser's headers over Python's connection were served by fewer operators than the name, nine
+  against one. Some sites may see that the two do not go together.
+- Where the profile is challenged, the name is sometimes served: at 4 of 35 such operators, and at
+  none of 26 after a plain `403`. The two counts are too small to tell apart by a test. The
+  [`named` tier](tiers.md#named-a-name-of-your-own) is for the first case.
+
+[`livetest/depth.py`](https://github.com/lncrawl/scraper/blob/main/livetest/depth.py) went on for
+five more pages of each site, once from a data centre and once through Tor. A client that was let
+in kept all five at 90 to 95 operators in a hundred, whether it sent the name or a profile, with
+a request that got no answer counted as a page lost.
 
 The name is compared with a list of known ones. `my-app/1.0 python-requests/2.34.2` is refused like
 `python-requests` alone. For an address in a data centre, Bot Fight Mode (layer 11) does this:

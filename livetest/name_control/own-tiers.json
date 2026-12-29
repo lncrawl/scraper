@@ -1,0 +1,4121 @@
+{
+ "nothing": {
+  "settled": 48.7,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   }
+  ]
+ },
+ "bot fight mode": {
+  "settled": 48.6,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4969,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4906,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4962,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4917,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4928,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4998,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4968,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5756,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (only a GET or a HEAD is sent under the name, not a POST); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5873,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5758,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5758,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5760,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5756,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4959,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5758,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4960,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5757,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   }
+  ]
+ },
+ "under attack mode": {
+  "settled": 48.6,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4948,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4939,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4957,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4895,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4943,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4954,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4960,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4895,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4953,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4910,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4974,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4999,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4946,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 0,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4943,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5736,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4943,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5736,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "HEAD",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 0,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "HEAD",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 0,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (only a GET or a HEAD is sent under the name, not a POST); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5854,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4942,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5738,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5572,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4942,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5572,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4943,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4960,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5739,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (challenge served with 403); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4961,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5735,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5738,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5734,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5739,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4942,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5735,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4940,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5737,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4942,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5738,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4942,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   }
+  ]
+ },
+ "nothing again": {
+  "settled": 48.7,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   }
+  ]
+ },
+ "browser integrity check": {
+  "settled": 48.7,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": 1010,
+    "bytes": 7082,
+    "read": "escalate",
+    "layer": "header_order",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "",
+      "code": 1010,
+      "bytes": 7082,
+      "read": "escalate",
+      "layer": "header_order",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   }
+  ]
+ },
+ "content bots": {
+  "settled": 49.1,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 25,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 403,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "escalate",
+    "layer": "super_bot_fight",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "",
+      "code": "",
+      "bytes": 25,
+      "read": "escalate",
+      "layer": "super_bot_fight",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     },
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   }
+  ]
+ },
+ "all but attack mode": {
+  "settled": 50.5,
+  "probes": {
+   "": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4972,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "tier-check/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "lwp-trivial/1.41": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "",
+    "code": 1010,
+    "bytes": 8196,
+    "read": "escalate",
+    "layer": "header_order",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4917,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl/8.17.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4954,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-curl-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "curl_cffi/0.17.1": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "node": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4915,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-node-app/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "undici": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4934,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4999,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-app Java-http-client/21.0.5": {
+    "client": "named",
+    "method": "GET",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 12,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "my-crawler/1.0": {
+    "client": "named",
+    "method": "GET",
+    "status": 403,
+    "mitigated": "challenge",
+    "code": "",
+    "bytes": 4970,
+    "read": "solve",
+    "layer": "managed_challenge",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   },
+   "HEAD": {
+    "client": "named",
+    "method": "HEAD",
+    "status": 200,
+    "mitigated": "",
+    "code": "",
+    "bytes": 0,
+    "read": "accept",
+    "layer": "",
+    "sent": [
+     "accept",
+     "accept-encoding",
+     "connection",
+     "user-agent"
+    ]
+   }
+  },
+  "asked": [
+   {
+    "who": "old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5748,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a HEAD",
+    "asked": "HEAD",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "HEAD",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 0,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a POST",
+    "asked": "POST",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [escalate -> direct: named was not served either (only a GET or a HEAD is sent under the name, not a POST); direct has not been asked yet | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "POST",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5874,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same, a GET after it",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "current profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, a name on a check's list",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": ""
+     }
+    ],
+    "binding": "",
+    "tier": "direct"
+   },
+   {
+    "who": "old profile, no name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5758,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. [stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver.]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5747,
+      "read": "solve",
+      "layer": "managed_challenge"
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "old profile, a listed name",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5757,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4963,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "raised": "Exhausted",
+    "said": "L9 Managed challenge page for <hidden>: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403). [escalate -> named: challenge served with 403; named does not claim to be a browser and may not be asked | stop: L9 Managed challenge page is beyond every configured tier (direct is the strongest). Configure a browser solver. named was not served either (challenge served with 403).]",
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5755,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 4964,
+      "read": "solve",
+      "layer": "managed_challenge",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": ""
+   },
+   {
+    "who": "new visitor, old profile and a name",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "profile",
+      "method": "GET",
+      "status": 403,
+      "mitigated": "challenge",
+      "code": "",
+      "bytes": 5760,
+      "read": "solve",
+      "layer": "managed_challenge"
+     },
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   },
+   {
+    "who": "the same again",
+    "asked": "GET",
+    "got": 200,
+    "requests": [
+     {
+      "client": "named",
+      "method": "GET",
+      "status": 200,
+      "mitigated": "",
+      "code": "",
+      "bytes": 12,
+      "read": "accept",
+      "layer": "",
+      "sent": [
+       "accept",
+       "accept-encoding",
+       "connection",
+       "user-agent"
+      ]
+     }
+    ],
+    "binding": "managed_challenge",
+    "tier": "named"
+   }
+  ]
+ }
+}

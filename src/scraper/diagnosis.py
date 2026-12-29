@@ -26,7 +26,7 @@ from enum import Enum
 from typing import Dict, Mapping, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
-from .layers import Layer, Trait, trait
+from .layers import Layer, Trait, is_impassable, trait
 
 # Body markers, matched case-insensitively against a bounded prefix of the page.
 #
@@ -129,6 +129,11 @@ _CF_CODES: Dict[int, Layer] = {
     1015: Layer.BEHAVIOURAL,
     1020: Layer.IP_REPUTATION,
 }
+
+# The page Cloudflare shows for a block that has no code: "Sorry, you have been blocked".
+# The first is the heading as the markup names it, which holds where the words are
+# translated. Its title, "Attention Required!", is no use: an old captcha page has it too.
+_CF_BLOCK_PAGE = ('data-translate="block_headline"', "sorry, you have been blocked")
 
 # Codes that are not about the visitor at all. The zone or its origin is
 # misconfigured, or the request never reached a policy decision — so there is no layer
@@ -454,13 +459,123 @@ def js_redirect(body: str) -> str:
     text = " ".join(_MARKUP.sub(" ", body).split())
     if len(text) >= _STUB_TEXT:
         return ""
-    destination = found.group(1)
+    # Read as the script would read it. Found live: a page wrote its destination as
+    # `"\/\/host\/path\u003Fa\u003Db"`, and taken as it stood that was joined to the
+    # address as a path of backslashes, three times over, until the hops ran out.
+    destination = _unescaped(found.group(1))
+    if not destination or any(char.isspace() or ord(char) < 32 for char in destination):
+        return ""
     # A relative destination has no scheme and stays on the site. One that names a
-    # scheme must name a web one: `file:` here would be read off this machine.
+    # scheme must name a web one: `file:` here would be read off this machine. Asked
+    # after the escapes are gone, since `\x66ile:` names one as well.
     scheme = urlsplit(destination).scheme.lower()
     if scheme and scheme not in ("http", "https"):
         return ""
     return destination
+
+
+_JS_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))", re.DOTALL)
+
+
+def _unescaped(text: str) -> str:
+    """*text* as JavaScript reads it between quotes: ``\\/`` is ``/``, ``\\u003F`` is ``?``."""
+
+    def plain(found: re.Match[str]) -> str:
+        code = found.group(1) or found.group(2)
+        return chr(int(code, 16)) if code else found.group(3)
+
+    return _JS_ESCAPE.sub(plain, text) if "\\" in text else text
+
+
+_SETS_A_COOKIE = re.compile(r"document\.cookie\s*=")
+_RELOADS = re.compile(
+    r"location\.reload\s*\("
+    r"|location(?:\.href)?\s*=\s*(?:window\.|document\.)?location\b"
+    r"|location\.replace\s*\(\s*(?:window\.|document\.)?location\b"
+)
+_ONLY_SCRIPTS = re.compile(
+    r"(?:\s*<script\b[^>]*\bsrc\s*=[^>]*>\s*</script\s*>)+\s*", re.IGNORECASE
+)
+
+
+def script_gate(body: str) -> str:
+    """What a page that is only a script is waiting for, or ``""``.
+
+    Two shapes, both found live and both served with a ``200``, so that a caller parsed
+    them as the page and found nothing on it. One is a document of a few hundred bytes
+    whose script sets a cookie and loads the address again: the page is behind the
+    cookie. The other is nothing but ``<script src>``, without so much as an ``<html>``.
+
+    Narrow on purpose. An application that draws itself with a script is also a small
+    document without text, and its caller reads something else from it: the address of
+    a script, a key. It has a place to draw in and neither of these has.
+
+    Nothing is worked out here from the script. The cookie is computed by it, and a
+    browser is what runs a script.
+    """
+    if not body or len(body) >= _STUB_BYTES:
+        return ""
+    if _ONLY_SCRIPTS.fullmatch(body):
+        return "the page is nothing but a script"
+    if not (_SETS_A_COOKIE.search(body) and _RELOADS.search(body)):
+        return ""
+    text = " ".join(_MARKUP.sub(" ", body).split())
+    if len(text) >= _STUB_TEXT:
+        return ""
+    return "the page sets a cookie by script and loads again"
+
+
+_CONFIRM_COPY = re.compile(
+    r"verifying (?:that )?you(?:r browser| are)"
+    r"|verify (?:that )?you are (?:a )?human"
+    r"|(?:not|n['’]t|n&#(?:39|x27);t) an? (?:ro)?bot"
+)
+
+
+def asks_to_confirm(peek: str) -> bool:
+    """Whether *peek* is a site's own page asking the visitor to show they are no bot.
+
+    A check a site wrote itself has no marker to go by, only its words, and words are
+    what content is made of. So they count only on a page that has nothing else on it:
+    a small document that renders a sentence or two. The caller asks only where the
+    status is an error as well. *peek* is expected already lowered.
+
+    Found live: a page of "Verifying your browser... Press the button below to confirm
+    you aren't a bot", sent to a client that came with a browser's cookie and was not one.
+    """
+    if not peek or len(peek) > _INTERSTITIAL_BYTES:
+        return False
+    text = " ".join(_MARKUP.sub(" ", peek).split())
+    return len(text) < _STUB_TEXT and bool(_CONFIRM_COPY.search(text))
+
+
+def redirect_circle(hops: int) -> Diagnosis:
+    """How to read *hops* script redirects in a row that never came to a page.
+
+    Each one was followed as it was written, so what is missing is something the script
+    does besides: it sets a cookie, or it waits. That is a browser's to do. It used to
+    end the retrieval whatever was configured, a browser included.
+    """
+    return Diagnosis(Action.SOLVE, Layer.BROWSER_JS, f"{hops} JavaScript redirects without a page")
+
+
+_PARKED_PAGE = re.compile(
+    r"<html\b[^>]*\bdata-adblockkey\s*=|<script\b[^>]*\bsrc\s*=\s*[\"']?[^\"'>\s]*/parking-lander/"
+)
+
+
+def parked(head: Mapping[str, str], peek: str) -> bool:
+    """Whether the answer is from a company that holds the name, with no site behind it.
+
+    Told by what such companies put on every page of theirs: the server calls itself
+    ``Parking``, the document carries the key of an advertising programme for unused
+    names, or its script is a registrar's lander. *head* and *peek* are expected lowered.
+
+    Found live, among sources that had stopped working: one such page was a script
+    redirect to an advertiser, which was followed, and another was a ``403`` that was
+    read as the site's own edge code and sent the caller to look for a way past it.
+    """
+    return head.get("server", "").startswith("parking/") or bool(_PARKED_PAGE.search(peek))
 
 
 def _identify(head: Mapping[str, str], peek: str) -> Optional[_Vendor]:
@@ -595,6 +710,12 @@ def _lower_headers(headers: Mapping[str, str]) -> Dict[str, str]:
     return {str(key).lower(): str(value or "").lower() for key, value in headers.items()}
 
 
+def _is_html(head: Mapping[str, str]) -> bool:
+    """Whether the answer is a document. One that does not say is taken for one."""
+    kind = head.get("content-type", "")
+    return not kind or "html" in kind
+
+
 def diagnose(
     *,
     status: int,
@@ -644,6 +765,12 @@ def diagnose(
         # own credential. Reported as an authentication problem it would look
         # like the site needs a login, and the actual typo would never surface.
         return Diagnosis(Action.REFUSE, None, "the proxy rejected the credential (HTTP 407)")
+    if parked(head, peek):
+        # Whatever the status. No layer, as with a zone that is not set up: nothing
+        # tests the visitor, and no tier or address finds a site that is not there.
+        return Diagnosis(
+            Action.REFUSE, None, "the domain is parked: a holding page, with no site behind it"
+        )
     # A 401 is a login unless StackProtect wrote the page. Not `challenged`, which also counts
     # a captcha widget on a refusal, and a login form can carry one of those.
     if (status == 401 and not stackprotect) or _has(peek, _ACCESS_MARKERS):
@@ -681,7 +808,23 @@ def diagnose(
                 vendor.layer,
                 f"{vendor.name} refused the request with a success status",
             )
+        gate = script_gate(body or "") if status == 200 and _is_html(head) else ""
+        if gate:
+            # The third of the same trap: a page that is only the script which lets a
+            # browser in. A solve is the answer as for a challenge, and what looks at
+            # the page in the browser reads it here too, so it waits for the real one.
+            return Diagnosis(Action.SOLVE, Layer.BROWSER_JS, gate)
         return Diagnosis(Action.ACCEPT)
+
+    if not challenged and status >= 400 and asks_to_confirm(peek):
+        # Ahead of the statuses, as it comes with any of them. Found live with a 503,
+        # which was read as an outage and asked for again four times in a row, of a
+        # site that had just said it took the client for a bot.
+        return Diagnosis(
+            Action.SOLVE,
+            Layer.MANAGED_CHALLENGE,
+            f"the site asks the visitor to confirm they are not a bot (HTTP {status})",
+        )
 
     if status == 429 or code == 1015:
         return Diagnosis(
@@ -753,6 +896,16 @@ def diagnose(
                 return Diagnosis(
                     Action.ESCALATE, Layer.BOT_FIGHT, "refused a client that is not a browser"
                 )
+            if _has(peek, _CF_BLOCK_PAGE):
+                # The page of a block, and not of a score: it offers no check to pass.
+                # Read as code 1020 is, which is the same decision of the operator's
+                # under another page. Found live: taken for a score it sent a browser
+                # after every such site, and the browser was shown the same page.
+                return Diagnosis(
+                    Action.ROTATE,
+                    Layer.IP_REPUTATION,
+                    "blocked by a rule of the site (Cloudflare block page)",
+                )
             # Nothing distinguishes the scoring tiers from outside, so the
             # diagnosis names the strictest emit-only one. Recurrence after the
             # emit remedy is what promotes it to the composite model, and that
@@ -788,6 +941,158 @@ def diagnose(
         return Diagnosis(Action.ACCEPT, None, f"HTTP {status}")
 
     return Diagnosis(Action.ACCEPT)
+
+
+def detoured(
+    diagnosis: Diagnosis,
+    around: Layer,
+    *,
+    status: int = 0,
+    tier: str = "",
+    challenged: bool = True,
+    asked: bool = True,
+) -> Diagnosis:
+    """Read again the answer to a client that was sent around *around*, not past it.
+
+    Such a client was tried because the site may test only what claims to be a browser.
+    Where it does not get the page, what stands between the caller and the page is still
+    the layer it was sent around, and the tier that answers that one is what helps.
+    Left as it came, the answer would send the retrieval after something only this
+    client met: a throttle would slow every tier down, a dead connection would report an
+    address to the pool, and a refusal would be written into memory as the site's layer.
+
+    Args:
+        challenged: Whether the page was challenged in this same retrieval. Then the
+            detour is one request, and anything but the page ends it: a ``404`` too,
+            since the page was there a moment ago and a caller told otherwise would drop
+            a chapter that exists. Where the retrieval began at this client on what
+            memory said, it is the client in use for the site. A missing page is then
+            missing, a sign-in is asked of everybody, and a throttle or a failed
+            connection is its own to wait out. Only a refusal says the detour has closed.
+        asked: Whether the client sent the request at all. It does not send a form, and
+            the words that end up in the error must not say that the site refused one.
+
+    A fault of the proxy or of the zone is nobody's refusal, and stays as it came.
+    """
+    if diagnosis.action is Action.FOLLOW:
+        return diagnosis
+    if diagnosis.action is Action.REFUSE and diagnosis.layer is None:
+        return diagnosis
+    if challenged:
+        if diagnosis.ok and status < 400:
+            return diagnosis
+    elif (diagnosis.layer is not None and is_impassable(diagnosis.layer)) or (
+        diagnosis.action not in (Action.ESCALATE, Action.SOLVE, Action.REFUSE)
+    ):
+        return diagnosis
+    said = diagnosis.detail or f"HTTP {status}"
+    who = tier or "the client"
+    if not asked:
+        told = f"{who} was not asked ({said})"
+    elif challenged:
+        told = f"{who} was not served either ({said})"
+    else:
+        # Nothing else has been asked yet, so there is no "either" to speak of.
+        told = f"{who} is no longer served ({said})"
+    return Diagnosis(Action.ESCALATE, around, told)
+
+
+LISTED_WORDS: Tuple[str, ...] = (
+    "crawler",
+    "curl/",
+    "headless",
+    "node-fetch",
+    "node.js",
+    "axios",
+    "python-requests",
+    "python-httpx",
+    "python-urllib",
+    "python/",
+    "java/",
+    "go-http-client/",
+    "go-resty",
+    "guzzlehttp",
+    "libwww-perl",
+    "reqwest",
+    "restsharp",
+    "scrapy/",
+    "wget/",
+    "powershell",
+    "phantomjs/",
+    "sindresorhus/got",
+    "user-agent",
+)
+"""Texts that Cloudflare's free bot setting challenges wherever they stand in a name.
+
+Found by sending names to a site with known settings, one setting at a time, and each is
+the shortest text that was challenged: ``curl/8.17.0`` and ``PycURL/7.45.6`` were, and
+``my-curl-app/1.0`` was served. The setting reads the capitals of most of them exactly.
+They are compared here without, which warns about a few names it would let by. The names
+of search and AI crawlers are on the same list and are kept apart, see
+:func:`claimed_identity`."""
+
+_LISTED_AS_A_WHOLE: Tuple[str, ...] = ("curl", "node", "undici")
+"""Challenged as the whole name and served inside a longer one."""
+
+_LISTED_AT_THE_START: Tuple[str, ...] = ("java-http-client/",)
+
+_VERIFIED_CRAWLERS: Tuple[str, ...] = (
+    "googlebot",
+    "bingbot",
+    "yandexbot",
+    "baiduspider",
+    "duckduckbot",
+    "applebot",
+    "ahrefsbot",
+    "semrushbot",
+    "oai-searchbot",
+    "chatgpt-user",
+    "claude-user",
+    "claude-searchbot",
+    "perplexity-user",
+)
+"""Crawlers whose operators publish the addresses they come from, so that a site can
+check the name against the address. Sent from anywhere else, such a name is a claim to
+be somebody in particular, and one the site can disprove."""
+
+_BROWSER_PRODUCT = re.compile(
+    r"(?:^|[\s(;])(applewebkit|gecko|chrome|chromium|safari|firefox|edg|edge|opr|opera|"
+    r"trident|presto)/\d",
+)
+"""A product token that a browser's ``User-Agent`` is made of, with its version."""
+
+
+def listed_word(name: str) -> str:
+    """The text in *name* that gets a client challenged for its name alone, or ``""``."""
+    lowered = (name or "").strip().lower()
+    if lowered in _LISTED_AS_A_WHOLE:
+        return lowered
+    for token in _LISTED_AT_THE_START:
+        if lowered.startswith(token):
+            return token
+    for token in LISTED_WORDS + _DECLARED_CRAWLERS:
+        if token in lowered:
+            return token
+    return ""
+
+
+def claimed_identity(name: str) -> str:
+    """Whose name *name* borrows, when it is not one of the caller's own, or ``""``.
+
+    A name with ``Mozilla`` in it, or with a browser's product tokens, says "browser"
+    wherever the word stands: Anubis challenges on the word alone. The name of a crawler
+    that sites verify by address says "that crawler", from an address that is not its.
+    """
+    lowered = (name or "").lower()
+    if "mozilla" in lowered:
+        return "Mozilla"
+    found = _BROWSER_PRODUCT.search(lowered)
+    if found:
+        return found.group(1)
+    for token in _VERIFIED_CRAWLERS:
+        if token in lowered:
+            return token
+    return ""
 
 
 def _declared_crawler(user_agent: str) -> str:
@@ -851,10 +1156,57 @@ def diagnose_transport(error: BaseException, *, through_proxy: bool) -> Diagnosi
     verdict that the *site* refuses us. That outlives the typo that caused it.
     """
     name = type(error).__name__
+    cause = _curl_said(error)
+    said = f"{name}: {cause}" if cause else name
+    if name == "TooManyRedirects":
+        # The site answered every time, so this is neither a dead connection nor an exit's
+        # doing. Found live: a site that redirects to itself was asked thirty times, and
+        # then thirty more for the retry.
+        return Diagnosis(Action.REFUSE, None, f"the site redirects in a circle ({error})")
     if through_proxy:
         fault = _proxy_fault(error)
         if fault:
             return Diagnosis(Action.REFUSE, None, fault)
         # No layer: the site never answered, so there is nothing to attribute to it.
-        return Diagnosis(Action.ROTATE, None, f"exit unusable ({name})")
-    return Diagnosis(Action.RETRY, None, f"transport failure ({name})")
+        return Diagnosis(Action.ROTATE, None, f"exit unusable ({said})")
+    settled = _settled_fault(error)
+    if settled:
+        # The same on every attempt from here, as a second request found each time.
+        # Through a proxy it is left to the exit: one that reads the traffic of its
+        # users fails the same way, and another exit is the remedy for that.
+        return Diagnosis(Action.REFUSE, None, f"{settled} ({said})")
+    return Diagnosis(Action.RETRY, None, f"transport failure ({said})")
+
+
+_CURL_SAID = re.compile(r"curl: \(\d+\) (.+)", re.DOTALL)
+_CURL_ADVICE = re.compile(r"\.? See https?://\S+ first for more details\.?\s*$")
+_CREDENTIAL = re.compile(r"//[^/@\s]*@")
+_MAX_CAUSE = 160
+
+
+def _curl_said(error: BaseException) -> str:
+    """curl's own words for *error*, or ``""`` where another client raised it.
+
+    Found live: a server that reset every HTTP/2 stream was reported as "transport
+    failure (HTTPError)", which is the name of half the failures there are. Only
+    curl's, because its sentence is short and about the connection. The other client
+    answers with the address and the objects it was using.
+    """
+    found = _CURL_SAID.search(str(error))
+    if not found:
+        return ""
+    words = " ".join(_CURL_ADVICE.sub("", found.group(1)).split())
+    # A proxy is named with its address, and an address can carry a password.
+    return _CREDENTIAL.sub("//", words)[:_MAX_CAUSE]
+
+
+def _settled_fault(error: BaseException) -> str:
+    """What is wrong with the site's own TLS, where asking again cannot change it."""
+    text = f"{type(error).__name__} {error}".lower()
+    if "unrecognized_name" in text or "unrecognized name" in text:
+        return "the server has no site of this name"
+    if "certificateverifyerror" in text or "certificate verify failed" in text:
+        return "the site's certificate is not valid"
+    if "curl: (60)" in text or "certificate_verify_failed" in text:
+        return "the site's certificate is not valid"
+    return ""

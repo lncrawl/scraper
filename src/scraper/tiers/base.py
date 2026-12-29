@@ -21,6 +21,14 @@ from ..layers import IMPASSABLE, Layer, expand
 from ..planner import Capability
 from ..utils.signals import AbortSignal
 
+PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+BROWSER_ACCEPTS = frozenset({PAGE_ACCEPT, IMAGE_ACCEPT})
+"""What the scraper puts in ``Accept`` for a page and for an image, in a browser's words.
+
+Named here so that a tier which does not claim to be a browser can tell them from an
+``Accept`` the caller wrote, and leave them out."""
+
 
 @dataclass
 class Call:
@@ -95,11 +103,21 @@ class Tier:
         reach: Layers this tier can actually pass. Be honest: the planner treats this
             as a claim about capability, so an inflated one sends every retrieval to a
             tier that cannot help and stops the ladder before the tier that could.
+        sidesteps: Layers this tier cannot pass and may not be asked about, because it
+            does not claim what they test. Where a challenge of one of them binds, the
+            planner tries such a tier once, when it costs less than the tier that
+            passes the layer and after a tier that the layer does test has been asked.
+        claims_browser: Whether what this tier sends says it is a browser. Where it
+            does not, the scraper adds no referrer and no fetch metadata to the call,
+            and no clearance: those are a browser's, and a clearance belongs to the
+            browser that earned it.
     """
 
     name = "tier"
     cost = 500
     reach: FrozenSet[Layer] = frozenset()
+    sidesteps: FrozenSet[Layer] = frozenset()
+    claims_browser = True
 
     def capability(self) -> Capability:
         """How the planner sees this tier.
@@ -108,7 +126,7 @@ class Tier:
         all of layers 2-5 in a single call.
         """
         claimed = frozenset(self.reach)
-        secret = claimed & IMPASSABLE
+        secret = (claimed | frozenset(self.sidesteps)) & IMPASSABLE
         if secret:
             # Refused rather than filtered. These layers read a secret the caller either
             # holds or does not, so a tier claiming one would make the planner offer a
@@ -116,7 +134,12 @@ class Tier:
             # quietly would leave the author believing it had been honoured.
             named = ", ".join(str(layer) for layer in sorted(secret, key=lambda x: x.value))
             raise ConfigError(f"tier {self.name!r} cannot claim {named}: those read a secret")
-        return Capability(name=self.name, cost=self.cost, reach=expand(claimed))
+        return Capability(
+            name=self.name,
+            cost=self.cost,
+            reach=expand(claimed),
+            sidesteps=frozenset(self.sidesteps),
+        )
 
     def send(self, call: Call) -> requests.Response:
         raise NotImplementedError

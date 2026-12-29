@@ -142,6 +142,8 @@ deployment can place it on a volume. See [behaviour.md](behaviour.md#persistence
 | `archive` / `archive_max_age` | The `archive` tier. Set a max age. |
 | `managed` | The `managed` tier. A provider callable. |
 | `botauth` | Signs every request. Layer 18, and the cheapest tier there is. |
+| `app_name` | The `named` tier: one request under a name of your own, after the profile was challenged and before a browser. A site that served the name is asked under it first from then on. Only a `GET` or a `HEAD`. A name that claims to be a browser or a known crawler is refused. Empty by default. See [tiers.md](tiers.md#named-a-name-of-your-own). |
+| `named_transport` | The client that the `named` tier sends through. By default a `PlainTransport` is built for it. Needed if you pass `Scraper(transport=...)` and want the tier: without it there is none, and a warning says so. |
 | `tiers` | Rungs of your own. Each declares its cost and reach; see [tiers.md](tiers.md#writing-a-tier). |
 
 See [tiers.md](tiers.md).

@@ -15,7 +15,7 @@ the files in this folder.
 | What does Browser Integrity Check look for? | Names from the block list of Bad Behavior, an old open-source filter against spam. Version 2.2.14 of that list explains every one of the 440 names that were refused, out of 2,976. It looks at a few headers too, and never at the connection. |
 | What does Bot Fight Mode look for? | A few dozen words in the name, and old connections. It leaves files open. It does so for the data centre address only. |
 | What does the setting for content bots look for? | The same words in the name, and the names of the headers together with the connection. The headers that Python and Go send by themselves are refused with any name. One made-up header more, and they are served. |
-| Does a changed header help or harm? | Only there. None of 51 changes mattered to Bot Fight Mode, and 2 of 32 to Browser Integrity Check. |
+| Does a changed header help or harm? | Only there. None of the 191 recorded header changes mattered to Bot Fight Mode from the data centre, and 2 of 32 to Browser Integrity Check. |
 | Does it matter what was asked before? | Mostly not. A refused name did not spoil the next request, 60 requests at once changed nothing, and 2,000 refused requests did not spoil others with the same headers. One change under the setting for content bots stays unexplained. |
 | Which change gets a refused request in? | Each check gives way to its own kind of change. A name of one's own gets past a list of names, a current connection past the list of old ones, one odd header past the setting for content bots, and another address past Bot Fight Mode as a whole. Nothing that a script can change gets past Under Attack Mode. |
 | Do real sites follow these rules? | Yes. For 35 operators nine answers were predicted. All nine were right for 23 of them, and eight or more for 33. |
@@ -230,7 +230,8 @@ counts inside another word too.
 | `cohere-ai` | `cohere-ai` | anywhere | exact |
 | `crawler` | `my-crawler/1.0` | anywhere | any capitals |
 | `cURL/` | `PycURL/7.45.6` | anywhere | any capitals |
-| `curl` | `curl/8.17.0` | anywhere | any capitals |
+| `curl` | `curl` | only alone | any capitals |
+| `curl/` | `curl/8.17.0` | anywhere | any capitals |
 | `Diffbot/` | `Diffbot/0.1` | anywhere | exact |
 | `Go-http-client/` | `Go-http-client/2.0` | anywhere | exact |
 | `go-resty` | `go-resty/2.16.5` | anywhere | exact |

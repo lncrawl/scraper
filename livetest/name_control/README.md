@@ -15,7 +15,8 @@ which says what each setting looks for.
 | Is a full imitation of a browser better than an honest name? | No clear difference: 6 operators favoured the honest name and 4 the imitation. |
 | Is half an imitation better? | No. A browser's headers over Python's connection did worse: 9 operators favoured the honest name and 1 the half imitation. |
 | Does a browser's connection help a library's name? | No. |
-| In which order should a client try? | The honest name once, from a home connection. Then a full imitation, but only after a challenge. Then a real browser once. |
+| In which order should a client try? | A full imitation once, from a home connection. Then a name of its own and nothing else, but only after a challenge. Then a real browser once. The honest name first does up to one operator in 100 better, and is not what the library does: see "Which order is best". |
+| Does a client that was let in stay in? | For five more pages, yes: 91 to 95 of 100 operators served all five, whether the client was the name alone or a full imitation. Most pages that were lost were lost by every client. |
 | How is a name judged? | By comparison with known strings. Capital letters are mostly enough to miss the list, and an unknown name passes. |
 | Which product does that? | From a data centre, probably Cloudflare's Bot Fight Mode. It gave the same pattern on a page whose settings are known. Answers that were predicted from it for other names came true on most of the sites that show the pattern. |
 | Does that explain everything? | No. Through Tor and from the home connection, some sites show the same pattern, although Bot Fight Mode did nothing there. |
@@ -33,6 +34,7 @@ which says what each setting looks for.
 | `matrix/` | see its log | the same page: thousands of names, connections, headers and paths, 16 settings |
 | `signatures/` | see its log | 6 clients, 228 sites, with the type of each challenge |
 | `predictions/` | see its log | 9 requests with an answer that was predicted, 228 sites |
+| `depth/` | data centre address, Tor exits | 3 clients, 228 sites, the first page and five more |
 
 An answer is a list: outcome, status, what answered (Cloudflare, Anubis and so on), Cloudflare's
 error code, and the size of the body or the name of the exception. `own-site.json` leaves out the
@@ -145,36 +147,145 @@ honest name does most of the work, and a full imitation adds little.
 | `honest` / `name` | 6 : 1 | 5 : 1 | 8 : 0 | 7 : 0 | 4 : 0 | 4 : 1 | 9 : 2 | 0.065 |
 | `tls` / `python` | 0 : 0 | 0 : 0 | 0 : 0 | 1 : 0 | 0 : 1 | 0 : 0 | 1 : 1 | 1.00 |
 | `tls-honest` / `honest` | 1 : 4 | 1 : 2 | 1 : 3 | 1 : 2 | 1 : 5 | 2 : 5 | 1 : 7 | 0.070 |
-| `full` / `headers` | 5 : 0 | 5 : 0 | 5 : 0 | 5 : 0 | 6 : 1 | 6 : 1 | 6 : 1 | 0.12 |
+| `full` / `headers` | 5 : 0 | 5 : 0 | 5 : 0 | 5 : 0 | 6 : 1 | 6 : 1 | 6 : 1 | 0.13 |
 | `full` / `name` | 5 : 1 | 5 : 1 | 5 : 1 | 5 : 1 | 4 : 2 | 4 : 2 | 8 : 2 | 0.11 |
 | `name` / `headers` | 3 : 3 | 3 : 2 | 3 : 3 | 3 : 3 | 4 : 2 | 4 : 2 | 4 : 5 | 1.00 |
 | `bare` / `honest` | 0 : 3 | 0 : 2 | 0 : 4 | 0 : 3 | 0 : 5 | 0 : 5 | 0 : 6 | 0.031 |
+| `bare` / `full` | 3 : 5 | 3 : 5 | 3 : 4 | 3 : 4 | 2 : 6 | 2 : 7 | 4 : 7 | 0.55 |
 | `bot` / `honest` | 1 : 1 | 2 : 1 | 0 : 3 | 0 : 2 | 1 : 2 | 1 : 1 | 3 : 3 | 1.00 |
 | `contact` / `honest` | 1 : 0 | 2 : 0 | 0 : 1 | 0 : 1 | 0 : 1 | 0 : 1 | 2 : 3 | 1.00 |
 
+An operator is on the side of a client when more of its sites and rounds served only that client than only the other.
+The values of p are not corrected for the sixteen comparisons. With Holm's correction only the three rows against
+`python` at the top stay below 0.05, so the other rows with a small p are hints. Operators behind one product are
+not independent either: one rule of that product can decide for all of them.
+
 **How steady it is.** Two rounds from one address differ in 0.5 to 0.8 of 100 answers. Two rounds
 from different addresses differ in 9 to 19. The counts depend on the address, and the order of
-the clients hardly does.
+the clients hardly does. Where a request came in the order of a site made no difference: 65.3 to 65.9 of 100
+requests were served in each quarter of the order, which was drawn anew for every site and round.
 
 **Which order is best.** `procedure.py` scores orders of clients on the six rounds and prints the figures for the
-procedure in the white paper. The order was chosen on the first round from each address, and the second gave the same picture:
+procedure in the white paper. The order was chosen after the results were known, and the second round from an address
+repeats the first on the same sites, so these shares describe the sample and do not test the order.
 
-- **The honest name once** gets most of what all 16 clients get together. From home it was served by more operators than
-  all 16 were from the data centre or through Tor.
-- **A full imitation is worth one request after a challenge,** and next to nothing after a plain 403. Asked only then, it opens the same
-  sites from home as when it is always asked, with fewer refusals.
-- **The same request again** opened 2 of 136 sites in the second round.
-- **From the data centre, one request more from home** opened about ten operators in 100. From home, no other address opened
-  a site that had challenged both clients.
-- **At five sites of three large operators** the honest name was served in 16 of 30 requests from the data centre and in all 25
-  from home. The full imitation was served every time, and the honest name over Chrome's connection in 4 of 15 from the data centre.
-- **A real browser** opened 17 of 21 sites that had shown a challenge before, and 1 of 6 that had refused without one. With it, about
-  88 of 100 operators would be reached from home. That is an estimate: the browser runs are older and were made elsewhere.
+| Order, share of the operators served | a1 | a2 | b1 | b2 | tor1 | tor2 | Requests per site |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| `full` | 73.0% | 71.8% | 80.2% | 79.4% | 65.8% | 67.9% | 1 |
+| `honest` | 73.5% | 71.7% | 82.5% | 81.0% | 66.5% | 67.9% | 1 |
+| `bare` | 71.9% | 70.7% | 79.8% | 79.0% | 63.0% | 64.5% | 1 |
+| `full`, then `bare` after a challenge | 74.9% | 73.8% | 82.2% | 81.4% | 67.0% | 69.1% | 1.12 to 1.18 |
+| `bare`, then `full` after a challenge | 74.3% | 73.1% | 82.2% | 81.4% | 66.3% | 67.7% | 1.12 to 1.19 |
+| `honest`, then `full` after a challenge or 406 | 75.2% | 74.0% | 83.1% | 81.7% | 68.0% | 69.3% | 1.10 to 1.18 |
+| all 16 clients | 75.2% | 74.0% | 83.1% | 82.3% | 70.8% | 71.4% | 4.0 to 6.0 |
+
+- **The paper and the library ask with the full imitation first,** and with a name of the client's own only after a
+  challenge. The honest name first does 0.2 to 0.9 operators in 100 better, so the figures do not favour the order that
+  was chosen. It was chosen for three reasons that the rounds did not measure. The
+  result for a name holds only while no site lists it. At five sites of three large operators the honest name was served
+  in 16 of 30 requests from the data centre and in all 25 from home, while the full imitation was served every time, and
+  the honest name over Chrome's connection in 4 of 15 from the data centre. And `honest` sends a referrer and
+  `Sec-Fetch-*` for a visit that never happened. Without them (`bare`) the name is served by 0.4 to 3.4 operators in 100
+  fewer than the full imitation.
+- **One request from home** gets most of what all 16 clients get together. The full imitation from home was served by
+  more operators than all 16 were from the data centre or through Tor.
+- **The name alone is worth one request after a challenge. After a plain 403 it is not sent, to save requests.** Where
+  `full` had been challenged, `bare` was served at 4 of 35 operators, in 16 of 139 cases when an operator counts once
+  in every round. Where `full` had been refused with a plain 403, at 0 of 26 operators, in 0 of 75 cases. Fisher's
+  exact test on the operators gives p = 0.13, so the two cannot be told apart. Of the four operators, two run Anubis,
+  one is behind Cloudflare, and one is WordPress.com through Tor. The other way round, `full` was served at 3 of 33
+  operators after a challenge to `honest` (9 of 124 cases), at 1 of 27 after a plain 403 (1 of 75), and in 4 of 4
+  cases after status 406, at one operator. An earlier count of 8 of 123 was wrong.
+- **The same request again** opened 2 of 136 sites in the second round for `honest`, 2 of 153 for `full` and 1 of 156
+  for `bare`. All five were asked through Tor.
+- **From the data centre, a second address helps.** `full` and then `bare` after a challenge reached 74.9% and 73.8%
+  from the data centre. Asking both again from home, at every site that had turned them away, reached 82.2% and 81.0%,
+  and asking again through Tor 80.2% and 79.7%. From home, Tor added little: 82.2% and 82.8% against 82.2% and 81.4%.
+  These figures keep every site that the first round could use. The rows that `procedure.py` prints first under
+  `moving` leave the first address after one request and keep only the sites that both rounds could use, which reads
+  higher. The gain cannot be put down to Bot Fight Mode alone: every client was served by more operators from home.
+- **A real browser** opened 17 of 21 sites that had shown a challenge before, and 1 of 6 that had refused without one.
+  Counting only the hosts that a browser did open, about 88 of 100 operators would be reached from home. With the rate
+  of 17 in 21 on every operator that still challenges it is 89 to 90, and with the two ends of the interval of that
+  rate (58% to 95%), 87 to 92. These are estimates: the browser runs are older, were made elsewhere, and used sites
+  that had been picked for being hard.
 
 **What the pages were.** 16 sites of 11 operators show something else by now: betting pages, films, a webcam site, a
 defaced page, or a notice that the site has closed. They stay in the figures, because the question is how a client
-is treated. Without them the honest name is served by 0.1 to 1.4 operators in 100 fewer. About six more operators answer every
-client with an error, a parking page or an empty page. They count as closed and are broken.
+is treated. Without them the honest name is served by 0.1 to 1.4 operators in 100 fewer. Two or three more operators in a round
+answer every client with an error, a parking page or an empty page. They count as closed and are broken.
+
+**What a round leaves out.** A round sets aside 26 to 33 sites that gave some client no answer, a rate limit or a server
+error. With those kept that answered at least one client, and a missing answer counted as not served, `full`, `bare` and
+`honest` are served by 0.2 to 2.3 operators in 100 fewer. By site and not by operator, `bare` is ahead of `full` through
+Tor, 67.2% and 68.0% against 63.6% and 65.0%, because WordPress.com with its 23 sites challenges the profile there.
+`procedure.py` prints both under `set aside`.
+
+**What was not asked.** Every client but `bare` adds a referrer and `Sec-Fetch-*` to Python's headers, so `requests` as it
+comes was not one of the sixteen. `python` against `honest` compares two names under those headers.
+
+## Results on further pages
+
+The rounds above ask every site for one page. `depth.py` asks whether a client that was let in stays in. Three clients
+ask for the first page of a site: `bare`, `full`, and `firefox`, which is the Firefox profile of `curl_cffi` as it comes.
+Five links are taken from the first copy of that page that was served: links a person could click, on the same host, not
+marked `nofollow`, not to a file and not to do with an account. Every client then asks for the same five, in the same order.
+Each client keeps its own cookies, the order of the clients is random for each site, and 2 seconds pass before every
+request. One run was made from the data centre address and one through Tor. The home connection was not available.
+
+| Share of the operators | `datacentre-1` | `tor-1` |
+| --- | --: | --: |
+| Sites that answered the first page | 223 | 210 |
+| Operators | 166 | 157 |
+| `bare` served the first page | 65.8% | 60.2% |
+| `firefox` | 66.7% | 60.8% |
+| `full` | 67.3% | 62.7% |
+| only `bare` : only `full` | 4 : 6, p = 0.75 | 2 : 6, p = 0.29 |
+| only `bare` : only `firefox` | 3 : 4 | 1 : 2 |
+| only `firefox` : only `full` | 1 : 2 | 1 : 4 |
+
+These shares are lower than in the rounds above, because no site is set aside here for a rate limit. `depth.py report`
+also prints them with the filter of the rounds, and those are the figures in the paper: 157 and 149 operators, `bare`
+70.1% and 63.8%, `firefox` 71.1% and 64.4%, `full` 71.8% and 66.4%, and only `bare` against only `full` 3 : 6 and 2 : 6.
+
+| Five further pages | `datacentre-1` | `tor-1` |
+| --- | --: | --: |
+| Sites with five links and an answer to every request | 147 | 125 |
+| `bare`: sites that let it in, and kept it for all five | 128 of 137 | 108 of 115 |
+| `firefox` | 131 of 140 | 110 of 118 |
+| `full` | 134 of 142 | 100 of 110 |
+| `bare`: operators that kept it, of those that let it in | 95.0% | 93.8% |
+| `firefox` | 94.1% | 92.6% |
+| `full` | 94.6% | 90.5% |
+| Pages lost by a client that had been let in | 34 | 27 |
+| of these, lost alike by every client let in, two or three of them | 19 | 19 |
+
+The table leaves out a site where any request got no answer. The report also prints the stricter count that the paper
+quotes, with all 148 and 131 sites that had five links and an unanswered request counted as a page lost:
+
+| Five further pages, nothing left out | `datacentre-1` | `tor-1` |
+| --- | --: | --: |
+| `bare`: sites that let it in, and kept it for all five | 128 of 138 | 110 of 119 |
+| `firefox` | 132 of 141 | 115 of 123 |
+| `full` | 135 of 143 | 104 of 115 |
+| `bare`: operators that kept it, of those that let it in | 94.0% | 92.4% |
+| `firefox` | 94.1% | 92.9% |
+| `full` | 94.7% | 89.8% |
+| `bare`: the same, a page that was not found does not count | 97.4% | 96.5% |
+| `firefox` | 97.5% | 97.0% |
+| `full` | 98.0% | 94.7% |
+| Let in as `bare` and as `full`: both kept, both lost, only `bare`, only `full` | 125, 7, 0, 1 | 94, 6, 2, 2 |
+
+- **Most lost pages say something about the page.** Of the 38 that every client lost alike, 21 were status 404, 10 a plain
+  403 at one operator, 5 a challenge at one site through Tor, one a rate limit and one an empty page.
+- **Some say something about the client.** From the data centre, webnovel.com challenged `firefox` on five later pages of
+  two sites and went on serving `full`. Through Tor, a blog on WordPress.com challenged `full` on all five later pages and
+  served the two others. One site that challenges both profiles served `bare` the first page and refused it on the next.
+  Nine more were rate limits on Blogspot, which fell on each client in turn, and three were a challenge or a 404 to the
+  only client that had been let in.
+- **Where `bare` was challenged on a later page, so was every other client that had been let in.**
+- **It is five pages, once, at 2 seconds.** It says nothing about a crawl of hundreds of pages, a faster one, or the home
+  connection.
 
 ## Results for the names
 
@@ -260,7 +371,10 @@ and the second run is the one in the file.
 - **Why half a disguise is refused.** No setting in `own-site.json` refused `name` or `headers`, apart
   from Under Attack Mode. The large test found one case of it: Bot Fight Mode challenges Chrome's name over
   the connection of Node, and serves it over those of Python and Go.
-- **Anything beyond the first page of a site,** or after JavaScript has run.
+- **Anything beyond six pages of a site,** or after JavaScript has run.
+- **What happens to a name that many clients send.** `my-app/1.0` is the example on Cloudflare's own page for error
+  1010, and `qzx-tool/3.2` was made up. Neither was on a list. A name that unwelcome clients come to share can be.
+- **Whether the order of clients holds elsewhere.** It was chosen on the rounds that it is scored on.
 - **Other kinds of site.** The sample is novels and comics. The data centre and the home results come
   from one address each.
 
@@ -273,6 +387,12 @@ and the second run is the one in the file.
 - **Closed sites counted as sites.** Four domains answered with a notice or a parking page.
 - **Sites that had changed hands.** 16 more were found only when the titles of the pages were read. The one operator that answers
   406 to a client without a browser's headers is among them, so the advice for that status rests on a webcam site.
+- **The honest name was asked first.** The procedure began with `honest` until its claims were checked again. That client
+  sends a referrer for a visit that never happened, its result rests on a name that no site lists, and at five large sites
+  it was served only about half the time from the data centre. The full imitation now goes first, and the name alone
+  follows a challenge.
+- **A count that could not be repeated.** The paper said that `full` was served in 8 of 123 cases after a challenge to
+  `honest`. `procedure.py` now prints the count, and it is 9 of 124.
 - **A refusal counted as a page.** Anubis turns a listed name away with status 200. `load()` corrects
   it, so the files still hold `served` there.
 - **A lost connection read as silent sites.** `patient()` now waits for the connection and asks again.
@@ -288,10 +408,14 @@ and the second run is the one in the file.
 uv run python livetest/name_control.py report
 uv run python livetest/own_site.py report
 uv run python livetest/procedure.py
+uv run python livetest/depth.py report
 
 # a new round, a file of its own; add `tor` to go through the tor-pool
 uv run --with brotli --with backports.zstd python livetest/name_control.py run LABEL
 uv run --with brotli --with backports.zstd python livetest/name_control.py words LABEL
+
+# six pages of every site; ROUTE is datacentre, home or tor, and a run is a new file in depth/
+uv run --with brotli --with backports.zstd python livetest/depth.py run ROUTE
 
 # the page with known settings; its docstring says what it needs
 uv run --with brotli --with backports.zstd python livetest/own_site.py check

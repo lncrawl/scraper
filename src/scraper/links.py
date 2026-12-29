@@ -241,17 +241,25 @@ class TopicGuard:
         min_samples: Accepted pages required before it will flag anything.
         vocabulary_size: Words retained. Large enough to cover a site's subject
             matter, small enough that a few decoy pages cannot dilute it.
+        min_vocabulary: Different words required before it will flag anything. Found
+            live: five pages of a book's chapter list taught about 600, a first chapter
+            of prose brought nearly as many of its own, and at 22% overlap it was taken
+            for a decoy. A list says what a site links to and not how it reads, so the
+            guard waits for about two chapters' worth of words.
     """
 
     threshold: float = 0.25
     min_samples: int = 5
     vocabulary_size: int = 2000
+    min_vocabulary: int = 1000
     _counts: Counter = field(default_factory=Counter, repr=False)
     _samples: int = 0
 
     @property
     def ready(self) -> bool:
-        return self._samples >= self.min_samples
+        # Never asked for more words than are kept, or a small guard would stay quiet.
+        enough = min(self.min_vocabulary, self.vocabulary_size)
+        return self._samples >= self.min_samples and len(self._counts) >= enough
 
     @property
     def samples(self) -> int:

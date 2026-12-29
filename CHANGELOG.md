@@ -4,12 +4,32 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+
+- **`ScraperConfig.app_name` adds the `named` tier, which asks once under a name of your own after a challenge.** Some sites challenge only a client that claims to be a browser. With a name set, a page whose profile request got a challenge is asked for once more by a plain client that sends the name and nothing a browser sends, before any browser is started. The profile still goes first on a site that is not known: more operators serve it. Empty by default.
+- **A site that served the name is asked under it first from then on.** There a `404`, a rate limit or a server error is the answer to the request. A refusal or a challenge sends the profile next, and a site that then serves the profile is no longer remembered for the name.
+- **The request under the name is a `GET` or a `HEAD`, and is not counted against `max_attempts`.** A form is not sent a second time by another client, and a retrieval with two attempts still reaches the browser.
+- **`app_name` is checked.** A name that claims to be a browser (`Mozilla` anywhere, or a token such as `Chrome/126`) or a crawler that sites check by address is a `ValueError`, as is one over 256 characters or not printable ASCII. A text that sites challenge by itself, such as `curl/` or `python-requests`, logs a warning.
+- **`ScraperConfig.named_transport`** hands in the client of the `named` tier. With a transport of your own in `Scraper(transport=...)` and none here, the tier is not built and a warning says so, since the library would otherwise open a connection that your transport does not know of.
+- **A tier can say which layers it `sidesteps`**, for a client that is not asked about a check it could not pass, and set `claims_browser = False` to keep a referrer, fetch metadata and the profile's cookies out of its calls.
+- **`PlainTransport(system_proxies=False)`** leaves by the proxy of the request or of the environment variables only, as the impersonating transport does. The default is unchanged.
+
 ### Changed
 
 - **A browser that a site refuses is started again from another address**, at most `max_rotations` times, when no stronger tier is configured. A challenge still does not move an origin to another address of the same kind. Whether a browser then passes does depend on the exit, though, and the library gave up after the first. Behind a VPN, where the direct connection got no browser through, it now goes on to a tor-pool if one is configured. Each address that fails can take the whole `solve_timeout`. A solver that can show a person its window does not move on.
 
 ### Fixed
 
+- **A page that is only a script is no longer returned as the page.** A `200` of a few hundred bytes whose script sets a cookie and reloads, or a document of one `<script src>` and no more, is read as a page that wants a browser (layer 6). With a browser solver the page comes back. Without one the error says what the page did.
+- **A site's own "confirm you are not a bot" page is read as a challenge.** One sent with a `503` was taken for an outage and asked for again four times in a row.
+- **Cloudflare's block page is read as a rule of the site (layer 1), not as a score.** "Sorry, you have been blocked" was taken for Super Bot Fight Mode, so a browser was sent after every such site and was shown the same page.
+- **A parked domain is reported as one.** The holding page of a parking company or a registrar was followed to its advertiser, or read as the site's own edge code.
+- **A script redirect written with escapes goes where it points.** `"\/\/host\/path\u003Fa"` was joined to the address as a path. A circle of script redirects on one site is now given to the browser where one is configured.
+- **A certificate that is not valid, a server without the name and a circle of redirects are not asked again.** Each failed the same way on the retry. A circle now ends at its second turn, where it took thirty requests.
+- **A transport failure says what curl said**, as in `transport failure (HTTPError: HTTP/2 stream 1 reset by server)`.
+- **`failure_kind()` and `summarise()` work without Pillow.** They raised `ModuleNotFoundError` unless the `image` extra was installed. `summarise()` no longer opens a timeout or a parked name with the words for a refusal.
+- **The topic guard waits for 1000 different words** (`TopicGuard.min_vocabulary`). A first chapter was called a decoy when only chapter lists had been read.
+- **The stop names the strongest tier that is configured.** With a browser set up it said "direct is the strongest".
 - **A rotation in a tor-pool no longer ends on the exit it left.** The session that was moved was not the one used afterwards, and the pool could put the new one straight back. The new one is now assigned before it is used, off every instance that refused the site, and the old one is given up. The pool offers its emptiest instances first, which are often the ones just left, so those are kept occupied until another is found.
 - **A browser can go first through a tor-pool.** On a site already known to need one, a new process was told there was no address for the browser, because the pool gives a session its exit only with the first request. The session is now assigned when the browser needs it.
 - **A page that a browser could not load through a proxy counts as a dead exit**, and the next one is tried. It used to leave `get()` as a `ProtocolError`.

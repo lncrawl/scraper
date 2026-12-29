@@ -78,13 +78,21 @@ diagnose(status=401)  # refuse (L19 …), unless the page is the check of StackP
 diagnose(status=404)  # accept — the site's answer about a path
 ```
 
-Four of those are worth internalising because they are where the conventional reading goes
-wrong:
+Six readings are worth internalising because they are where the conventional one goes wrong:
 
 - **A `200` can be a challenge.** The interstitial is a normal page with a normal status.
   Parsed as content it yields a successful-looking scrape of nothing, and nothing else in the
   stack notices. It can be a refusal as well: Anubis turns away a client on its list with a
   `200`. That page has no check on it to pass, so look first at the `User-Agent` your code sets.
+- **A `200` can be nothing but a script.** A few hundred bytes whose script sets a cookie and
+  loads the address again, or a document of one `<script src>` and no more. The page is behind
+  what the script does, so it is read as one that wants a browser (layer 6). The library does not
+  work the cookie out itself. An application that draws itself into a `<div>` is not read this
+  way: its caller usually wants something else from it.
+- **Cloudflare's block page is not a score.** "Sorry, you have been blocked" comes without a code
+  and without a check to pass. It is read as code 1020 is, a rule of the operator (layer 1). On
+  eight sites that answered a browser profile with it, a real browser from the same address was
+  shown the same page.
 - **A `403` with code 1010 is not about the address.** It bans the browser's signature, and the
   check [Cloudflare names](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
   is Browser Integrity Check, which reads the headers and the `User-Agent`. Rotating the exit
@@ -103,6 +111,11 @@ browser. In a recording of 28 December 2026 seven sites did, three with a `404` 
 default transport sends a browser's headers and does not run into this. If you use
 `PlainTransport`, or set a `User-Agent` of your own, ask again with a browser profile before you
 conclude that a page is gone.
+
+The [`named` tier](tiers.md#named-a-name-of-your-own) is covered both ways. Its one request
+after a challenge leads on to the browser whatever it gets, a `404` included. On a site that is
+remembered as one for the name, a `404` is taken at its word: that site has served the name
+before, and a name of your own was answered this way by one operator in the recordings.
 
 ## What is in front of the site
 
@@ -214,8 +227,28 @@ offer is a datacenter or Tor range. These are published, so the replacement is b
 the same reason as the original — the library says so rather than proving it one exit at a
 time. Configure a residential or mobile exit.
 
-**`Exhausted` at L9/L10/L13 with "needs clearance, which is not enabled".** The site serves a
-challenge and there is no solver. `ScraperConfig.browser=CdpSolver()`.
+**`Exhausted` at L9/L10/L13 with "is beyond every configured tier (direct is the strongest).
+Configure a browser solver."** The site serves a challenge and there is no solver.
+`ScraperConfig.browser=CdpSolver()`. With `app_name` set, the message ends with what the request
+under the name got, as in "named was not served either (challenge served with 403)". At a site
+remembered as one that serves the name, the trail says "named is no longer served", or "named was
+not asked" for a form, which is never sent under the name.
+
+**`Exhausted` at L6 with "the page sets a cookie by script and loads again", "the page is nothing
+but a script" or "3 JavaScript redirects without a page".** The answer was a script and not the
+page. A browser solver runs it, and the page is then fetched with what the browser was given.
+
+**A browser passes, and the next request is challenged again.** The site lets the browser in and
+not a client that brings the browser's cookie. Seen at a site whose front page opened this way
+and whose other pages answered "confirm you aren't a bot" with a `503`. The retrieval ends at L9
+or, after three in a row, at L14. Such a page can still be read with `render()`, which returns
+what the browser itself was shown.
+
+**`Exhausted` with no layer.** Nothing tested the client. The reason names what happened instead:
+"the domain is parked", "the site's certificate is not valid", "the server has no site of this
+name", "the site redirects in a circle", or a transport failure with curl's own words after the
+name of the error. None of the first four is asked a second time. `summarise()` opens these with
+"The request failed, and not because the site refused it".
 
 **`Exhausted` at L14.** The zone is running the per-zone composite, reached by promotion after
 repeated failures. Results against it are inconsistent by nature; a managed provider is the

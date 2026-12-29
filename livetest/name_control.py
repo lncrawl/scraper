@@ -392,7 +392,11 @@ def weights(urls: List[str]) -> Dict[str, float]:
 
 
 def split(rows: List[Dict[str, Any]], a: str, b: str) -> Tuple[int, int]:
-    """Operators that served only *a*, and only *b*. The majority of its sites decides."""
+    """Operators that served only *a*, and only *b*.
+
+    An operator is on the side of *a* when more of its rows served *a* and not *b* than the
+    other way round, over every site and round in *rows*. With as many each way it has no side.
+    """
     votes: Dict[str, int] = collections.Counter()
     for row in rows:
         votes[operator(row["url"])] += (row[a][0] == "served") - (row[b][0] == "served")
@@ -448,7 +452,7 @@ def report() -> None:
     print(f"{'':20}" + "".join(f"{x['round']:>12}" for x in rounds) + f"{'all':>12}")
     pairs = """tls:python honest:python honest:name honest:headers honest:full name:python full:python
         full:headers full:name name:headers tls-honest:honest contact:honest bot:honest bare:honest
-        none:python""".split()
+        bare:full none:python""".split()
     for a, b in (pair.split(":") for pair in pairs):
         found = [split(g, a, b) for g in [*groups, list(itertools.chain(*groups))]]
         cells = [f"{x}:{y}{'*' if chance(x, y) < 0.05 else ' '}" for x, y in found]

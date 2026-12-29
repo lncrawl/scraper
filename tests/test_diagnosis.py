@@ -16,6 +16,8 @@ from scraper.diagnosis import (
     is_challenge,
     is_interstitial,
     is_still_challenged,
+    redirect_circle,
+    script_gate,
 )
 from scraper.layers import Layer, Trait
 
@@ -378,6 +380,205 @@ class TestAJavaScriptOnlyRedirect:
         both = self.STUB.replace("Loading...", "Just a moment")
         assert diagnose(status=200, body=both).action is Action.SOLVE
 
+    def test_a_destination_written_with_escapes_is_read_as_the_script_reads_it(self):
+        """Found live: a destination of `"\\/\\/host\\/path\\u003Fa\\u003Db"` was joined on as a path.
+
+        Three times over, each one longer, until the redirects ran out.
+        """
+        stub = self.STUB.replace(
+            "'https://site.test/?ch=1&js=eyJhbGciOiJIUzI1NiJ9&sid=51db4bb8'",
+            r'"\/\/site.test\/search\/go.php\u003Ff\u003Dabc\x26v\u003D1"',
+        )
+        result = diagnose(status=200, body=stub, url="https://site.test/")
+        assert result.action is Action.FOLLOW
+        assert result.location == "//site.test/search/go.php?f=abc&v=1"
+
+    @pytest.mark.parametrize("where", [r"\x66ile:///etc/passwd", r"\u0066ile:\/\/\/etc\/passwd"])
+    def test_an_escape_does_not_carry_a_destination_off_the_web(self, where: str):
+        stub = self.STUB.replace(
+            "https://site.test/?ch=1&js=eyJhbGciOiJIUzI1NiJ9&sid=51db4bb8", where
+        )
+        assert diagnose(status=200, body=stub, url="https://site.test/").action is Action.ACCEPT
+
+    def test_an_escape_that_writes_a_line_break_is_no_destination(self):
+        stub = self.STUB.replace(
+            "https://site.test/?ch=1&js=eyJhbGciOiJIUzI1NiJ9&sid=51db4bb8", r"/next\u000Ax"
+        )
+        assert diagnose(status=200, body=stub, url="https://site.test/").action is Action.ACCEPT
+
+    def test_a_circle_of_them_is_a_page_for_a_browser(self):
+        # It used to end the retrieval whatever was configured, a browser included.
+        result = redirect_circle(3)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.BROWSER_JS
+        assert "3 JavaScript redirects" in result.detail
+
+
+class TestAPageThatIsOnlyAScript:
+    """Found live, among sources that had stopped working.
+
+    Both pages came with a ``200`` and neither has a word of the site on it, so each was
+    handed to the caller as the page that was asked for.
+    """
+
+    COOKIE_AND_RELOAD = (
+        '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        '<meta name="robots" content="noindex,nofollow"><title>Loading...</title></head><body>'
+        '<script>(function(){if(navigator.webdriver){document.body.innerHTML="Access denied.";'
+        "return;}var d=new Date();d.setTime(d.getTime()+86400000);"
+        "var s=(1449873).toString(36)+(1195).toString(36);"
+        'document.cookie="__cn_v=192.0.2.7"+"_"+s+"; expires="+d.toUTCString()+"; path=/";'
+        'if(document.cookie.indexOf("__cn_v=")!==-1){location.reload();}'
+        'else{document.body.innerHTML="Please enable Cookies and refresh.";}})();'
+        "</script></body></html>"
+    )
+    NOTHING_BUT = '<script src="/js/x.js/a5933e5360.js"></script>'
+    HTML = {"content-type": "text/html; charset=UTF-8"}
+
+    def test_a_cookie_set_by_script_and_a_reload_wants_a_browser(self):
+        result = diagnose(status=200, headers=self.HTML, body=self.COOKIE_AND_RELOAD)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.BROWSER_JS
+        assert "cookie" in result.detail
+
+    def test_a_document_of_nothing_but_a_script_wants_one_too(self):
+        result = diagnose(status=200, headers=self.HTML, body=self.NOTHING_BUT)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.BROWSER_JS
+
+    def test_it_is_read_the_same_where_no_content_type_came(self):
+        # What looks at the page inside a browser has no headers to give.
+        assert diagnose(status=200, body=self.NOTHING_BUT).action is Action.SOLVE
+        assert script_gate(self.COOKIE_AND_RELOAD)
+
+    @pytest.mark.parametrize("kind", ["application/json", "text/javascript", "text/plain"])
+    def test_an_answer_that_is_not_a_document_is_left_alone(self, kind: str):
+        result = diagnose(status=200, headers={"content-type": kind}, body=self.NOTHING_BUT)
+        assert result.ok
+
+    def test_an_application_that_draws_itself_is_still_content(self):
+        # Its caller reads something else from it: the address of a script, a key.
+        shell = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Reader</title>'
+            '<link rel="stylesheet" href="/assets/app.css">'
+            '<script type="module" src="/assets/app.js"></script></head>'
+            '<body><div id="root"></div></body></html>'
+        )
+        assert diagnose(status=200, headers=self.HTML, body=shell).ok
+
+    def test_a_page_with_words_on_it_that_sets_a_cookie_and_reloads_is_content(self):
+        page = (
+            "<html><body><h1>Chapter 12</h1>"
+            + "<p>Real prose that a reader would read.</p>" * 20
+            + "<script>function night(){document.cookie='theme=dark';location.reload();}</script>"
+            "</body></html>"
+        )
+        assert diagnose(status=200, headers=self.HTML, body=page).ok
+
+    def test_a_script_that_only_sets_a_cookie_is_content(self):
+        page = "<html><body><script>document.cookie='seen=1';</script></body></html>"
+        assert diagnose(status=200, headers=self.HTML, body=page).ok
+
+    def test_a_missing_page_that_is_only_a_script_stays_a_missing_page(self):
+        assert diagnose(status=404, headers=self.HTML, body=self.NOTHING_BUT).detail == "HTTP 404"
+
+
+class TestAPageThatAsksForAButtonToBePressed:
+    """Found live: a site's own check, sent with a 503 to a client it took for a bot.
+
+    Read as an outage it was asked for again four times in a row, which is the wrong
+    thing to do to a site that has just said so.
+    """
+
+    PAGE = (
+        "<!doctype html><html><head><title>Site</title><style>body{padding-top:80px}</style>"
+        "<script>(()=>{setTimeout(()=>{document.getElementById('b').onclick=e=>{"
+        "document.cookie='z=c;path=/';window.location.reload()}},500)})()</script></head><body>"
+        '<h3 style="opacity:.7">Verifying your browser...</h3>'
+        "<span>Press the button below to confirm you aren't a bot</span>"
+        '<a href="javascript:;" id="b">Continue</a></body></html>'
+    )
+
+    @pytest.mark.parametrize("status", [403, 429, 503])
+    def test_it_is_a_check_and_not_an_outage(self, status: int):
+        result = diagnose(status=status, headers={"content-type": "text/html"}, body=self.PAGE)
+        assert result.action is Action.SOLVE
+        assert result.layer is Layer.MANAGED_CHALLENGE
+        assert f"HTTP {status}" in result.detail
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "Please verify you are human to continue.",
+            "Verifying you are human. This may take a few seconds.",
+            "Confirm that you are not a robot",
+            "Prove you aren&#39;t a robot",
+        ],
+    )
+    def test_the_same_request_in_other_words(self, words: str):
+        page = f"<html><body><h1>{words}</h1><button>Continue</button></body></html>"
+        assert diagnose(status=503, body=page).action is Action.SOLVE
+
+    def test_a_plain_outage_is_still_an_outage(self):
+        page = "<html><body><h1>503 Service Unavailable</h1><p>Back soon.</p></body></html>"
+        assert diagnose(status=503, body=page).action is Action.RETRY
+
+    def test_a_page_of_text_that_has_the_words_in_it_is_not_such_a_check(self):
+        page = (
+            "<html><body><h1>Not found</h1>"
+            + "<p>The thread about proving that you are not a robot was removed.</p>" * 12
+            + "</body></html>"
+        )
+        assert diagnose(status=404, body=page).detail == "HTTP 404"
+
+    def test_the_words_on_a_page_that_was_served_are_content(self):
+        # Without an error status there is only the wording, and a page may say this.
+        page = "<html><body><p>Tick the box to confirm you are not a robot.</p></body></html>"
+        assert diagnose(status=200, body=page).ok
+
+
+class TestAParkedDomain:
+    """Found live: names of sources that are gone, held by a company that sells or rents them."""
+
+    def test_a_server_that_calls_itself_parking_is_no_site(self):
+        """It answered 403 in plain text, and was read as the site's own edge code."""
+        result = diagnose(
+            status=403,
+            headers={"server": "Parking/1.0", "content-type": "text/plain; charset=UTF-8"},
+            body="The content of the page cannot be displayed",
+        )
+        assert result.action is Action.REFUSE
+        assert result.layer is None
+        assert "parked" in result.detail
+
+    def test_its_advertising_redirect_is_not_followed(self):
+        """The page was a script redirect to an advertiser, and three of them were followed."""
+        page = (
+            '<!DOCTYPE html><html lang="en" data-adblockkey=MFwwDQYJKoZIhvcNAQEBBQADSwAw_x==>'
+            "<head><title>example.test</title></head><body><script>"
+            r'window.location.href = "\/\/example.test\/search\/redirect.php\u003Ff\u003Dx";'
+            "</script></body></html>"
+        )
+        result = diagnose(status=200, headers={"content-type": "text/html"}, body=page)
+        assert result.action is Action.REFUSE
+        assert result.layer is None
+
+    def test_a_registrars_holding_page_is_no_site(self):
+        page = (
+            '<!doctype html><html lang="en"><head><meta charset="UTF-8"/>'
+            '<script>window._trfd=window._trfd||[],window._trfd.push({ap:"parking"})</script>'
+            '<script defer="defer" src="https://img1.wsimg.com/parking-lander/static/js/main.js">'
+            '</script></head><body><div id="root"></div></body></html>'
+        )
+        assert diagnose(status=200, body=page).action is Action.REFUSE
+
+    def test_a_page_that_writes_about_the_attribute_is_content(self):
+        page = (
+            "<html><body><p>Parked pages carry data-adblockkey= on the html element, "
+            "and their scripts come from a /parking-lander/ folder.</p></body></html>"
+        )
+        assert diagnose(status=200, body=page).ok
+
 
 class TestThrottling:
     """A 429 is not a bad exit, and conflating the two costs working addresses."""
@@ -511,6 +712,53 @@ class TestBlocks:
         assert result.layer is Layer.AI_BOT_BLOCKER
         assert "GPTBot".lower() in result.detail.lower()
 
+    BLOCK_PAGE = (
+        "<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title></head>"
+        '<body><div id="cf-error-details" class="cf-error-details-wrapper">'
+        '<h1 data-translate="block_headline">Sorry, you have been blocked</h1>'
+        '<h2 class="cf-subheadline"><span data-translate="unable_to_access">You are unable '
+        "to access</span> site.test</h2>"
+        '<p data-translate="blocked_why_detail">This website is using a security service to '
+        "protect itself from online attacks.</p>"
+        "<span>Cloudflare Ray ID: <strong>a717d6bfaa5d8dc9</strong></span></div></body></html>"
+    )
+    FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+
+    def test_the_page_of_a_block_is_a_rule_of_the_site_and_not_a_score(self):
+        """Found live: eight sites answered a browser profile with this page.
+
+        Read as a score, each got a browser sent after it, and the browser was shown
+        the same page from the same address.
+        """
+        result = diagnose(
+            status=403,
+            headers={"server": "cloudflare", "cf-ray": "a717d6bfaa5d8dc9-WAW"},
+            body=self.BLOCK_PAGE,
+            user_agent=self.FIREFOX,
+        )
+        assert result.action is Action.ROTATE
+        assert result.layer is Layer.IP_REPUTATION
+        assert "block page" in result.detail
+
+    def test_it_is_read_the_same_in_another_language(self):
+        translated = self.BLOCK_PAGE.replace("Sorry, you have been blocked", "Pardon")
+        result = diagnose(status=403, headers={"cf-ray": "abc"}, body=translated)
+        assert result.action is Action.ROTATE
+
+    def test_a_client_that_is_no_browser_is_still_told_so_first(self):
+        # A profile is what it lacks, and a new address would be sent without one too.
+        result = diagnose(
+            status=403,
+            headers={"cf-ray": "abc"},
+            body=self.BLOCK_PAGE,
+            user_agent="python-requests/2.32",
+        )
+        assert result.layer is Layer.BOT_FIGHT
+
+    def test_the_same_words_from_another_server_are_the_sites_own(self):
+        result = diagnose(status=403, headers={"server": "nginx"}, body=self.BLOCK_PAGE)
+        assert result.layer is Layer.WORKERS
+
 
 class TestUnderAttack:
     def test_a_challenged_503_is_the_site_challenging_everyone(self):
@@ -641,6 +889,89 @@ class TestTransportFailures:
             result = diagnose_transport(error, through_proxy=True)
             assert result.action is Action.ROTATE
             assert result.layer is None
+
+    class TestWhatCannotChangeIsNotAskedAgain:
+        """Found live, among sources that had stopped working.
+
+        Each of these was sent a second time for the retry and failed the same way, and
+        the reason given was the name of the exception.
+        """
+
+        ADVICE = " See https://curl.se/libcurl/c/libcurl-errors.html first for more details."
+        CERTIFICATE = (
+            "Failed to perform, curl: (60) SSL certificate problem: "
+            "unable to get local issuer certificate." + ADVICE
+        )
+        NO_SUCH_NAME = (
+            "Failed to perform, curl: (35) TLS connect error: error:10000458:SSL routines:"
+            "OPENSSL_internal:TLSV1_ALERT_UNRECOGNIZED_NAME." + ADVICE
+        )
+        RESET = (
+            "Failed to perform, curl: (92) HTTP/2 stream 1 reset by server "
+            "(error 0x1 PROTOCOL_ERROR)." + ADVICE
+        )
+
+        def test_a_certificate_that_is_not_valid(self):
+            class CertificateVerifyError(OSError):
+                pass
+
+            result = diagnose_transport(
+                CertificateVerifyError(self.CERTIFICATE), through_proxy=False
+            )
+            assert result.action is Action.REFUSE
+            assert result.layer is None
+            assert "certificate is not valid" in result.detail
+            assert "unable to get local issuer certificate" in result.detail
+
+        def test_a_server_that_has_no_site_of_the_name(self):
+            result = diagnose_transport(OSError(self.NO_SUCH_NAME), through_proxy=False)
+            assert result.action is Action.REFUSE
+            assert "no site of this name" in result.detail
+
+        def test_through_a_proxy_a_certificate_is_still_the_exits_to_answer_for(self):
+            # An exit that reads its users' traffic fails the same way.
+            result = diagnose_transport(OSError(self.CERTIFICATE), through_proxy=True)
+            assert result.action is Action.ROTATE
+            assert "SSL certificate problem" in result.detail
+
+        @pytest.mark.parametrize("through_proxy", [False, True])
+        def test_a_circle_of_redirects(self, through_proxy: bool):
+            """A site that redirects to itself was asked thirty times, then thirty more."""
+
+            class TooManyRedirects(OSError):
+                pass
+
+            error = TooManyRedirects("sent back to the same address 2 times")
+            result = diagnose_transport(error, through_proxy=through_proxy)
+            assert result.action is Action.REFUSE
+            assert result.layer is None
+            assert "circle" in result.detail
+
+        def test_a_reset_is_still_tried_again_and_says_what_curl_said(self):
+            """It was reported as "transport failure (HTTPError)" and nothing more."""
+
+            class HTTPError(OSError):
+                pass
+
+            result = diagnose_transport(HTTPError(self.RESET), through_proxy=False)
+            assert result.action is Action.RETRY
+            assert result.detail == (
+                "transport failure (HTTPError: HTTP/2 stream 1 reset by server "
+                "(error 0x1 PROTOCOL_ERROR))"
+            )
+
+        def test_the_password_of_a_proxy_is_not_repeated(self):
+            error = OSError(
+                "Failed to perform, curl: (5) Could not resolve proxy: "
+                "socks5h://user:secret@pool.test." + self.ADVICE
+            )
+            result = diagnose_transport(error, through_proxy=False)
+            assert "secret" not in result.detail
+            assert "pool.test" in result.detail
+
+        def test_an_error_of_another_client_keeps_only_its_name(self):
+            result = diagnose_transport(OSError("dns failure"), through_proxy=False)
+            assert result.detail == "transport failure (OSError)"
 
 
 def test_only_the_head_of_a_large_body_is_examined():

@@ -2,7 +2,7 @@
 
 A **tier** is one capability set: a way of getting a page that can pass some subset of the
 layers at some cost. A **capability** (`scraper.Capability`) describes a tier as
-`{name, cost, reach}` — `reach` being the layers it can pass.
+`{name, cost, reach, sidesteps}`, where `reach` is the layers it can pass.
 
 The ladder is walked on evidence, not climbed by default. `scraper.Planner` picks the
 cheapest capability whose reach covers whatever is actually binding, which is why a site
@@ -13,12 +13,18 @@ browser does not spend fifty failed requests discovering that.
 | --- | --- | --- | --- |
 | `archive` | free | everything, but stale | `ScraperConfig.archive=True` |
 | `direct` | one HTTP request | layers 2–5, 11, 12, 16 | always |
+| `named` | one HTTP request | none; goes around layer 9 | `ScraperConfig.app_name=…` |
 | `clearance` | a browser launch | adds 6, 7, 9, 10, 13 | `ScraperConfig.browser=…` |
 | `managed` | money, per request | everything reachable | `ScraperConfig.managed=…` |
 
 Costs are relative and only used for ordering; the gaps reflect real cost, so a browser
 launch is orders of magnitude above an HTTP request rather than one tick. The exact reach
 sets live in `scraper.planner.default_capabilities`.
+
+A capability can also name layers it `sidesteps`: ones it cannot pass and may not be asked
+about. Where a challenge of such a layer binds, a tier that sidesteps it is tried once if it
+costs less than the tier that passes it, and only after a tier that the layer does test has
+been asked. See [`named`](#named-a-name-of-your-own).
 
 Two things no tier claims: layers 18 and 19. A reach set that listed them would make the
 planner offer a stronger tier for something no tier can do.
@@ -55,6 +61,57 @@ already sends and may not add headers of its own. Request-specific headers you p
 `fetch` are not filtered — `Accept` for a JSON endpoint and `Referer` for a navigation are
 legitimate — but they land wherever the transport places additions, which is a bounded
 imperfection worth accepting over a navigation with no provenance.
+
+## `named`: a name of your own
+
+Off unless you set `ScraperConfig.app_name`, for example `"shelf-sync/2.1"`. It is one request
+through a plain client that imitates nothing, with that name as the whole `User-Agent`. No
+referrer, no fetch metadata, no client hints and never a clearance: those belong to a browser, and
+over a connection that is plainly Python's they are a contradiction for a site to find.
+
+It passes no layer. It is there because some sites challenge only a client that claims to be a
+browser. Anubis is the plain case: its default rule challenges a name that contains `Mozilla` and
+lets the rest by. On a site that is not known yet, the order is:
+
+1. The browser profile. Over six rounds of 228 live sites it was served by 0.4 to 3.4 operators
+   in a hundred more than a name alone, and at five of the largest sites a name was served only
+   about half the time from a data centre.
+2. If the profile gets a challenge page (layer 9), the same page once under your name. The name
+   was served at 4 of the 35 operators that had challenged the profile: two of them run Anubis,
+   one is behind Cloudflare and one is a blog host reached through Tor.
+3. Whatever the name gets other than the page, the browser, as before. That one request is not
+   counted against `max_attempts`.
+
+After a plain `403` the name is not tried. It was served at none of 26 operators there, which
+a test cannot tell apart from 4 of 35, so the rule is one of cost and not a finding. Nor is it
+tried for Turnstile, which sits inside a page that has already been served.
+
+**A site that served the name is remembered**, and asked under the name first from then on.
+There a `404`, a rate limit or a server error is the answer to the request, as it would be
+for the profile. If the site refuses or challenges the name, the profile is asked next and
+the browser after it, and a site that then serves the profile is forgotten as one for the name.
+
+**What it sends and what it does not:**
+
+- Only a `GET` or a `HEAD`. A form is never sent a second time under another client.
+- No cookie that a site set for the profile, and never a clearance: `set_cookie("cf_clearance", value)`
+  goes to the profile alone.
+- The `Accept` that `get_soup` and `get_image` add is a browser's, so it is left out. A header
+  you pass yourself is kept.
+- It leaves by the proxy of the request, and otherwise by `HTTP_PROXY` and `HTTPS_PROXY`. The
+  proxy that the operating system is set to is not used, since the profile does not use it either.
+
+`ScraperConfig.named_transport` hands in the client to use. If you pass a transport of your
+own to `Scraper(transport=...)` and no `named_transport`, there is no `named` tier, and a
+warning says so: the library would otherwise open a connection that your transport knows
+nothing about.
+
+Choose a name of your own. The figures above are for names that were on no list, and a name is
+one string to refuse: one that many unwelcome clients send can be listed at any time. `app_name`
+is rejected if it claims to be a browser (`Mozilla`, or a token such as `Chrome/126`) or a crawler
+that sites check by address (`Googlebot`), if it is longer than 256 characters, or if it is not
+printable ASCII. A warning is logged if it holds a text that sites challenge by itself, such as
+`crawler`, `curl/` or `python-requests`.
 
 ## `clearance` — solve once, reuse many
 
@@ -389,6 +446,11 @@ could. Two claims are enforced rather than trusted: naming one of layers 2–5 n
 (`layers.expand`, because one impersonating client answers all of them), and naming layer 18
 or 19 raises `ConfigError` — those read a secret, and a rung offering one would be offered for
 something no rung can do.
+
+Two more attributes exist for a tier that does not say it is a browser, which is what `named`
+is. `sidesteps` holds the layers it cannot pass and is not asked about, and layers 18 and 19
+are refused there as well. `claims_browser = False` keeps the referrer, the fetch metadata and
+the profile's cookies out of its calls. Leave both alone for a tier that imitates a browser.
 
 Two rules:
 

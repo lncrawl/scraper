@@ -37,6 +37,9 @@ class _Site(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
 
+    loops = 0
+    """Requests that reached ``/loop``, over every server of this kind."""
+
     def _reply(self, status: int, body: bytes, extra: Tuple[Tuple[str, str], ...] = ()) -> None:
         self.send_response(status)
         self.send_header("content-length", str(len(body)))
@@ -53,7 +56,11 @@ class _Site(BaseHTTPRequestHandler):
         if parts.path == "/to":
             self._reply(int(query["s"][0]), b"", (("location", query["u"][0]),))
         elif parts.path == "/loop":
+            _Site.loops += 1
             self._reply(302, b"", (("location", "/loop"),))
+        elif parts.path == "/chain":
+            step = int(query.get("n", ["0"])[0]) + 1
+            self._reply(302, b"", (("location", f"/chain?n={step}"),))
         elif parts.path == "/set-and-go":
             extra = (("set-cookie", "tracker=1; Path=/"), ("location", "/seen"))
             self._reply(302, b"", extra)
@@ -170,10 +177,22 @@ class TestARedirectIsFollowedInTheOpen:
         finally:
             made.close()
 
-    def test_a_loop_ends(self, transport: Transport, sites: Tuple[str, str]):
+    def test_a_chain_that_never_arrives_ends(self, transport: Transport, sites: Tuple[str, str]):
         here, _ = sites
         with pytest.raises(requests.TooManyRedirects, match=str(MAX_REDIRECTS)):
+            transport.send("GET", f"{here}/chain")
+
+    def test_a_circle_ends_at_its_second_turn(self, transport: Transport, sites: Tuple[str, str]):
+        """Found live: a site that redirects to itself was asked thirty-one times in a second.
+
+        The second arrival is still made, since a site may set a cookie and send the
+        visitor back to where they were. A third is not.
+        """
+        here, _ = sites
+        before = _Site.loops
+        with pytest.raises(requests.TooManyRedirects, match="same address"):
             transport.send("GET", f"{here}/loop")
+        assert _Site.loops - before == 2
 
     def test_it_is_left_alone_when_the_caller_says_so(
         self, transport: Transport, sites: Tuple[str, str]

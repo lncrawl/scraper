@@ -16,6 +16,7 @@ because they are the two that add reach rather than adjust it.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,7 +26,7 @@ import requests
 
 from .botauth import BotAuthConfig
 from .browser import BrowserSolver
-from .diagnosis import Diagnosis
+from .diagnosis import Diagnosis, claimed_identity, listed_word
 from .exits import ExitSpec
 from .pacing import PacingPolicy
 from .tiers.managed import Provider
@@ -33,6 +34,8 @@ from .transport import DEFAULT_MAX_RESPONSE_BYTES, Transport
 
 if TYPE_CHECKING:
     from .tiers import Tier
+
+logger = logging.getLogger(__name__)
 
 APP_DIR_NAME = "lncrawl-scraper"
 
@@ -75,6 +78,45 @@ def default_data_dir() -> Path:
     return Path(base).expanduser() / APP_DIR_NAME
 
 
+MAX_NAME_LENGTH = 256
+"""Longer than any name of a program, and far short of what a server refuses as a header."""
+
+
+def checked_name(name: object, *, warn: bool = True) -> str:
+    """*name* as it will be sent, or a ``ValueError`` saying why it cannot be.
+
+    A name that says it is a browser is refused, not warned about, wherever in it the
+    claim stands. It would go out over a connection that is plainly a library's, which is
+    the contradiction the profile exists to avoid, and Anubis challenges a name for the
+    word ``Mozilla`` alone, which is the check this name is sent to go around. The name of
+    a crawler that sites verify by its address is refused for the same reason: it is
+    somebody else's, and the address shows it.
+    """
+    if name is None:
+        return ""
+    if not isinstance(name, str):
+        raise ValueError(f"app_name must be text, not {type(name).__name__}")
+    name = name.strip()
+    if not name:
+        return ""
+    if not name.isascii() or not name.isprintable():
+        raise ValueError(f"app_name must be plain printable text, not {name!r}")
+    if len(name) > MAX_NAME_LENGTH:
+        raise ValueError(f"app_name is {len(name)} characters long; keep it to {MAX_NAME_LENGTH}")
+    claimed = claimed_identity(name)
+    if claimed:
+        raise ValueError(
+            f"app_name is a name of your own. One that holds {claimed!r} claims to be a "
+            "browser or a crawler that sites check by address, and this client is neither"
+        )
+    word = listed_word(name)
+    if word and warn:
+        logger.warning(
+            "app_name %r contains %r, which some sites challenge for the word alone", name, word
+        )
+    return name
+
+
 @dataclass
 class ScraperConfig:
     """Everything a :class:`~scraper.Scraper` needs.
@@ -110,6 +152,26 @@ class ScraperConfig:
             counted after decompression. A larger one raises
             :class:`~scraper.ResponseTooLarge` and nothing is left on disk. ``0`` writes
             whatever arrives.
+        app_name: A name of your own for the scraper, such as ``"shelf-sync/2.1"``, sent
+            as the whole ``User-Agent`` of one extra kind of request. Empty by default,
+            and then no such request is made. The first request to a site that is not
+            known yet is the browser profile's. Where that one is challenged, the same
+            page is asked for once under this name, by a client that imitates nothing,
+            before a browser is started: some sites challenge only what claims to be a
+            browser. A site that served the name is asked under it first from then on,
+            for as long as it does. Only a ``GET`` or a ``HEAD`` is sent this way, and
+            the cookies a site set for the profile do not go with it, so a page behind a
+            sign-in comes back as a visitor sees it. Choose a name of your own. The
+            measurement behind this used names that were on no list, and a name is a
+            single string to refuse. A name that holds ``Mozilla``, a browser's product
+            token or the name of a crawler that sites verify is rejected, as is one that
+            is not plain ASCII or longer than 256 characters. One that holds a text
+            sites challenge by itself, such as ``crawler`` or ``python-requests``, is
+            warned about.
+        named_transport: The client the name is sent by, in place of the plain one that
+            is built. With *transport* injected and this left empty, no request is made
+            under the name: a client built here would reach the network behind the back
+            of the one that was handed in.
         exits: Configured addresses, best kind first after sorting. The single most
             consequential setting: reputation is not something a client emits, so
             no amount of transport fidelity substitutes for a better address.
@@ -166,6 +228,8 @@ class ScraperConfig:
     public_only: bool = False
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
     max_download_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES
+    app_name: str = ""
+    named_transport: Optional[Transport] = None
 
     # -- addresses -------------------------------------------------------------------
     exits: List[ExitSpec] = field(default_factory=list)
@@ -213,6 +277,7 @@ class ScraperConfig:
             raise ValueError(f"on_decoy must be warn, raise or ignore, not {self.on_decoy!r}")
         if self.data_dir is not None:
             self.data_dir = Path(self.data_dir).expanduser()
+        self.app_name = checked_name(self.app_name)
 
     @property
     def state_dir(self) -> Optional[Path]:

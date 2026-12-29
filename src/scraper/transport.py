@@ -31,12 +31,14 @@ Python's header order.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import socket
 import threading
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple, Type
 from urllib.parse import urldefrag, urljoin, urlsplit
+from urllib.request import getproxies_environment
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -276,6 +278,27 @@ def redirect_step(
     return verb, target, following
 
 
+_SAME_ADDRESS = 2
+"""How often one chain of redirects may arrive at the same address with the same method.
+
+Twice, because a site that sets a cookie and sends the visitor back to where they were is
+ordinary, and the second arrival is the one that is served. A third is a circle. Found
+live: a site answering every request with a redirect to itself was asked thirty-one times
+within a second before the count of redirects ended it."""
+
+
+def _arrive(arrivals: Dict[Tuple[str, str], int], method: str, url: str) -> None:
+    """Count a request about to be made to *url*, and refuse to go round a circle.
+
+    Raises:
+        requests.TooManyRedirects: The chain has been here before, more than once.
+    """
+    key = (method.upper(), url)
+    arrivals[key] = arrivals.get(key, 0) + 1
+    if arrivals[key] > _SAME_ADDRESS:
+        raise requests.TooManyRedirects(f"sent back to the same address {arrivals[key] - 1} times")
+
+
 def _proxied(url: str, kwargs: Mapping[str, Any]) -> bool:
     """Whether a request to *url* leaves through a proxy the caller named."""
     proxies = kwargs.get("proxies")
@@ -317,7 +340,9 @@ class Transport:
 
     def send(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         follow = kwargs.pop("allow_redirects", True)
+        arrivals: Dict[Tuple[str, str], int] = {}
         for _ in range(MAX_REDIRECTS + 1):
+            _arrive(arrivals, method, url)
             response = self._send_once(method, url, kwargs, self._admit(url, kwargs))
             step = redirect_step(method, url, response, kwargs) if follow else None
             if step is None:
@@ -330,7 +355,9 @@ class Transport:
         self, method: str, url: str, **kwargs: Any
     ) -> Iterator[Tuple[requests.Response, Iterator[bytes]]]:
         follow = kwargs.pop("allow_redirects", True)
+        arrivals: Dict[Tuple[str, str], int] = {}
         for _ in range(MAX_REDIRECTS + 1):
+            _arrive(arrivals, method, url)
             with self._stream_once(method, url, kwargs, self._admit(url, kwargs)) as pair:
                 step = redirect_step(method, url, pair[0], kwargs) if follow else None
                 if step is None:
@@ -635,10 +662,19 @@ class ImpersonateTransport(Transport):
 class PlainTransport(Transport):
     """An ordinary :mod:`requests` transport.
 
-    Provided for unprotected hosts, localhost, and tests. It is not a fallback for
-    a protected site: it names itself ``python-requests``, its ClientHello reads as
+    Provided for unprotected hosts, localhost, and tests. By itself it is not a fallback
+    for a protected site: it names itself ``python-requests``, its ClientHello reads as
     Python and it speaks HTTP/1.1. Of 207 live sites, 125 served a client like this one
-    and 165 served a browser profile.
+    and 165 served a browser profile. The ``named`` tier sends its one request through
+    one of these, under the caller's own name.
+
+    Args:
+        system_proxies: Whether a request with no proxy of its own may take one from the
+            operating system's settings, as :mod:`requests` does. Without it only the
+            proxy variables of the environment count, which is what curl reads. For a
+            client that has to leave by the same address as an impersonating one: with a
+            proxy in the Windows or macOS settings the two would otherwise part ways.
+            A ``.netrc`` is not read then either.
     """
 
     name = "plain"
@@ -649,9 +685,18 @@ class PlainTransport(Transport):
         verify: bool = True,
         public_only: bool = False,
         max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        system_proxies: bool = True,
     ) -> None:
         self._session = requests.Session()
-        self._verify = verify
+        self._verify: Any = verify
+        self._system_proxies = system_proxies
+        if not system_proxies:
+            self._session.trust_env = False
+            if verify:
+                # What requests would have read from the environment itself.
+                self._verify = (
+                    os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE") or True
+                )
         self.public_only = public_only
         self.max_response_bytes = max(0, max_response_bytes)
         if public_only:
@@ -667,17 +712,21 @@ class PlainTransport(Transport):
             require_public(url, resolve=False)
         return []
 
-    def _prepared(self, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
+    def _prepared(self, url: str, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         call = self._call_kwargs(kwargs)
         call.setdefault("verify", self._verify)
         call["allow_redirects"] = False
         call["stream"] = True
+        if not self._system_proxies and not call.get("proxies"):
+            found = _environment_proxies(url)
+            if found:
+                call["proxies"] = found
         return call
 
     def _send_once(
         self, method: str, url: str, kwargs: Mapping[str, Any], addresses: List[str]
     ) -> requests.Response:
-        response = self._session.request(method, url, **self._prepared(kwargs))
+        response = self._session.request(method, url, **self._prepared(url, kwargs))
         limit = self.max_response_bytes
         body = bytearray()
         try:
@@ -695,7 +744,7 @@ class PlainTransport(Transport):
     def _stream_once(
         self, method: str, url: str, kwargs: Mapping[str, Any], addresses: List[str]
     ) -> Iterator[Tuple[requests.Response, Iterator[bytes]]]:
-        response = self._session.request(method, url, **self._prepared(kwargs))
+        response = self._session.request(method, url, **self._prepared(url, kwargs))
         try:
             yield response, response.iter_content(chunk_size=64 * 1024)
         finally:
@@ -714,10 +763,30 @@ class PlainTransport(Transport):
             return
         for stored in list(self._session.cookies.list_domains()):
             if _cookie_reaches(stored, domain):
-                self._session.cookies.clear(stored)
+                try:
+                    self._session.cookies.clear(stored)
+                except KeyError:
+                    # Another request of the same origin cleared it between the listing
+                    # and here. Gone is what was wanted.
+                    pass
 
     def close(self) -> None:
         self._session.close()
+
+
+def _environment_proxies(url: str) -> Dict[str, str]:
+    """The proxy that the environment's variables name for *url*, the way curl reads them.
+
+    ``http_proxy``, ``https_proxy`` and ``all_proxy``, in either case, and none of them
+    for a host that ``no_proxy`` lists. Not the settings of the operating system.
+    """
+    found = getproxies_environment()
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    for listed in found.get("no", "").split(","):
+        listed = listed.strip().lower().lstrip(".")
+        if listed and (listed == "*" or host == listed or host.endswith("." + listed)):
+            return {}
+    return {scheme: proxy for scheme, proxy in found.items() if scheme != "no"}
 
 
 def _cookie_reaches(cookie_domain: str, host: str) -> bool:

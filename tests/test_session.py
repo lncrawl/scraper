@@ -49,6 +49,13 @@ from .conftest import (
 PAGE = "<html><body><h1>Chapter One</h1><a href='/next'>next</a></body></html>"
 URL = "https://example.com/novel/chapter-1"
 
+SITE_WORDS = " ".join(
+    "word" + "".join("abcdefghij"[int(digit)] for digit in str(index)) for index in range(1100)
+)
+"""As many different words as the topic guard asks for before it judges a page.
+
+All letters, since its tokeniser drops digits."""
+
 
 class RecordingSolver(BrowserSolver):
     """A solver that never launches anything and counts how often it was asked."""
@@ -165,6 +172,91 @@ class TestAJavaScriptRedirect:
                 scraper.get(URL)
         assert "redirect" in str(caught.value).lower()
         assert len(forever.urls) <= 5
+
+    def test_a_circle_says_what_it_was_and_what_would_run_it(self):
+        forever = FakeTransport(handler=lambda m, u, k: make_response(body=self.STUB, url=u))
+        with scraper_for(forever) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.BROWSER_JS
+        assert "3 JavaScript redirects without a page" in str(caught.value)
+        assert "Configure a browser solver" in str(caught.value)
+
+    def test_a_circle_goes_to_the_browser_where_there_is_one(self):
+        """Found live: it ended the retrieval in two seconds with a browser configured.
+
+        The redirects are followed as written, so what they lack is whatever the script
+        does besides, and that is a browser's to run.
+        """
+
+        def handler(method: str, url: str, kwargs: Any) -> Any:
+            if "cf_clearance" in (kwargs.get("cookies") or {}):
+                return make_response(body=PAGE, url=url)
+            return make_response(body=self.STUB, url=url)
+
+        transport = FakeTransport(handler=handler)
+        solver = RecordingSolver()
+        with scraper_for(transport, browser=solver) as scraper:
+            assert "Chapter One" in scraper.get(URL).text
+            assert scraper.knows(URL).tier == "clearance"
+        # Sent to the address that was asked for, not to where the scripts had led.
+        assert [call["url"] for call in solver.calls] == [URL]
+        assert transport.urls[-1] == URL
+
+    def test_a_circle_on_another_site_is_not_given_a_browser(self):
+        away = self.STUB.replace("example.com", "elsewhere.test")
+        forever = FakeTransport(handler=lambda m, u, k: make_response(body=away, url=u))
+        solver = RecordingSolver()
+        with scraper_for(forever, browser=solver) as scraper:
+            with pytest.raises(Blocked) as caught:
+                scraper.get(URL)
+        assert "redirects without a page" in str(caught.value)
+        assert solver.calls == []
+
+
+class TestAPageThatIsOnlyAScript:
+    """Found live: a ``200`` of a few hundred bytes that sets a cookie by script and reloads.
+
+    It was handed to the caller as the chapter that had been asked for.
+    """
+
+    GATE = (
+        "<!DOCTYPE html><html><head><title>Loading...</title></head><body><script>"
+        '(function(){var s=(1449873).toString(36);document.cookie="__cn_v=192.0.2.7_"+s+";'
+        ' path=/";if(document.cookie.indexOf("__cn_v=")!==-1){location.reload();}})();'
+        "</script></body></html>"
+    )
+
+    def _gated(self) -> FakeTransport:
+        def handler(method: str, url: str, kwargs: Any) -> Any:
+            if "cf_clearance" in (kwargs.get("cookies") or {}):
+                return make_response(body=PAGE, url=url)
+            return make_response(body=self.GATE, url=url)
+
+        return FakeTransport(handler=handler)
+
+    def test_without_a_browser_it_is_not_returned_as_the_page(self):
+        with scraper_for(self._gated()) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.BROWSER_JS
+        assert "sets a cookie by script" in str(caught.value)
+
+    def test_a_browser_is_sent_and_the_page_comes_back(self):
+        transport = self._gated()
+        solver = RecordingSolver()
+        with scraper_for(transport, browser=solver) as scraper:
+            assert "Chapter One" in scraper.get(URL).text
+            assert scraper.knows(URL).tier == "clearance"
+        assert len(solver.calls) == 1
+
+    def test_a_file_that_is_only_a_script_is_still_a_file(self):
+        script = '<script src="/js/x.js"></script>'
+        transport = FakeTransport(
+            [make_response(body=script, url=URL, headers={"content-type": "text/javascript"})]
+        )
+        with scraper_for(transport) as scraper:
+            assert scraper.get(URL, navigation=False).text == script
 
 
 class TestTheEasyPath:
@@ -715,7 +807,7 @@ class TestDecoyContent:
         # out rather than on demand.
         on_topic = (
             "<html><body>chapter translation novel protagonist cultivation sect "
-            "elder disciple sword qi realm</body></html>"
+            "elder disciple sword qi realm " + SITE_WORDS + "</body></html>"
         )
         off_topic = (
             "<html><body>quarterly amortisation schedules reconciled against "
@@ -1237,7 +1329,7 @@ class TestDownloading:
 class TestTheTopicGuardInTheLoop:
     ON_TOPIC = (
         "<html><body>chapter translation novel protagonist cultivation sect "
-        "elder disciple sword qi realm</body></html>"
+        "elder disciple sword qi realm " + SITE_WORDS + "</body></html>"
     )
     OFF_TOPIC = (
         "<html><body>quarterly amortisation schedules reconciled against "
@@ -1446,7 +1538,7 @@ class TestWiringFaults:
     def test_a_decoy_can_be_recorded_without_warning_or_raising(self, caplog):
         on_topic = (
             "<html><body>chapter translation novel protagonist cultivation sect "
-            "elder disciple sword qi realm</body></html>"
+            "elder disciple sword qi realm " + SITE_WORDS + "</body></html>"
         )
         off_topic = (
             "<html><body>quarterly amortisation schedules reconciled against "
@@ -2030,7 +2122,7 @@ class TestRenderingWhatHttpCannotReach:
         # exactly what a render would otherwise smuggle past the guard.
         on_topic = (
             "<html><body>chapter translation novel protagonist cultivation sect "
-            "elder disciple sword qi realm</body></html>"
+            "elder disciple sword qi realm " + SITE_WORDS + "</body></html>"
         )
         off_topic = (
             "<html><body>quarterly amortisation schedules reconciled against "

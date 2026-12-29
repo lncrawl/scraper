@@ -1,6 +1,6 @@
 # By hand, without this library
 
-The library does all of this for you. This page is for a script that does not use it, and for
+The library does steps 2 and 4 to 6 for you. This page is for a script that does not use it, and for
 anyone who wants to see how little is needed for most sites. The reasons are in the
 [white paper](https://lncrawl.github.io/scraper/whitepaper/Cloudflare_Bypass.pdf).
 
@@ -9,14 +9,16 @@ Try these in order, and stop at the first one that works:
 1. An official API, a feed or an export.
 2. The copy in the Wayback Machine, if an older one is good enough.
 3. The JSON that the page loads its content from.
-4. A plain HTTP client with a name of its own.
-5. After a challenge, a client that imitates a browser in full, once.
-6. If the challenge is still there, a real browser, once, and a plain client with its cookies after that.
-7. Permission from the site, or leave it alone. After a `403` without a challenge, go here at once.
+4. A client that imitates a current browser in full.
+5. After a challenge, a plain HTTP client with a name of its own and nothing else, once.
+6. If the challenge is still there, a real browser, once, and the client of step 4 with its cookies after that.
+7. Permission from the site, or leave it alone. After a `403` without a challenge, from the last address you have, go here at once.
 
-Start from your own home or office connection if you have one. In our tests one request from there, with a name of
-its own, was served by more sites than sixteen different clients were from a data centre. If your program has to run
-on a server, ask once more from home after a refusal. The other way round it does not help.
+Start from your own home connection if you have one. In our tests one request from there was served by more
+operators than sixteen different clients were from a data centre. If your program has to run on a server, take
+steps 4 and 5 there, and at a site that still turns you away take them once more from home, or through Tor if you
+have no such connection. That raised the operators served from 74 or 75 in a hundred to 81 or 82 from home, and
+to 80 through Tor. From home to Tor it gains next to nothing.
 
 ## From the archive
 
@@ -53,29 +55,11 @@ network panel, and ask for that address yourself. It survives a redesign of the 
 It is not exempt from protection. A challenge can answer any request, and it is always
 `text/html`, so check the content type before you parse the reply.
 
-## With a name of your own
-
-Give your program a name. The default name of an HTTP library is what most of the sites in our
-tests refused, and a name like this one was served about as often as a full imitation of a
-browser:
-
-```python
-import requests
-
-s = requests.Session()
-s.headers["User-Agent"] = "my-app/1.0 (+https://example.org/my-app)"
-r = s.get(url, timeout=30)
-```
-
-Do not add a library's name to it. Do not borrow a browser's name or headers either, unless you
-also connect like that browser: this did worse than an honest name in every round of the test.
-
 ## As a browser
 
-Where a name of your own is answered with a challenge, imitate a browser completely. After a plain `403` this
-almost never helped in our tests (1 of 75). Use one session, one address
-and one current profile, and leave the headers to the profile. Add a proxy only when something
-shows that the address is what is refused.
+Imitate a browser completely, or not at all. Use one session, one address and one current
+profile, and leave the headers to the profile. Add a proxy only when something shows that the
+address is what is refused.
 
 ```python
 from curl_cffi import requests
@@ -90,10 +74,42 @@ if r.headers.get("cf-mitigated") == "challenge":
 Write `"chrome"` and not `"chrome120"`. The plain name follows the newest profile in the installed
 version, as long as you keep the package up to date.
 
+## With a name of your own
+
+Some sites challenge only a client that says it is a browser. So after a challenge, ask once more
+with a plain client and a name that is yours:
+
+```python
+import requests
+
+s = requests.Session()
+s.headers["User-Agent"] = "shelf-sync/2.1"  # make up your own
+r = s.get(url, timeout=30)
+```
+
+In our tests this was served at 4 of the 35 operators that had challenged the profile, and at none
+of 26 after a plain `403`. The two counts are too small to tell apart by a test, so asking only
+after a challenge saves requests and is not a proven rule. As a first request it was served by
+slightly fewer operators than the profile, and at five of the largest sites the answer to a name
+changed from one run to the next when it came from a data centre.
+
+Three things about the name:
+
+- Make it up. Our figures are for names that were on no list: `my-app/1.0`, which is the example
+  in Cloudflare's own documentation, and a made-up one that was treated the same way. A name is
+  one string for a site to refuse, and one that many unwelcome clients send can be listed the
+  day after it works.
+- Do not add a library's name to it, or a text such as `crawler` or `curl/`. Sites refuse those for
+  the text alone. The word `bot` made no difference.
+- Do not add a browser's name or headers to it. Over a connection that is not a browser's they
+  contradict it: nine operators served a plain name and not the half imitation, and one or two did
+  the reverse. That is few operators, so take it as a hint.
+
 ## After a challenge
 
-A browser can clear a challenge once, and the client above can go on from there with the cookies
-that the browser got. The clearance belongs to the address, the `User-Agent` and the TLS profile
+A browser can clear a challenge once, and the client that imitates it, from [As a browser](#as-a-browser),
+can go on from there with the cookies that the browser got. The client with a name of your own cannot:
+the cookies belong to the browser. The clearance belongs to the address, the `User-Agent` and the TLS profile
 together, so none of them may change. Throw it away as soon as the site refuses it, whatever date
 its cookie carries.
 
@@ -103,7 +119,7 @@ its cookie carries.
 
 | Reply | Meaning | First thing to do |
 | --- | --- | --- |
-| Header `cf-mitigated` | A challenge page | Try a name of your own, then a current profile, then a browser |
+| Header `cf-mitigated` | A challenge page | Ask once under a name of your own, then use a browser |
 | `200` with a very small body, or another title | A challenge, a parked domain, or a site that has changed hands | Look at it before you parse it |
 | `403` without a code or challenge | The address, or a rule of the operator | From a server, ask once from home. Then ask the operator, or stop |
 | `403` with `Accept-Signature` | [Signed requests](web-bot-auth.md) only | Register, or stop |
@@ -121,7 +137,7 @@ have been fine, with its clearance and its history.
 
 - **Solving the challenge in Python.** Libraries like the old `cloudscraper` cannot produce what
   the challenge measures in a browser.
-- **Asking again at once.** Of 136 refusals, 2 were gone when the same client asked a second time.
+- **Asking again at once.** Of 153 sites that had turned the profile away, 2 served it when it asked a second time.
 - **An old profile.** A copy of a browser that nobody runs any more stands out by itself.
 - **Random ciphers or headers.** They match no browser, and they break the clearance.
 - **A new proxy every few requests.** The same: the clearance and the history go with the address.

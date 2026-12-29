@@ -563,3 +563,30 @@ class TestRetriesBackOff:
             Context(tier="direct", attempt=3),
         )
         assert decision.wait == 0.5
+
+
+class TestWhatTheStopSays:
+    def test_the_strongest_tier_is_the_strongest_that_is_configured(self):
+        """Found live: with a browser set up, the stop said "direct is the strongest".
+
+        It read as though the browser had not been seen. The browser was there, and
+        does nothing for a refusal by the site's own code.
+        """
+        with_browser = Planner(default_capabilities(browser=True))
+        refused = Diagnosis(Action.ESCALATE, Layer.WORKERS, "forbidden by the origin")
+        decision = with_browser.react(refused, Context(tier="direct"))
+        assert decision.move is Move.STOP
+        assert "clearance is the strongest" in decision.reason
+
+    def test_a_page_that_wants_a_script_run_says_what_the_page_did(self):
+        # The name of the layer does not, and the remedy rests on it.
+        gate = Diagnosis(Action.SOLVE, Layer.BROWSER_JS, "the page is nothing but a script")
+        decision = direct_only().react(gate, Context(tier="direct"))
+        assert decision.move is Move.STOP
+        assert "Configure a browser solver" in decision.reason
+        assert "the page is nothing but a script" in decision.reason
+
+    def test_with_a_browser_such_a_page_is_given_to_it(self):
+        gate = Diagnosis(Action.SOLVE, Layer.BROWSER_JS, "the page is nothing but a script")
+        decision = Planner(default_capabilities(browser=True)).react(gate, Context(tier="direct"))
+        assert (decision.move, decision.tier) == (Move.ESCALATE, "clearance")

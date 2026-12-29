@@ -32,9 +32,22 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-from .browser import CLEARANCE_FALLBACK_TTL, BrowserSolver, SolveResult, profile_dir_for
-from .config import ScraperConfig
-from .diagnosis import Action, Diagnosis, diagnose, diagnose_transport
+from .browser import (
+    CLEARANCE_FALLBACK_TTL,
+    BrowserSolver,
+    SolveResult,
+    passes,
+    profile_dir_for,
+)
+from .config import ScraperConfig, checked_name
+from .diagnosis import (
+    Action,
+    Diagnosis,
+    detoured,
+    diagnose,
+    diagnose_transport,
+    redirect_circle,
+)
 from .exceptions import (
     Aborted,
     Blocked,
@@ -57,10 +70,12 @@ from .pacing import needs_warmup, warmup_url
 from .planner import Attempt, Context, Decision, Move, Planner, default_capabilities
 from .soup import PageSoup
 from .state import SharedState
-from .tiers import ArchiveTier, Call, ClearanceTier, DirectTier, ManagedTier, Tier
+from .tiers import ArchiveTier, Call, ClearanceTier, DirectTier, ManagedTier, NamedTier, Tier
+from .tiers.base import IMAGE_ACCEPT, PAGE_ACCEPT
 from .transport import (
     TRANSPORT_ERRORS,
     ImpersonateTransport,
+    PlainTransport,
     Transport,
     encode_multipart,
     portable_headers,
@@ -141,6 +156,10 @@ class Scraper:
         # Cookies the caller installed, by (domain, name). Kept apart from the jar so
         # they can be put back when a rotation empties it of what the site set.
         self._own_cookies: Dict[Tuple[str, str], str] = {}
+        # Every client with a cookie jar: the profile's, and the named one's when there
+        # is one. A site's cookies stay in the jar they were set in. The caller's go
+        # into each, since a login names an account whichever client presents it.
+        self._jars: List[Transport] = [self.transport]
         # Per-origin state is shared when the caller says so, because it describes
         # the site rather than this object. See scraper.state.
         self.state = state or SharedState.create(self.config)
@@ -153,6 +172,8 @@ class Scraper:
         self._tiers: Dict[str, Tier] = self._build_tiers()
         archive, browser, managed = self.config.capabilities_enabled()
         capabilities = default_capabilities(archive=archive, browser=browser, managed=managed)
+        if NamedTier.name in self._tiers:
+            capabilities.append(self._tiers[NamedTier.name].capability())
         capabilities += [tier.capability() for tier in self.config.tiers]
         self.planner = Planner(
             capabilities,
@@ -178,6 +199,29 @@ class Scraper:
             owns_transport=self.config.transport is None,
         )
         tiers: Dict[str, Tier] = {direct.name: direct}
+        # Checked again: the configuration is an object anybody can assign to after it
+        # was built, and the check there only runs once.
+        app_name = checked_name(self.config.app_name, warn=False)
+        plain = self.config.named_transport
+        if app_name and plain is None:
+            if self.config.transport is None:
+                plain = PlainTransport(
+                    verify=self.config.verify_tls,
+                    public_only=self.config.public_only,
+                    max_response_bytes=self.config.max_response_bytes,
+                    # So that it leaves the way the profile's client does. See there.
+                    system_proxies=False,
+                )
+            else:
+                # A client built here would reach the network on its own, past a
+                # transport that was handed in to replay, to tunnel or to test.
+                logger.warning(
+                    "app_name is set and a transport was injected: no request is made "
+                    "under the name unless named_transport is given as well"
+                )
+        if app_name and plain is not None:
+            self._jars.append(plain)
+            tiers[NamedTier.name] = NamedTier(app_name, plain, botauth=self.config.botauth)
         if self.config.archive:
             tiers["archive"] = ArchiveTier(self.transport, max_age=self.config.archive_max_age)
         solver: Optional[BrowserSolver] = self.config.browser
@@ -255,10 +299,16 @@ class Scraper:
             exit_reach=self.exits.reach(key),
         )
         attempt = Attempt(tier=start.name)
+        began_around = profile.binding
+        if began_around is not None and self.planner.goes_around(start.name, began_around):
+            attempt.begin_around(began_around)
+        else:
+            began_around = None
         target = url
         hops = 0
         away = False
         address_let_in = False
+        detour_closed = False
 
         while True:
             tier = self._tier(attempt.tier)
@@ -276,10 +326,12 @@ class Scraper:
                 options=options,
                 signal=abort,
                 away=away,
+                as_browser=tier.claims_browser,
             )
 
             response: Optional[requests.Response] = None
             solve_failed = False
+            asked = True
             try:
                 response, diagnosis = self._attempt(tier, call, key, stream_to, abort)
             except Aborted:
@@ -289,6 +341,7 @@ class Scraper:
                 # is attributed to a layer and nothing is written to memory.
                 diagnosis = Diagnosis(Action.ESCALATE, profile.binding, exc.detail)
                 solve_failed = isinstance(exc, SolveRefused)
+                asked = False
             except PageNotLoaded as exc:
                 # The same evidence about an exit as a request that died in it. With no
                 # proxy there is no exit to blame, and starting the browser again on the
@@ -298,6 +351,20 @@ class Scraper:
                 diagnosis = diagnose_transport(exc, through_proxy=True)
             except TRANSPORT_ERRORS as exc:
                 diagnosis = diagnose_transport(exc, through_proxy=call.through_proxy)
+
+            if attempt.around is not None:
+                read = detoured(
+                    diagnosis,
+                    attempt.around,
+                    status=response.status_code if response is not None else 0,
+                    tier=attempt.tier,
+                    challenged=not attempt.remembered,
+                    asked=asked,
+                )
+                if read is not diagnosis and asked and attempt.remembered:
+                    # The site turned away the client that memory said it serves.
+                    detour_closed = True
+                diagnosis = read
 
             with self._lock:
                 self._identities[key] = call.identity
@@ -320,31 +387,54 @@ class Scraper:
             if decision.move is Move.PROCEED:
                 assert response is not None
                 reached_by = attempt.tier
-                if address_let_in:
+                if address_let_in and attempt.around is None:
                     # The browser passed the check for the address, so no request from it needs
                     # one now. Remembered as a site that does, it would be given another browser
                     # as soon as this solve counts as old, on an address that is still let in.
+                    # Not where the page came from a client that went around the check: no
+                    # browser passed anything then, and the address is let in by nobody.
                     self.memory.forget_binding(url)
                     reached_by = DirectTier.name
+                elif began_around is not None and self.planner.bound_by(
+                    attempt.tier, began_around, self.exits.reach(key)
+                ):
+                    # Begun at the client that goes around a check, and served to one the
+                    # check would have stopped. Kept as it is, memory would say that this
+                    # tier works and that the check binds, and the next page would start
+                    # at a browser.
+                    if navigation and detour_closed and response.status_code < 400:
+                        # The site turned that client away and let the profile in: it has
+                        # stopped challenging pages.
+                        self.memory.forget_binding(url)
+                    else:
+                        # A file, or a request the other client does not make. It says
+                        # nothing about the pages.
+                        reached_by = start.name
                 return self._accept(
                     url, key, profile, response, tier=reached_by, navigation=navigation
                 )
+
+            if decision.move is Move.FOLLOW and hops >= _MAX_JS_HOPS:
+                # A circle. What the scripts do besides redirecting is a browser's to
+                # run, so it goes to the planner as a page that wants one, from the
+                # address that was asked for. Not where the chain has left the site:
+                # a browser sent after that would be solving somebody else's page.
+                diagnosis = redirect_circle(_MAX_JS_HOPS)
+                if away:
+                    raise self._stop(
+                        url,
+                        Decision(Move.STOP, layer=diagnosis.layer, reason=diagnosis.detail),
+                        attempt,
+                    )
+                decision = self.planner.react(diagnosis, context)
+                attempt.note(decision)
+                target, hops = url, 0
 
             if decision.move is Move.FOLLOW:
                 # A JavaScript-expressed redirect. Followed here rather than by the
                 # transport because the destination comes out of the body, and the
                 # transport is not given HTML to read.
                 hops += 1
-                if hops > _MAX_JS_HOPS:
-                    raise self._stop(
-                        url,
-                        Decision(
-                            Move.STOP,
-                            layer=decision.layer,
-                            reason=f"{_MAX_JS_HOPS} JavaScript redirects without a page",
-                        ),
-                        attempt,
-                    )
                 # Only the request target moves. `url` and `key` stay on what the
                 # caller asked for, so what is learned is filed under the address they
                 # will ask for again — an HTTP redirect behaves the same way. Filing
@@ -387,6 +477,11 @@ class Scraper:
                 raise self._stop(url, decision, attempt)
 
             self._apply(decision, diagnosis, key, url, attempt, lease, abort)
+            if decision.move is Move.ESCALATE and attempt.around is not None:
+                # The one request that goes around a check is not charged. With it counted,
+                # setting a name would take an attempt from a retrieval that needed them all.
+                # At most one for each address, since the tier is among the tried after it.
+                continue
             attempt.number += 1
 
     def _attempt(
@@ -557,7 +652,7 @@ class Scraper:
 
         if decision.move in (Move.ROTATE, Move.RELOCATE):
             self.exits.rotate(key, decision.layer, blamed=lease)
-            attempt.rotations += 1
+            attempt.new_address(decision.tier if decision.move is Move.RELOCATE else "")
             with self._lock:
                 # The identity and anything bound to it belong to the old address.
                 # Dropping them here is what makes the next attempt a clean visitor
@@ -575,11 +670,12 @@ class Scraper:
                 # start every later request at the browser, on an address that may
                 # never be challenged.
                 self.memory.forget_binding(url)
-                attempt.tier = decision.tier
             return
 
         if decision.move is Move.ESCALATE:
-            attempt.tier = decision.tier or attempt.tier
+            tier = decision.tier or attempt.tier
+            around = decision.layer if self.planner.goes_around(tier, decision.layer) else None
+            attempt.move_to(tier, around)
             return
 
         if decision.wait:
@@ -761,15 +857,29 @@ class Scraper:
         host = urlsplit(url).hostname or ""
         if not host:
             return
-        try:
-            self.transport.clear_cookies(host)
-            with self._lock:
-                kept = list(self._own_cookies.items())
-            for (domain, name), value in kept:
-                self.transport.set_cookie(name, value, domain=domain)
-        except NotImplementedError:
-            # A transport with no jar of its own has nothing to forget.
-            return
+        with self._lock:
+            kept = list(self._own_cookies.items())
+        for jar in self._jars:
+            try:
+                jar.clear_cookies(host)
+                for (domain, name), value in kept:
+                    if jar in self._cookie_jars_for(name):
+                        jar.set_cookie(name, value, domain=domain)
+            except NotImplementedError:
+                # A transport with no jar of its own has nothing to forget.
+                continue
+
+    def _cookie_jars_for(self, name: str) -> List[Transport]:
+        """The jars a cookie of the caller's own goes into.
+
+        All of them, unless it is a site's pass for a browser, such as the ``cf_clearance``
+        out of somebody's developer tools. That one is the profile's alone: sent under a
+        name that claims no browser, it is a clearance presented by another client than
+        the one that earned it.
+        """
+        if passes([name]):
+            return [self.transport]
+        return list(self._jars)
 
     def _remember_clearance(self, origin: str, clearance: Clearance) -> None:
         profile = self.memory.profile(origin)
@@ -825,6 +935,7 @@ class Scraper:
         options: Dict[str, Any],
         signal: AbortSignal,
         away: bool = False,
+        as_browser: bool = True,
     ) -> Call:
         """Assemble one attempt.
 
@@ -832,8 +943,11 @@ class Scraper:
             away: The request has followed a script redirect off the site it was
                 written for. The caller's headers are cut down to what describes a
                 browser and no clearance is attached, since both belong to that site.
+            as_browser: Whether the tier sending this claims to be a browser. One that
+                does not is given no referrer or fetch metadata, which only a browser
+                sends, and no clearance, which is another client's.
         """
-        trail = self.trail.headers(url, navigation=navigation)
+        trail = self.trail.headers(url, navigation=navigation) if as_browser else {}
         merged: Dict[str, str] = {}
         merged.update({key.lower(): value for key, value in self.headers.items()})
         merged.update(trail)
@@ -844,7 +958,7 @@ class Scraper:
             # address, where a caller's Referer was written for the one left behind.
             merged = {**portable_headers(merged), **trail}
 
-        clearance = None if away else profile.clearance_for(extract_base(url))
+        clearance = None if away or not as_browser else profile.clearance_for(extract_base(url))
         if clearance is not None and not clearance.usable_by(identity):
             # Kept out of the call rather than sent and rejected. A clearance under
             # the wrong identity produces a challenge, and a challenge here would
@@ -881,6 +995,7 @@ class Scraper:
             interval=self.pacer.interval_for(key),
             can_rotate=self.exits.can_rotate(key),
             can_improve=self.exits.can_improve(key, lease),
+            tried=frozenset(attempt.tried),
         )
 
     def _warmup(self, url: str, abort: Optional[AbortSignal] = None) -> None:
@@ -983,7 +1098,7 @@ class Scraper:
         return PageSoup.create(data, encoding, self.parser)
 
     def get_soup(self, url: str, encoding: Optional[str] = None, **kwargs: Any) -> PageSoup:
-        headers = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+        headers = {"accept": PAGE_ACCEPT}
         headers.update({k.lower(): v for k, v in (kwargs.pop("headers", None) or {}).items()})
         response = self.fetch("GET", url, headers=headers, **kwargs)
         return self.make_soup(response, encoding)
@@ -1139,7 +1254,7 @@ class Scraper:
 
         if url.startswith("data:"):
             return Image.open(BytesIO(base64.b64decode(url.split("base64,")[-1])))
-        headers = {"accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"}
+        headers = {"accept": IMAGE_ACCEPT}
         headers.update({k.lower(): v for k, v in (kwargs.pop("headers", None) or {}).items()})
         kwargs.setdefault("navigation", False)
         response = self.fetch("GET", url, headers=headers, **kwargs)
@@ -1217,7 +1332,8 @@ class Scraper:
         """Install a cookie of the caller's own. It outlives a change of address."""
         with self._lock:
             self._own_cookies[(domain, name)] = value
-        self.transport.set_cookie(name, value, domain=domain)
+        for jar in self._cookie_jars_for(name):
+            jar.set_cookie(name, value, domain=domain)
 
     def keep_clearance(self, url: str, earned: SolveResult, *, proxy: Optional[str] = None) -> bool:
         """Use a clearance for *url*'s site that a browser earned outside this scraper.

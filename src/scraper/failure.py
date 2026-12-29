@@ -65,7 +65,7 @@ FAILURE_KINDS = (
 
 _HEADLINE = {
     IMPASSABLE: "The site requires something no scraper can fabricate",
-    EXHAUSTED: "Every bypass this configuration reaches was tried and the site still refused",
+    EXHAUSTED: "The site refused, and this configuration has nothing left that could get past it",
     BLOCKED: "The site refused the request",
     UNREACHABLE: "The request never reached the site",
     POISONED: "A page came back, but its content looks like decoy filler",
@@ -97,6 +97,9 @@ _STATUS_NOTE = {
     451: "The site withholds this page for legal reasons.",
 }
 
+NOT_A_REFUSAL = "The request failed, and not because the site refused it"
+"""The headline of a retrieval that ended with no layer to name."""
+
 NO_LAYER_NOTE = (
     "No detection layer was found to be the cause, so the reason above is all there is"
     " to go on. The site may have refused for a reason only this source recognises, its"
@@ -111,8 +114,15 @@ def failure_kind(error: BaseException) -> str:
     Stable because consumers key health tallies and API fields on it, and a name that
     drifted would silently split one failure into two in whatever counts them.
     """
-    from PIL import UnidentifiedImageError  # noqa: PLC0415
     from requests import HTTPError, RequestException  # noqa: PLC0415
+
+    try:
+        from PIL import UnidentifiedImageError  # noqa: PLC0415
+    except ImportError:
+        # Pillow comes with the `image` extra only, and without it nothing here can have
+        # raised its error. Found live: every failure was answered with this import's
+        # own, and the reason that was asked about was lost.
+        UnidentifiedImageError = None  # type: ignore[assignment,misc]  # noqa: N806
 
     from .browser import RenderError, SolveError  # noqa: PLC0415
 
@@ -136,7 +146,7 @@ def failure_kind(error: BaseException) -> str:
         return ABORTED
     if isinstance(error, HTTPError):
         return HTTP_ERROR
-    if isinstance(error, UnidentifiedImageError):
+    if UnidentifiedImageError is not None and isinstance(error, UnidentifiedImageError):
         return BAD_IMAGE
     if isinstance(error, RequestException):
         return UNREACHABLE
@@ -203,6 +213,10 @@ def summarise(error: BaseException, *, url: str = "") -> List[str]:
     kind = failure_kind(error)
 
     first = headline(kind)
+    if kind == EXHAUSTED and blocking_layer(error) is None:
+        # A connection that timed out, a certificate, a name that is parked. Found live:
+        # each of them opened with the words for a site that had refused every tier.
+        first = NOT_A_REFUSAL
     code = status_code(error)
     if code is not None:
         first += f" (HTTP {code})"

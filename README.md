@@ -75,7 +75,7 @@ Weaknesses_, included as
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Diagnoses instead of reacting**          | A response is mapped onto the nineteen-layer model, not onto its status code. A `200` carrying a challenge is a failure; a `429` is a pacing problem, not a bad address; a `403` with error 1010 is about the headers and User-Agent, and rotating the exit changes nothing. |
 | **Names the vendor, not just the status**  | DataDome, Kasada, PerimeterX, Akamai, Imperva, DDoS-Guard, Anubis, StackProtect, Sucuri, AWS WAF and F5 are recognised from their own headers, cookies and pages, and each refusal maps to what it really means. A CDN is named without being blamed: a CloudFront header is on every response it serves. |
-| **Escalates on evidence**                  | Four tiers, ordered by real cost. The cheapest one whose reach covers the binding layer is chosen, so a site needing only a header profile never pays for a browser launch.                                                                                                  |
+| **Escalates on evidence**                  | Five tiers, ordered by real cost. The cheapest one whose reach covers the binding layer is chosen, so a site needing only a header profile never pays for a browser launch.                                                                                                  |
 | **Treats identity as indivisible**         | A clearance is bound to the address, User-Agent and TLS fingerprint that earned it, and `Clearance.usable_by()` refuses to replay it under any other — which makes the classic rotating-proxy failure structurally impossible.                                               |
 | **Solves once and reuses**                 | A browser runs for the challenge, its exact User-Agent is adopted, and everything after is a cheap request on the same identity until the cookie expires.                                                                                                                    |
 | **Accumulates rather than fakes**          | Gamma-distributed pacing, homepage warm-up, real referrer chains, one address per origin, capped concurrency — persisted between runs and shareable across scrapers through `SharedState`, because a process that forgets cannot accumulate.                                 |
@@ -107,12 +107,14 @@ Every one of these goes through the ladder, the pacing and the memory described 
   ────   ──────────   ───────────────────────────────────────────────────
      0   archive      everything — when a capture exists
     10   direct       TLS, HTTP/2 frames, header order, post-quantum keyshare
+    20   named        nothing: one request under your own name, after a challenge
    100   clearance    + the JavaScript, Turnstile and automation-channel layers
   1000   managed      + the per-zone composite, at someone else's price
 ```
 
 The planner picks the cheapest rung that covers the binding layer, and stops with an
-explanation when no configured rung does. Writing your own rung:
+explanation when no configured rung does. `named` exists only when `app_name` is set, for the
+sites that challenge only what claims to be a browser. Writing your own rung:
 [tiers](https://lncrawl.github.io/scraper/tiers/).
 
 ## Installation

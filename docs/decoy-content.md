@@ -64,6 +64,11 @@ collapses. It is a heuristic and is treated as one: it stays silent until it has
 `min_samples` accepted pages, because a guard that fires on page two of a crawl is a guard that
 gets turned off.
 
+It also waits for `min_vocabulary` different words, 1000 by default. The pages of a chapter
+list teach a few hundred, and a first chapter of prose brings nearly as many of its own, so
+judged against the lists alone it read as a decoy. A list says what a site links to, not how
+it reads.
+
 The guard runs automatically on every successful HTML response when `guard_topic` is on, which
 is the default. It has to run on the way out rather than on demand — a caller who has to
 remember to ask will find out from a poisoned dataset instead.

@@ -241,8 +241,32 @@ class TestTopicGuard:
             guard.learn("chapter translation novel protagonist cultivation sect elder")
         assert guard.suspect("the protagonist entered the sect and met the elder") is None
 
+    def test_a_page_of_prose_is_not_judged_by_what_a_chapter_list_taught(self):
+        """Found live: a real first chapter was called a decoy at 22% overlap.
+
+        All that had been read of the site was a book's page and four pages of its
+        chapter list, which hold fewer different words than one chapter does.
+        """
+        guard = TopicGuard()
+        for page in range(5):
+            guard.learn(" ".join(f"chapter {alpha_word(page * 100 + n)}" for n in range(100)))
+        prose = " ".join(alpha_word(5000 + n) for n in range(550))
+        assert guard.samples == 5
+        assert not guard.ready
+        assert guard.suspect(prose) is None
+
+        # The chapter is learned in its turn, and with it there is enough to judge by.
+        guard.learn(prose)
+        assert guard.ready
+        assert guard.suspect("quarterly amortisation schedules reconciled") is not None
+
+    def test_a_guard_that_keeps_few_words_does_not_wait_for_more_than_it_keeps(self):
+        guard = TopicGuard(min_samples=1, vocabulary_size=3)
+        guard.learn("chapter cultivation sect")
+        assert guard.ready
+
     def test_a_page_about_something_else_is_flagged(self):
-        guard = TopicGuard(min_samples=2, threshold=0.3)
+        guard = TopicGuard(min_samples=2, threshold=0.3, min_vocabulary=0)
         for _ in range(3):
             guard.learn("chapter translation novel protagonist cultivation sect elder")
         reason = guard.suspect(
@@ -285,10 +309,10 @@ class TestTopicGuard:
         assert set(kept) == {"chapter", "cultivation", "sect"}
 
     def test_the_vocabulary_survives_the_process(self):
-        guard = TopicGuard(min_samples=2)
+        guard = TopicGuard(min_samples=2, min_vocabulary=0)
         for _ in range(3):
             guard.learn("chapter translation novel protagonist")
-        restored = TopicGuard.restore(guard.snapshot(), min_samples=2)
+        restored = TopicGuard.restore(guard.snapshot(), min_samples=2, min_vocabulary=0)
         assert restored.ready
         assert restored.samples == guard.samples
 

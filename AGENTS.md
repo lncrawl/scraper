@@ -52,7 +52,7 @@ src/scraper/
 ├── signin.py       # sign_in(): a person signs in, the login comes back (layer 19)
 ├── botauth.py      # RFC 9421 Ed25519 signing (layer 18)
 ├── links.py        # safe link extraction + TopicGuard (layer 17)
-├── tiers/          # archive, direct, clearance, managed
+├── tiers/          # archive, direct, named, clearance, managed
 ├── session.py      # Scraper: the retrieval loop. Small on purpose.
 ├── config.py       # ScraperConfig
 ├── soup.py         # PageSoup — null-safe BeautifulSoup wrapper
@@ -85,7 +85,8 @@ Each of these is a place where a plausible change is wrong.
    `identity.OVERRIDABLE` — values a profile already sends. Never add headers there;
    order is read.
 6. **The impersonation profile owns the User-Agent** until a browser earns a clearance.
-   Do not reintroduce a UA generator.
+   Do not reintroduce a UA generator. The one other name is `app_name`, which the caller
+   chooses and only the `named` tier sends.
 7. **A clearance is only ever sent under the identity that earned it.**
    `Clearance.usable_by()` is the gate; nothing may bypass it.
 8. **Layers 2–5 travel together.** Build reach sets through `layers.expand()`.
@@ -103,6 +104,18 @@ Each of these is a place where a plausible change is wrong.
     than the commonest browser. Both were argued the other way from the model and both
     lost to `livetest/compare.py`. Do not "correct" them back toward fidelity without
     re-running that comparison; the numbers are in the CHANGELOG.
+12. **On a site that is not known the profile is asked first, and the `named` tier only
+    goes around a challenge.** It reaches no layer (`Capability.sidesteps`), sends
+    `app_name` through a plain client of its own, only as a `GET` or a `HEAD`, and never
+    carries a browser's headers, cookies or clearance. A site that served the name is
+    remembered and asked under it first. Do not make it the first request to an unknown
+    site: the profile was served by more operators in `livetest/name_control.py`, and five
+    large sites served a name only half the time. Do not try it after a plain 403: that is
+    a rule of cost (served at 0 of 26 operators there and at 4 of 35 after a challenge,
+    which no test tells apart). Do not send the name through the impersonating transport:
+    Chrome's connection under the name was served less often at those five sites. There is
+    no default name, because a name that every user of this library sent would be one
+    string to block.
 
 ### Things removed on purpose
 

@@ -65,9 +65,12 @@ Some things to keep in mind:
   network: `uv run python livetest/name_control.py report`. For the page with known settings it
   is `uv run python livetest/own_site.py report`, and for the large test with its single changes
   `uv run python livetest/own_report.py`. The recommended procedure and its shares come from
-  `uv run python livetest/procedure.py`.
+  `uv run python livetest/procedure.py`, and the test of further pages from
+  `uv run python livetest/depth.py report`.
 - **Patterns, not counts.** The counts depend on the address. The paper reports what came back in
-  every round, with the range, and gives each operator one vote however many sites it has.
+  every round, with the range, and gives each operator one vote however many sites it has. A count
+  of cases or of sites is given with the number of operators behind it, and a difference that rests
+  on a few operators is called an indication.
 - **Fifteen layers in five groups.** A layer is one question that a platform asks about a request, and the
   layers of a group share a weakness. A product is not a layer. The library counts nineteen, and the
   table at the end of [`docs/layers.md`](../docs/layers.md) relates the two, so change it when a layer is
@@ -83,6 +86,6 @@ Some things to keep in mind:
 
 ## Where the PDF is used
 
-`hooks/site_assets.py` copies it into the documentation site, and the main README and `mkdocs.yml`
-link to it there. Keep the file name, or change all three. A push to `main` that touches this
+`hooks/site_assets.py` copies it into the documentation site, and the main README, `mkdocs.yml`,
+`docs/layers.md` and `docs/by-hand.md` link to it there. Keep the file name, or change all five. A push to `main` that touches this
 folder publishes the site again.
