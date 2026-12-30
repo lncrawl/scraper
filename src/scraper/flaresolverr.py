@@ -22,7 +22,8 @@ drives a Chromium.
 **A page that was reached is not a pass.** FlareSolverr answers ``ok`` for any page that is not
 Cloudflare's check, a refusal of another product included. So ``ok`` alone is not counted:
 the names of the cookies decide, as with any solver that cannot say more. A service built on
-this library says more, in ``solution.passed`` and ``pending``, and then that is taken.
+this library says more, in ``solution.passed``, ``pending`` and ``wantsPerson``, and then that
+is taken.
 
 Nothing is kept between calls. FlareSolverr's sessions hold a browser open at the service, and
 a pass that outlives the call is already kept here, by the clearance tier.
@@ -46,6 +47,7 @@ from .browser import (
     RenderError,
     SolveError,
     SolveResult,
+    StillUp,
     cookie_hosts,
     site_cookies,
 )
@@ -114,6 +116,13 @@ def still_up(reply: Dict[str, Any]) -> bool:
         return bool(reply["pending"])
     message = str(reply.get("message") or "").lower()
     return any(words in message for words in _STILL_UP)
+
+
+def person_asked(reply: Dict[str, Any]) -> str:
+    """The product that a failed *reply* names as the one whose check wants a person."""
+    named = reply.get("wantsPerson")
+    # It ends up in an error, and it is somebody else's text.
+    return " ".join(named.split())[:60] if isinstance(named, str) else ""
 
 
 class FlareSolverrSolver(BrowserSolver):
@@ -190,7 +199,9 @@ class FlareSolverrSolver(BrowserSolver):
         reply = self._ask(url, proxy, timeout, asked, SolveError)
         if reply.get("status") != "ok":
             if still_up(reply):
-                return SolveResult(cookies={}, user_agent="", pending=True)
+                return SolveResult(
+                    cookies={}, user_agent="", pending=True, wants_person=person_asked(reply)
+                )
             raise SolveError(self._said(reply))
 
         solution = reply.get("solution")
@@ -228,9 +239,7 @@ class FlareSolverrSolver(BrowserSolver):
         reply = self._ask(url, proxy, timeout, asked, RenderError)
         if reply.get("status") != "ok":
             if still_up(reply):
-                raise RenderError(
-                    f"{url} did not render after {timeout:.0f}s: it was still a challenge"
-                )
+                raise StillUp(person_asked(reply)).error(url, timeout)
             raise RenderError(self._said(reply))
 
         solution = reply.get("solution")

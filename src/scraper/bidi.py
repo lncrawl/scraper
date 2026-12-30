@@ -46,7 +46,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .browser import (
     PAGE_CONTENT,
@@ -58,6 +58,7 @@ from .browser import (
     RenderError,
     SolveError,
     SolveResult,
+    StillUp,
     browser_slot,
     calls_of,
     chrome_proxy,
@@ -506,7 +507,7 @@ class BidiSolver(BrowserSolver):
                 patience=patience,
                 signal=signal,
             )
-            if html is None and patience is not None:
+            if isinstance(html, StillUp) and patience is not None:
                 remaining = max(1.0, deadline - time.monotonic())
                 html = self._render(
                     url,
@@ -518,10 +519,8 @@ class BidiSolver(BrowserSolver):
                     signal=signal,
                 )
 
-        if html is None:
-            raise RenderError(
-                f"{url} did not render after {timeout:.0f}s: it was still a challenge"
-            )
+        if isinstance(html, StillUp):
+            raise html.error(url, timeout)
         return html
 
     def _render(
@@ -535,8 +534,8 @@ class BidiSolver(BrowserSolver):
         timeout: float,
         patience: Optional[float] = None,
         signal: Optional[AbortSignal] = None,
-    ) -> Optional[str]:
-        """The page once it is ready, or ``None`` while the challenge itself is still up.
+    ) -> Union[str, StillUp]:
+        """The page once it is ready, or that the challenge itself is still up.
 
         Args:
             patience: Seconds a challenge gets before it is left to a person, or less for one
@@ -550,6 +549,7 @@ class BidiSolver(BrowserSolver):
                 pause(self._settle, signal)
             announced = headless
             blocked = False
+            person = ""
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
                 # between the two is returned as it was while it was still empty.
@@ -582,7 +582,7 @@ class BidiSolver(BrowserSolver):
             held = what_it_held(browser) if wait_for and not blocked else ""
 
         if blocked:
-            return None
+            return StillUp(person)
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
         raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}{held}")
 

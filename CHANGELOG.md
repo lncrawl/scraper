@@ -6,7 +6,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Added
 
-- **A check that only a person can answer is told from one that a click answers.** `Diagnosis.wants_person` and `SolveResult.wants_person` name the product whose page asks for a picture, a puzzle or a button to hold: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF and Visit Blocker. Turnstile never asks for more than a click and is not among them.
+- **A check that only a person can answer is told from one that a click answers.** `wants_person` of a `Diagnosis`, a `SolveResult` and a `RenderError` names the product whose page asks for a picture, a puzzle or a button to hold: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF and Visit Blocker. Turnstile never asks for more than a click and is not among them.
+- **`FlareSolverrSolver` reads it from the service**, where that is built on this library, in the field `wantsPerson` of a failure.
 - **Visit Blocker is recognised**, a check that asks for the picture that looks like another one.
 
 ### Changed

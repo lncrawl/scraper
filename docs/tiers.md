@@ -252,7 +252,8 @@ a person is still left alone, and is not ticked.
 browser can answer it. A picture to pick, a puzzle to slide or a button to hold is something else,
 and nothing here tries to answer one. `Diagnosis.wants_person` names the product whose page asks for
 it: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF or Visit Blocker.
-`SolveResult.wants_person` says the same of a visit that ended there.
+`SolveResult.wants_person` says the same of a visit that ended there, and so does
+`RenderError.wants_person`.
 
 - With `mode="auto"` the hidden browser stays on such a check for ten seconds and not for its whole
   part of the budget, because some of these let a browser through without asking. Then the window
@@ -274,7 +275,7 @@ and the User-Agent. Three things decide whether what comes back is of any use:
 - **`ok` is not a pass.** FlareSolverr answers `ok` for any page that is not Cloudflare's check, a
   refusal of another product included. So the names of the cookies decide, as with a window that
   nothing is attached to. A service built on this library says more, in `solution.passed` and in
-  `pending` on a failure, and then that is taken.
+  `pending` and `wantsPerson` on a failure, and then that is taken.
 - **The User-Agent is the service's**, and the identity is pinned to it as after a local solve.
 
 `interactive` and `tick` are asked of the service once, at its front page, so the tier gives it

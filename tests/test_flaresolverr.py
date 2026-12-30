@@ -152,6 +152,27 @@ class TestAskingForAPass:
             result = FlareSolverrSolver(service.address).solve(URL)
         assert result.pending and not result.cleared
 
+    @pytest.mark.parametrize(
+        "named,read",
+        [
+            ("Visit Blocker", "Visit Blocker"),
+            ("", ""),
+            (None, ""),
+            (["x"], ""),
+            ("a\n b" + "c" * 99, "a b" + "c" * 57),
+        ],
+    )
+    def test_the_product_whose_check_wants_a_person_is_read(self, named: Any, read: str):
+        reply = failed("Timeout after 60.0 seconds.", pending=True, wantsPerson=named)
+        with serving() as service:
+            service.answer = lambda asked: (500, reply)
+            solver = FlareSolverrSolver(service.address)
+            result = solver.solve(URL)
+            with pytest.raises(RenderError, match="still a challenge") as raised:
+                solver.render(URL)
+        assert result.pending and result.wants_person == read
+        assert raised.value.wants_person == read
+
     def test_another_failure_is_passed_on_in_the_services_words(self):
         with serving() as service:
             service.answer = lambda asked: (

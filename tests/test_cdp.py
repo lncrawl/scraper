@@ -1484,10 +1484,11 @@ class TestRender:
     ):
         monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
         install_cdp(monkeypatch, scripted([PERSON_CHECKS["hCaptcha"]], status=403))
-        with pytest.raises(RenderError, match="still a challenge"):
+        with pytest.raises(RenderError, match="still a challenge, the check of hCaptcha") as failed:
             CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
                 "https://site.test/", profile_dir=tmp_path, timeout=0.05
             )
+        assert failed.value.wants_person == "hCaptcha"
 
     def test_a_page_without_its_selector_is_no_reason_for_a_window(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1580,6 +1581,18 @@ class TestAskingAPerson:
         )
         assert not result.cleared and result.cookies == {}
         assert result.pending, "the check was still there when the window closed"
+
+    def test_a_window_that_failed_still_says_whose_check_it_was(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Nothing reads the page in that window. The hidden visit before it did.
+        self._stage(monkeypatch, [VISIT_BLOCKER_BODY], [], let_in=False)
+        monkeypatch.setattr("scraper.cdp.unattended_budget", lambda _: 5.0)
+        monkeypatch.setattr("scraper.cdp.PERSON_AFTER", 0.0)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path
+        )
+        assert result.pending and result.wants_person == "Visit Blocker"
 
     def test_a_window_that_kept_no_log_is_judged_by_the_names(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

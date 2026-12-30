@@ -45,7 +45,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import urlsplit
 
 from .browser import (
@@ -60,6 +60,7 @@ from .browser import (
     RenderError,
     SolveError,
     SolveResult,
+    StillUp,
     browser_slot,
     calls_of,
     chrome_proxy,
@@ -550,6 +551,7 @@ class CdpSolver(BrowserSolver):
             # person's attention to buy nothing. It earns its place only once the solver
             # has failed and somebody else could answer.
             deadline = time.monotonic() + timeout
+            wants_person = ""
             try:
                 result = self._attempt(
                     url,
@@ -561,11 +563,14 @@ class CdpSolver(BrowserSolver):
                 )
                 if result.cleared:
                     return result
+                wants_person = result.wants_person
             except SolveError:
                 pass
 
             remaining = max(1.0, deadline - time.monotonic())
-            return self._ask_person(url, proxy, timeout=remaining, signal=signal)
+            shown = self._ask_person(url, proxy, timeout=remaining, signal=signal)
+            # Nothing is attached to that window, so what was on it is known from this visit.
+            return shown._replace(wants_person=wants_person) if shown.pending else shown
 
     def _ask_person(
         self,
@@ -705,7 +710,7 @@ class CdpSolver(BrowserSolver):
                 patience=patience,
                 signal=signal,
             )
-            if html is None and patience is not None:
+            if isinstance(html, StillUp) and patience is not None:
                 remaining = max(1.0, deadline - time.monotonic())
                 html = self._render(
                     url,
@@ -717,10 +722,8 @@ class CdpSolver(BrowserSolver):
                     signal=signal,
                 )
 
-        if html is None:
-            raise RenderError(
-                f"{url} did not render after {timeout:.0f}s: it was still a challenge"
-            )
+        if isinstance(html, StillUp):
+            raise html.error(url, timeout)
         return html
 
     def _render(
@@ -734,8 +737,8 @@ class CdpSolver(BrowserSolver):
         timeout: float,
         patience: Optional[float] = None,
         signal: Optional[AbortSignal] = None,
-    ) -> Optional[str]:
-        """The page once it is ready, or ``None`` while the challenge itself is still up.
+    ) -> Union[str, StillUp]:
+        """The page once it is ready, or that the challenge itself is still up.
 
         Args:
             patience: Seconds a challenge gets before it is left to a person, or less for one
@@ -752,6 +755,7 @@ class CdpSolver(BrowserSolver):
                 pause(self._settle, signal)
             announced = headless
             blocked = False
+            person = ""
             ticker = Ticker() if self.tick else None
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
@@ -797,7 +801,7 @@ class CdpSolver(BrowserSolver):
             held = what_it_held(browser) if wait_for and not blocked else ""
 
         if blocked:
-            return None
+            return StillUp(person)
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
         raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}{held}")
 

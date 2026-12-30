@@ -1027,7 +1027,28 @@ class SolveError(ScraperError):
 
 
 class RenderError(ScraperError):
-    """A browser ran but the page never produced what was asked for."""
+    """A browser ran but the page never produced what was asked for.
+
+    Args:
+        wants_person: The product whose check was on the page to the end and asked for what
+            only a person gives. See :attr:`~scraper.Diagnosis.wants_person`.
+    """
+
+    def __init__(self, message: str = "", *, wants_person: str = "") -> None:
+        super().__init__(message)
+        self.wants_person = wants_person
+
+
+class StillUp(NamedTuple):
+    """What a render came to when the check was on the page to the end."""
+
+    wants_person: str = ""
+
+    def error(self, url: str, timeout: float) -> RenderError:
+        said = f"{url} did not render after {timeout:.0f}s: it was still a challenge"
+        if self.wants_person:
+            said += f", the check of {self.wants_person}, which only a person can answer"
+        return RenderError(said, wants_person=self.wants_person)
 
 
 def set_browser_slots(count: int, engine: str = "") -> None:
