@@ -126,7 +126,7 @@ edge(response.headers, response.text)  # "DataDome", "Cloudflare", "nginx", ""
 ```
 
 The layer numbers are organised around Cloudflare's mechanisms, but the classifier is
-not Cloudflare-only. Fourteen other products announce themselves in a header, a cookie
+not Cloudflare-only. Fifteen other products announce themselves in a header, a cookie
 name or a block page, and each is mapped to what a refusal from it actually means:
 
 | Product              | Recognised by                                                   | A refusal reads as                  |
@@ -139,6 +139,7 @@ name or a block page, and each is mapped to what a refusal from it actually mean
 | DDoS-Guard           | `server: ddos-guard`, `__ddg*` cookies                          | L12, and its interstitial is L9     |
 | Anubis               | the `anubis_version` script in its pages                        | L12, and its check page is L9       |
 | StackProtect         | `x-stackprotect-id`, the `sp_challenge_script` in its page      | L12, and its check page is L9       |
+| Visit Blocker        | the `vb_challenge` field in its page                            | L12, and its check page is L9       |
 | Sucuri               | `x-sucuri-id`, `server: Sucuri`                                 | L12                                 |
 | AWS WAF              | `x-amzn-waf-action`, `aws-waf-token`                            | L12                                 |
 | F5 BIG-IP            | `TS01…`/`BIGipServer` cookies, "The requested URL was rejected" | L12                                 |
@@ -163,6 +164,10 @@ The captcha row is last for a reason: a bare hCaptcha or reCAPTCHA widget is onl
 as a challenge **on a non-2xx status**. Login and comment forms carry one, and treating
 that as an interstitial launches a browser on content that already arrived. It is the
 same trap as Turnstile, and the same answer.
+
+**A check for a person is told from a check for a click.** `Diagnosis.wants_person` is the name of
+the product where its page asks for a picture, a puzzle or a button to hold, and empty for all else,
+Turnstile included. [Tiers](tiers.md) has what the solvers do with it.
 
 ## Taking inventory
 
@@ -252,6 +257,11 @@ person can reach the screen, and another address may not be asked at all: [tiers
 the measurements. With `tick` on, the message says that ticking did not open it.
 "finished without a clearance cookie" is the other ending, where the check went away and no pass
 came of it.
+
+**"cdp was shown the check of Visit Blocker, which asks for something only a person can do."** Or
+of another product: the message names it. The page wants a picture picked or a puzzle solved, and
+`tick` does not help there. `CdpSolver(mode="auto")` opens a window for a person where there is a
+screen, and another address may not be asked.
 
 **`Exhausted` with no layer.** Nothing tested the client. The reason names what happened instead:
 "the domain is parked", "the domain is for sale", "the site's certificate is not valid", "the

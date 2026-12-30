@@ -52,12 +52,18 @@ _ANUBIS_CHALLENGE = '<script id="anubis_challenge" type="application/json">{'
 # with a 401, so without this it is taken for a login and nothing is tried.
 _STACKPROTECT_CHALLENGE = '<script id="sp_challenge_script"'
 _STACKPROTECT_HEADER = "x-stackprotect-id"
+
+# Visit Blocker is matched on the field that carries its check. Found live: the page is 39 KB,
+# which is more than an interstitial is taken to have, so "Just a moment..." in its title did
+# not count. It comes with a 503, and was read as an outage and asked for again.
+_VISIT_BLOCKER_CHALLENGE = 'name="vb_challenge"'
 _CHALLENGE_MARKERS = (
     "__cf_chl_",
     "cf_chl_opt",
     "/cdn-cgi/challenge-platform/h/",
     _ANUBIS_CHALLENGE,
     _STACKPROTECT_CHALLENGE,
+    _VISIT_BLOCKER_CHALLENGE,
 )
 
 # Cloudflare's token as a parameter in an address, plain or percent-encoded any number of
@@ -207,6 +213,8 @@ class _Vendor(NamedTuple):
             a 200, so a caller parses a captcha page and records a successful scrape.
         refusal: Markers of a page that turns the client away and arrives with a 200 as well.
             Not a challenge: there is nothing on it for a browser to pass.
+        person: Markers of a check that wants something from a person. A product can have
+            others that run by themselves, so these are not all of *challenge*.
         by_address: See :attr:`Diagnosis.by_address`.
     """
 
@@ -218,6 +226,7 @@ class _Vendor(NamedTuple):
     body: Tuple[str, ...] = ()
     challenge: Tuple[str, ...] = ()
     refusal: Tuple[str, ...] = ()
+    person: Tuple[str, ...] = ()
     by_address: bool = False
 
 
@@ -243,6 +252,15 @@ _VENDORS: Tuple[_Vendor, ...] = (
         body=('<script id="anubis_version"',),
         refusal=("/x/cmd/anubis/static/img/reject.webp",),
     ),
+    # A script that a site runs on its own server. Its page shows a picture, and asks for the
+    # one among twelve that looks like it.
+    _Vendor(
+        "Visit Blocker",
+        Layer.SUPER_BOT_FIGHT,
+        body=(_VISIT_BLOCKER_CHALLENGE,),
+        challenge=(_VISIT_BLOCKER_CHALLENGE,),
+        person=('name="vb_custom_captcha_id"',),
+    ),
     # A visitor who passes gets no cookie for it. Their address is let in for 48 hours, by every
     # site of the hosting company: https://docs.20i.com/web-hosting/what-is-stackprotect
     _Vendor(
@@ -258,8 +276,11 @@ _VENDORS: Tuple[_Vendor, ...] = (
         Layer.BOT_MANAGEMENT,
         headers=("x-datadome", "x-datadome-cid"),
         cookies=("datadome",),
-        body=("datadome",),
+        # Its captcha names the product nowhere but in this host.
+        body=("datadome", "captcha-delivery.com"),
         challenge=("geo.captcha-delivery.com", "captcha-delivery.com"),
+        # Not the host alone: its device check is served from there too, and runs by itself.
+        person=("captcha-delivery.com/captcha/",),
     ),
     _Vendor(
         "Kasada",
@@ -274,6 +295,7 @@ _VENDORS: Tuple[_Vendor, ...] = (
         cookies=("_px", "_pxhd", "_pxvid"),
         body=("perimeterx", "px-captcha"),
         challenge=("px-captcha", "press &amp; hold", "press & hold"),
+        person=("px-captcha", "press &amp; hold", "press & hold"),
     ),
     _Vendor(
         "Akamai Bot Manager",
@@ -314,6 +336,7 @@ _VENDORS: Tuple[_Vendor, ...] = (
         cookies=("aws-waf-token",),
         body=("awswaf",),
         challenge=("awswaf.com/challenge", "awswaf.com/captcha"),
+        person=("awswaf.com/captcha",),
     ),
     _Vendor(
         "F5 BIG-IP",
@@ -341,12 +364,14 @@ _VENDORS: Tuple[_Vendor, ...] = (
 # not read on a 2xx: ordinary login and comment forms carry one of these, and treating
 # that as an interstitial would launch a browser on content that had already arrived.
 # On a refusal it is unambiguous — nobody serves a login form with a 403.
-_CAPTCHA_MARKERS = (
-    "hcaptcha.com/1/api.js",
-    "google.com/recaptcha/api.js",
-    "www.google.com/recaptcha",
-    "recaptcha/api2/anchor",
+_CAPTCHAS = (
+    ("hCaptcha", ("hcaptcha.com/1/api.js",)),
+    (
+        "reCAPTCHA",
+        ("google.com/recaptcha/api.js", "www.google.com/recaptcha", "recaptcha/api2/anchor"),
+    ),
 )
+_CAPTCHA_MARKERS = tuple(marker for _, markers in _CAPTCHAS for marker in markers)
 
 _VENDOR_REFUSALS = frozenset({400, 405, 406, 409})
 """Non-403 statuses a mitigation product uses to refuse. 404 is deliberately absent: a
@@ -425,6 +450,13 @@ class Diagnosis:
 
     The page is then open to every client on that address, so nothing about the site needs a
     browser until the check comes back."""
+    wants_person: str = ""
+    """With ``SOLVE``: the product whose check asks for what a browser cannot give by itself.
+
+    A picture to pick, a slider to move, a button to hold down. Empty for a check that runs by
+    itself or wants one click, which is all that Cloudflare's asks for. Some of these let a
+    visitor through without asking, so it says where time and a click are unlikely to help,
+    and not that they cannot."""
 
     @property
     def ok(self) -> bool:
@@ -688,6 +720,19 @@ def _titled_challenge(peek: str) -> bool:
     return bool(_has(_title(peek), _CHALLENGE_COPY))
 
 
+def _person_check(peek: str, status: int) -> str:
+    """The product whose check in *peek* wants something from a person. See
+    :attr:`Diagnosis.wants_person`. *peek* is expected already lowered."""
+    for vendor in _VENDORS:
+        if _has(peek, vendor.person):
+            return vendor.name
+    if status < 400 or _challenge_mark(peek):
+        # A widget on a page that was served is part of a form, and one on a page that is
+        # another product's check is not what the visitor is asked for.
+        return ""
+    return next((name for name, markers in _CAPTCHAS if _has(peek, markers)), "")
+
+
 def is_challenge(body: str) -> bool:
     """Whether *body* is an interstitial rather than the page that was asked for.
 
@@ -725,7 +770,12 @@ def is_interstitial(body: str) -> bool:
     and the script path Cloudflare also adds to pages it has let through.
     """
     peek = (body or "")[:_BODY_PEEK].lower()
-    own = ("cf_chl_opt", _ANUBIS_CHALLENGE, _STACKPROTECT_CHALLENGE)
+    own = (
+        "cf_chl_opt",
+        _ANUBIS_CHALLENGE,
+        _STACKPROTECT_CHALLENGE,
+        _VISIT_BLOCKER_CHALLENGE,
+    )
     return bool(_has(peek, own) or _has(_tail(body), own)) or _titled_challenge(peek)
 
 
@@ -827,6 +877,7 @@ def diagnose(
     code = _cf_code(peek)
     who = "" if vendor is None else f"{vendor.name} "
     by_address = vendor is not None and vendor.by_address
+    person = _person_check(peek, status) if challenged else ""
 
     # Authentication first: it is the one answer that is never worth a retry, and
     # a signature requirement is advertised the same way a password is.
@@ -879,6 +930,7 @@ def diagnose(
                 Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
                 f"{who}challenge served with a success status",
                 by_address=by_address,
+                wants_person=person,
             )
         if vendor is not None and _has(peek, vendor.refusal):
             # The same trap without a way through. Anubis turns away a client on its list
@@ -934,17 +986,21 @@ def diagnose(
             Action.REFUSE, Layer.WORKERS, "hotlink protection refused the request (Cloudflare 1011)"
         )
 
-    if status == 503:
+    # A product that is known by its own page tests this visitor, whatever status it chose.
+    # Found live: one asked one address in five, and the other four were served.
+    own_check = vendor is not None and bool(_has(peek, vendor.challenge))
+    if status == 503 and not own_check:
         if challenged:
             return Diagnosis(Action.SOLVE, Layer.UNDER_ATTACK, "every visitor is being challenged")
         return Diagnosis(Action.RETRY, None, "origin unavailable", retry_after=_retry_after(head))
 
-    if challenged and status in (401, 403):
+    if challenged and status in (401, 403, 503):
         return Diagnosis(
             Action.SOLVE,
             Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
             f"{who}challenge served with {status}",
             by_address=by_address,
+            wants_person=person,
         )
 
     if status == 403:

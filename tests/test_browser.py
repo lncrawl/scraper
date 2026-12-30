@@ -40,7 +40,14 @@ from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
 from scraper.wire import ProtocolError
 
-from .conftest import ANUBIS_BODY, CHALLENGE_BODY, SERVED_WITH_JSD, STACKPROTECT_BODY
+from .conftest import (
+    ANUBIS_BODY,
+    CHALLENGE_BODY,
+    PERSON_CHECKS,
+    SERVED_WITH_JSD,
+    STACKPROTECT_BODY,
+    VISIT_BLOCKER_BODY,
+)
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = (
@@ -328,6 +335,13 @@ class TestLookingAtThePage:
         page = "<html><script>var dd={'host':'geo.captcha-delivery.com'}</script></html>"
         seen = look_at(Page(page, {"datadome": "x"}, status=403), self.URL)
         assert seen.pending and not seen.passed
+
+    def test_a_check_that_wants_a_person_says_whose_it_is(self):
+        seen = look_at(Page(VISIT_BLOCKER_BODY, {"PHPSESSID": "x"}, status=503), self.URL)
+        assert seen.pending and seen.wants_person == "Visit Blocker"
+        assert seen.cookies == {}, "what came with the check is no pass"
+        seen = look_at(Page(CHALLENGE_BODY, {}, status=403), self.URL)
+        assert seen.pending and seen.wants_person == ""
 
     def test_a_check_at_the_end_of_a_long_page_is_waited_for(self):
         """Found live. A site's own look made Cloudflare's challenge page 313 KB, with the check
@@ -976,6 +990,57 @@ class TestBrowserModes:
         assert BidiSolver(executable="/x", mode=mode).interactive is interactive
 
     @pytest.mark.parametrize("engine", ["bidi", "cdp"])
+    @pytest.mark.parametrize("person_after", [None, 0.0])
+    def test_a_check_that_wants_a_person_is_not_waited_out(
+        self, engine, person_after, monkeypatch, tmp_path
+    ):
+        # The time a hidden browser spends on it is taken from whoever is to answer. Where
+        # nobody can be asked there is nobody to save it for, and it gets what it was given.
+        import scraper
+
+        module = getattr(scraper, engine)
+        page = Page(PERSON_CHECKS["DataDome"], {"datadome": "x"}, status=403)
+        looks = []
+
+        class Browser:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return None
+
+            def attach(self):
+                return None
+
+            def navigate(self, *_, **__):
+                return None
+
+            def user_agent(self):
+                return "UA"
+
+            def content(self):
+                looks.append(1)
+                return page.content()
+
+            status, location, cookies = page.status, page.location, page.cookies
+
+        solver = (module.BidiSolver if engine == "bidi" else module.CdpSolver)(
+            executable="/x", settle=0.0
+        )
+        monkeypatch.setattr(solver, "_browser", lambda *a, **k: Browser())
+        hidden = {"headless": True} if engine == "bidi" else {}
+        result = solver._attempt(  # noqa: SLF001
+            "https://site.test/novel",
+            None,
+            tmp_path,
+            timeout=0.2,
+            person_after=person_after,
+            **hidden,
+        )
+        assert result.pending and result.wants_person == "DataDome"
+        assert (len(looks) == 1) is (person_after is not None)
+
+    @pytest.mark.parametrize("engine", ["bidi", "cdp"])
     def test_a_long_budget_goes_to_the_person_and_not_to_the_hidden_attempt(
         self, engine, monkeypatch
     ):
@@ -991,7 +1056,7 @@ class TestBrowserModes:
         )
         attempts = []
 
-        def attempt(*_args, timeout, headless=True, show=False, signal=None):
+        def attempt(*_args, timeout, headless=True, show=False, person_after=None, signal=None):
             attempts.append((headless, timeout))
             return SolveResult(cookies={} if headless else {"cf_clearance": "x"}, user_agent="UA")
 

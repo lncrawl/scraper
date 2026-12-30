@@ -24,7 +24,7 @@ from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
 from scraper.exceptions import Aborted, TierUnavailable
 from scraper.wire import ProtocolError
 
-from .conftest import ANUBIS_BODY, STACKPROTECT_BODY
+from .conftest import ANUBIS_BODY, PERSON_CHECKS, STACKPROTECT_BODY
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 CHALLENGE = (
@@ -656,6 +656,20 @@ class TestRendering:
         captured = install_bidi(monkeypatch, scripted([CHALLENGE, CLEARED_PAGE]))
         html = BidiSolver(executable="/usr/bin/firefox", mode="auto", settle=0.0).render(
             "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+        shown = ["--headless" not in process.argv for process in captured["processes"]]
+        assert shown == [False, True]
+
+    def test_an_auto_render_opens_a_window_for_a_captcha_too(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # As with Chrome: it was handed back as the page.
+        monkeypatch.setattr("scraper.bidi.PERSON_AFTER", 0.0)
+        pages = [PERSON_CHECKS["hCaptcha"], CLEARED_PAGE]
+        captured = install_bidi(monkeypatch, scripted(pages, status=403))
+        html = BidiSolver(executable="/usr/bin/firefox", mode="auto", settle=0.0).render(
+            "https://site.test/", profile_dir=tmp_path
         )
         assert "Chapter 12" in html
         shown = ["--headless" not in process.argv for process in captured["processes"]]

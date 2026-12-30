@@ -26,8 +26,10 @@ from .conftest import (
     ANUBIS_BODY,
     BLOCK_BODY,
     CHALLENGE_BODY,
+    PERSON_CHECKS,
     STACKPROTECT_BODY,
     TURNSTILE_BODY,
+    VISIT_BLOCKER_BODY,
 )
 
 
@@ -418,6 +420,82 @@ class TestStackProtect:
         assert edge({"server": "cloudflare", "cf-ray": "abc123"}, STACKPROTECT_BODY) == (
             "StackProtect"
         )
+
+
+class TestVisitBlocker:
+    """Found live, from one Tor exit of four: a site's own server sent a picture check with a 503.
+
+    It was read as an outage, so the retrieval asked for the same page again until its attempts
+    ran out, and no browser and no person was ever shown the check.
+    """
+
+    HEADERS = {"server": "nginx"}
+
+    def test_its_check_page_behind_a_503_is_a_challenge_and_no_outage(self):
+        result = diagnose(status=503, headers=self.HEADERS, body=VISIT_BLOCKER_BODY)
+        assert result.action is Action.SOLVE
+        assert "Visit Blocker" in result.detail
+
+    def test_it_is_not_a_site_that_challenges_everybody(self):
+        # Which is what a challenged 503 is read as otherwise. The other four addresses were
+        # served, so another one is worth a try.
+        assert diagnose(status=503, body=VISIT_BLOCKER_BODY).layer is Layer.MANAGED_CHALLENGE
+        assert diagnose(status=503, body=CHALLENGE_BODY).layer is Layer.UNDER_ATTACK
+
+    def test_the_weight_of_the_page_does_not_hide_it(self):
+        # Longer than an interstitial is taken to be, so its title alone says nothing.
+        assert len(VISIT_BLOCKER_BODY) > 32 * 1024
+        assert is_challenge(VISIT_BLOCKER_BODY)
+        assert is_still_challenged(VISIT_BLOCKER_BODY)
+        assert is_interstitial(VISIT_BLOCKER_BODY)
+
+    def test_an_article_about_it_is_content(self):
+        page = "<p>The form has &lt;input name=&quot;vb_challenge&quot;&gt; in it.</p>"
+        assert diagnose(status=200, body=page).ok
+
+
+class TestACheckThatWantsAPerson:
+    """A click can be given by a hidden browser and a picture cannot be picked by one.
+
+    Told apart so that the time is spent on asking somebody, and not on waiting for a check
+    that waits for them.
+    """
+
+    @pytest.mark.parametrize("name", PERSON_CHECKS)
+    def test_the_product_is_named(self, name: str):
+        result = diagnose(status=503 if name == "Visit Blocker" else 403, body=PERSON_CHECKS[name])
+        assert result.action is Action.SOLVE
+        assert result.wants_person == name
+
+    @pytest.mark.parametrize(
+        "status, body",
+        [
+            (403, CHALLENGE_BODY),
+            (403, TURNSTILE_BODY),
+            (200, ANUBIS_BODY),
+            (401, STACKPROTECT_BODY),
+        ],
+    )
+    def test_a_check_that_runs_by_itself_or_wants_a_click_is_not_one(self, status: int, body: str):
+        assert diagnose(status=status, body=body).wants_person == ""
+
+    def test_the_device_check_of_datadome_is_not_its_captcha(self):
+        # The same host serves both, and this one asks the visitor for nothing.
+        body = '<html><script src="https://ct.captcha-delivery.com/i.js"></script></html>'
+        result = diagnose(status=403, body=body)
+        assert result.action is Action.SOLVE and "DataDome" in result.detail
+        assert result.wants_person == ""
+
+    def test_a_captcha_in_a_form_of_a_page_that_was_served_is_not_one(self):
+        assert diagnose(status=200, body=PERSON_CHECKS["reCAPTCHA"]).wants_person == ""
+        assert diagnose(status=404, body=PERSON_CHECKS["reCAPTCHA"]).wants_person == ""
+
+    def test_a_captcha_script_on_cloudflares_own_page_is_the_sites(self):
+        # A site can put its own look into that page. What is asked for there is still a click.
+        both = CHALLENGE_BODY.replace("</body>", PERSON_CHECKS["hCaptcha"] + "</body>")
+        both += "<script>window._cf_chl_opt={cvId:'3'}</script>"
+        result = diagnose(status=403, body=both)
+        assert result.action is Action.SOLVE and result.wants_person == ""
 
 
 class TestAJavaScriptOnlyRedirect:

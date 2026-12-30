@@ -214,6 +214,46 @@ src="/.stackprotect/1234567-00ff-00ff/script"></script>
 </body>
 </html>"""
 
+# Saved from a site on 31 December 2026, which sent it with a 503 to one address of five. The
+# pictures are gone and the tokens replaced, and the style is as long as it was: what the page
+# weighs is why its title did not count.
+VISIT_BLOCKER_BODY = (
+    """<script>document.cookie = "browser_check=v1:0.00ff; path=/; max-age=86400";</script>\
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Just a moment...</title>
+	<style>"""
+    + "." * 34_000
+    + """</style>
+</head>
+<body>
+	<div class="vb-custom-page">
+		<form method="post" autocomplete="off">
+			<input type="hidden" name="fp" id="vb-fp" value="">
+			<input type="hidden" name="vb_challenge" value="00ff.00ff">
+			<input type="hidden" name="vb_custom_captcha_id" value="00ff">
+			<canvas id="vb-custom-captcha-target" width="90" height="90"></canvas>
+			<p id="vb-custom-captcha-instruction">If you are human, click on the similar image</p>
+			<p class="vb-custom-captcha-attempts">You have 2 attempts left</p>
+			<button type="submit" name="vb_custom_captcha_answer" value="00ff">
+				<img src="/visit.blocker/assets/img/custom-captcha/3.jpg" alt="" width="90">
+			</button>
+		</form>
+	</div>
+</body>
+</html>"""
+)
+
+# Each asks for something else that only a person gives, and names the product to be told.
+PERSON_CHECKS = {
+    "Visit Blocker": VISIT_BLOCKER_BODY,
+    "hCaptcha": '<html><script src="https://js.hcaptcha.com/1/api.js"></script></html>',
+    "reCAPTCHA": '<html><script src="https://www.google.com/recaptcha/api.js"></script></html>',
+    "DataDome": '<html><iframe src="https://geo.captcha-delivery.com/captcha/?cid=x"></iframe></html>',
+    "PerimeterX": "<html><div id='px-captcha'></div>Press &amp; Hold to confirm</html>",
+}
+
 
 @pytest.fixture(autouse=True)
 def assume_a_desktop(monkeypatch: pytest.MonkeyPatch) -> None:

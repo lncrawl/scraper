@@ -18,12 +18,14 @@ from scraper.exceptions import Aborted
 URL = "https://www.site.test/novel/1"
 
 
-def stored(domain: str = ".site.test", name: str = "cf_clearance") -> str:
+def stored(
+    domain: str = ".site.test", name: str = "cf_clearance", *, persistent: bool = True
+) -> str:
     """The entry Chrome 159 writes when it stores a cookie, copied from a real log."""
     params = {
         "domain": domain,
         "httponly": True,
-        "is_persistent": True,
+        "is_persistent": persistent,
         "name": name,
         "path": "/",
         "priority": "medium",
@@ -36,15 +38,30 @@ def stored(domain: str = ".site.test", name: str = "cf_clearance") -> str:
     return json.dumps(entry, separators=(",", ":")) + ",\n"
 
 
+def removed(name: str, cause: str) -> str:
+    """The entry for a cookie that is no longer kept, from a real log as well."""
+    params = {
+        "deletion_cause": cause,
+        "domain": ".site.test",
+        "is_persistent": False,
+        "name": name,
+        "path": "/",
+        "sync_requested": True,
+        "value": "secret",
+    }
+    entry = {"params": params, "phase": 0, "source": {"id": 29, "type": 39}, "type": 568}
+    return json.dumps(entry, separators=(",", ":")) + ",\n"
+
+
 def sent(name: str = "cf_clearance", operation: str = "send") -> str:
     """The entry for a request that does or does not carry it."""
     params = {"domain": "site.test", "name": name, "operation": operation, "status": "EXCLUDE"}
     return json.dumps({"params": params, "type": 580}, separators=(",", ":")) + ",\n"
 
 
-def asked(source: int, url: str = URL) -> str:
+def asked(source: int, url: str = URL, kind: str = "main frame") -> str:
     """The entry for a request being started, in the shape Chrome 159 writes it."""
-    params = {"load_flags": 98560, "method": "GET", "request_type": "main frame", "url": url}
+    params = {"load_flags": 98560, "method": "GET", "request_type": kind, "url": url}
     entry = {"params": params, "phase": 1, "source": {"id": source, "type": 1}, "type": 137}
     return json.dumps(entry, separators=(",", ":")) + ",\n"
 
@@ -159,6 +176,82 @@ class TestWhatTheSiteSaidAfterTheCookie:
         assert not seen.seen() and not seen.readable
         log.write_text(sent(), encoding="utf-8")
         assert not seen.seen() and seen.readable
+
+
+class TestACheckWhoseCookiesNobodyKnows:
+    """A picture check of a site's own. The order of entries is that of a real log, of a page
+    that refuses a wrong answer with the same 503 and sends a right one on to the page.
+
+    Only the names of Cloudflare and Anubis closed the window before. For any other check it
+    stayed open until the time ran out, and what the person had earned was not used.
+    """
+
+    @pytest.fixture
+    def log(self, tmp_path: Path) -> Path:
+        return tmp_path / "net-log.json"
+
+    CHECK = asked(1) + answered(1, 503)
+    WRONG = asked(2) + answered(2, 503)
+    RIGHT = asked(3) + answered(3, 302) + stored(name="vb_pass", persistent=False)
+
+    def test_the_page_served_after_it_was_refused_is_a_pass(self, log: Path):
+        seen = window._Passes(log, URL)  # noqa: SLF001
+        log.write_text(self.CHECK + self.WRONG, encoding="utf-8")
+        assert not seen.seen(), "a wrong answer is not one"
+        with log.open("a", encoding="utf-8") as file:
+            file.write(self.RIGHT)
+        assert not seen.seen(), "sent on, and not there yet"
+        with log.open("a", encoding="utf-8") as file:
+            # Asked for again under the number of the request that was sent on.
+            file.write(asked(3) + answered(3))
+        assert seen.seen()
+
+    def test_a_page_that_was_never_refused_says_nothing(self, log: Path):
+        # The check itself came with a 200, or there was none. Closing on it would take the
+        # window away before anybody had read what it asks.
+        log.write_text(asked(1) + answered(1) + asked(2) + answered(2), encoding="utf-8")
+        assert not window._Passes(log, URL).seen()  # noqa: SLF001
+
+    def test_a_check_that_comes_back_takes_it_back(self, log: Path):
+        log.write_text(self.CHECK + asked(3) + answered(3) + self.WRONG, encoding="utf-8")
+        assert not window._Passes(log, URL).seen()  # noqa: SLF001
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            asked(2, "https://www.site.test/logo.png", "other") + answered(2),
+            asked(2, "https://elsewhere.test/") + answered(2),
+            asked(2, CHECK_ASKS_ITS_SERVICE) + answered(2),
+            answered(2),
+        ],
+        ids=["a picture on it", "another site", "the check's own service", "nothing asked"],
+    )
+    def test_only_the_page_itself_counts(self, log: Path, other: str):
+        log.write_text(self.CHECK + other, encoding="utf-8")
+        assert not window._Passes(log, URL).seen()  # noqa: SLF001
+
+    def test_a_cookie_without_an_end_date_is_kept_from_the_log(self, log: Path):
+        """Seen with a real browser: it was in the log and no longer in the profile. Chrome
+        forgets those as it closes, and says so in the log as well."""
+        log.write_text(
+            stored(name="tried", persistent=False)
+            + removed("tried", "expired_overwrite")
+            + stored(name="kept")
+            + stored(name="vb_pass", persistent=False)
+            + stored(name="theirs", domain=".elsewhere.test", persistent=False)
+            + removed("vb_pass", "explicit"),
+            encoding="utf-8",
+        )
+        seen = window._Passes(log, URL)  # noqa: SLF001
+        seen.seen()
+        assert [(c.name, c.value) for c in seen.session()] == [("vb_pass", "secret")]
+
+    def test_a_line_that_is_not_an_entry_is_passed_over(self, log: Path):
+        broken = self.CHECK + '{"headers":["HTTP/","is_persistent"\n' + '"is_persistent":[\n'
+        # The last entry has the end of the list behind it, and no comma.
+        last = (asked(3) + answered(3)).rstrip(",\n") + "],\n"
+        log.write_text(broken + last, encoding="utf-8")
+        assert window._Passes(log, URL).seen()  # noqa: SLF001
 
 
 class TestReadingTheLog:
@@ -278,10 +371,10 @@ class TestTheWindow:
         return found
 
     def test_it_closes_once_the_check_was_passed(self, opened: List[Any], tmp_path: Path):
-        let_in = window.wait_for_person(
+        visit = window.wait_for_person(
             "/x", URL, tmp_path, task="Pass it.", timeout=60, until_passed=True
         )
-        assert let_in is True
+        assert visit.let_in is True
         assert opened[0].returncode == 0
         assert 3 <= opened[0].polls < 10
 
@@ -292,23 +385,24 @@ class TestTheWindow:
         and whoever was clicking had the window taken away with the check still to do."""
         again = stored() + asked(2) + answered(2, 403, check=True)
         monkeypatch.setattr(window.subprocess.Popen, "written", again)
-        let_in = window.wait_for_person(
+        visit = window.wait_for_person(
             "/x", URL, tmp_path, task="Pass it.", timeout=0.05, until_passed=True
         )
-        assert let_in is False
+        assert visit.let_in is False
         assert opened[0].polls > 3, "it was open until the time ran out"
 
     def test_a_window_without_a_log_says_nothing_of_the_site(
         self, opened: List[Any], tmp_path: Path
     ):
         # Closed before the browser wrote one. The caller is left with the names of the cookies.
-        let_in = window.wait_for_person(
+        visit = window.wait_for_person(
             "/x", URL, tmp_path, task="Pass it.", timeout=0, until_passed=True
         )
-        assert let_in is None
+        assert visit.let_in is None
 
     def test_a_sign_in_is_not_judged(self, opened: List[Any], tmp_path: Path):
-        assert window.wait_for_person("/x", URL, tmp_path, task="Sign in.", timeout=0) is None
+        visit = window.wait_for_person("/x", URL, tmp_path, task="Sign in.", timeout=0)
+        assert visit == window.Visit()
 
     def test_nothing_is_attached_to_it(self, opened: List[Any], tmp_path: Path):
         window.wait_for_person("/x", URL, tmp_path, task="Pass it.", timeout=60, until_passed=True)

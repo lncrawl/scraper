@@ -193,15 +193,19 @@ Two defaults are deliberate and worth not changing:
   So a window is worth only the one thing it uniquely provides, a person to finish a
   challenge the solver could not. `mode="auto"` spends the first part of the budget hidden
   and opens a window only if that fails; `mode="headless"` never opens one, which is right
-  for a server; `mode="headed"` always does.
+  for a server; `mode="headed"` always does. At a check that only a person can
+  answer, described below, the hidden part is ten seconds.
 - **A person's window is not driven.** With the debugging pipe attached, a check on a live site
   started over each time a person passed it. In an ordinary window the same person was through in
   12 seconds, and the requests that followed were let in. So the solver starts one with a profile
   of its own and leaves it alone. It learns of the pass from the network log Chrome writes, which
-  no page can see, and closes the window then. The log has names and no pages, so this works for
-  Cloudflare and Anubis. After the check of another product the window stays open until it is
-  closed, and what was earned in it is not used. `render()` still drives the window it shows, since
-  what it wants is the page in it, and so does `BidiSolver`.
+  no page can see, and closes the window then. For Cloudflare and Anubis it goes by the cookie and
+  by the answer that follows it. For any other product it goes by the page itself, which the site
+  refused in this window and then served. A cookie without an end date is taken from the log too,
+  since Chrome forgets those as it closes and a site may keep its pass in one. A check of another
+  product that comes with a `200` cannot be told from the page this way: there the window stays
+  open until it is closed, and what was earned in it is not used. `render()` still drives the
+  window it shows, since what it wants is the page in it, and so does `BidiSolver`.
 - **WebRTC kept behind the proxy.** A STUN request reaches the network directly and reports
   the host's real address even when every HTTP request goes through the proxy, which unbinds
   the identity by leaking past it, silently. The flag that stops it is
@@ -243,6 +247,21 @@ It is off by default. Everything else here is a real browser being one, and this
 question that the site meant for a person, so whoever runs it decides. Nothing is computed and no
 answer is made up: the browser runs the check as it does for anyone. A window that was opened for
 a person is still left alone, and is not ticked.
+
+**Some checks want a person and not a click.** Turnstile never asks for more than its box, so a
+browser can answer it. A picture to pick, a puzzle to slide or a button to hold is something else,
+and nothing here tries to answer one. `Diagnosis.wants_person` names the product whose page asks for
+it: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF or Visit Blocker.
+`SolveResult.wants_person` says the same of a visit that ended there.
+
+- With `mode="auto"` the hidden browser stays on such a check for ten seconds and not for its whole
+  part of the budget, because some of these let a browser through without asking. Then the window
+  opens, and the person has the rest.
+- With `mode="headless"` the solve fails, and the error names the product and says that it asks for
+  something only a person can do.
+
+It is often the address that is asked. One site showed its pictures to one of five addresses and
+served the other four, so another exit may be all it takes.
 
 **`FlareSolverrSolver` hands the visit to a browser somewhere else.** A server image may carry no
 Chrome, and one browser can answer for several processes. The solver asks a service over HTTP in

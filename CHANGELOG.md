@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A check that only a person can answer is told from one that a click answers.** `Diagnosis.wants_person` and `SolveResult.wants_person` name the product whose page asks for a picture, a puzzle or a button to hold: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF and Visit Blocker. Turnstile never asks for more than a click and is not among them.
+- **Visit Blocker is recognised**, a check that asks for the picture that looks like another one.
+
+### Changed
+
+- **At such a check `mode="auto"` opens its window after ten seconds**, not 45, and the person gets the difference. With `mode="headless"` the error names the product and says that only a person can answer it.
+- **The window for a person closes after the check of any product, and what was earned in it is used.** That worked for Cloudflare and Anubis, whose cookies have known names. It now also goes by the page, refused in that window and then served, and it takes along the cookies without an end date, which Chrome forgets as it closes. A check that comes with a `200` still leaves the window open.
+
+### Fixed
+
+- **A `503` that carries the check of another product is a challenge.** It was read as Cloudflare's Under Attack Mode.
+- **`render()` without a selector no longer hands back a picture check as the page.**
+
 ## [1.19.1] - 2026-12-31
 
 ### Fixed

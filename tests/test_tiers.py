@@ -618,6 +618,20 @@ class TestClearanceTier:
             tier.send(call_for())
         assert "only when told to" not in str(caught.value)
 
+    @pytest.mark.parametrize("tick", [False, True])
+    def test_a_check_that_wants_a_person_is_said_to_want_one(self, tick: bool):
+        # The other two messages advise a tick or more time, and neither picks a picture.
+        def solve(url: str, **_: Any) -> SolveResult:
+            return SolveResult({}, "Mozilla/5.0", pending=True, wants_person="Visit Blocker")
+
+        solver = CallableSolver(solve, name="stub")
+        solver.tick = tick  # pyright: ignore[reportAttributeAccessIssue]
+        tier = clearance_tier(solver, FakeTransport([make_response()]))
+        with pytest.raises(SolveRefused, match="the check of Visit Blocker") as caught:
+            tier.send(call_for())
+        assert "open a window for a person" in str(caught.value)
+        assert "tick" not in str(caught.value) and "ran out" not in str(caught.value)
+
     @pytest.mark.parametrize("attended", [False, True])
     def test_it_says_whether_another_address_is_worth_a_try(self, attended: bool):
         # A person who did not pass the check would be asked again on every address.

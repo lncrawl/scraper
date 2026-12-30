@@ -51,6 +51,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .browser import (
     PAGE_CONTENT,
     PAGE_STATUS,
+    PERSON_AFTER,
     BrowserCookie,
     BrowserSolver,
     RenderedPage,
@@ -63,6 +64,7 @@ from .browser import (
     cookie_hosts,
     has_display,
     look_at,
+    person_wanted,
     raise_window,
     resolve_mode,
     site_cookies,
@@ -415,6 +417,7 @@ class BidiSolver(BrowserSolver):
                     profile_dir,
                     headless=True,
                     timeout=unattended_budget(timeout),
+                    person_after=PERSON_AFTER,
                     signal=signal,
                 )
                 if result.cleared:
@@ -442,10 +445,13 @@ class BidiSolver(BrowserSolver):
         headless: bool,
         timeout: float,
         show: bool = False,
+        person_after: Optional[float] = None,
         signal: Optional[AbortSignal] = None,
     ) -> SolveResult:
+        """One visit of the browser. *person_after* is as with the Chrome solver."""
         with self._browser(proxy, profile_dir, headless=headless) as browser:
-            deadline = time.monotonic() + timeout
+            started = time.monotonic()
+            deadline = started + timeout
             browser.attach()
             browser.navigate(url, timeout=timeout, signal=signal)
             if show:
@@ -455,6 +461,9 @@ class BidiSolver(BrowserSolver):
                 seen = look_at(browser, url)
                 if not seen.pending or time.monotonic() >= deadline:
                     break
+                if seen.wants_person and person_after is not None:
+                    if time.monotonic() - started >= person_after:
+                        break
             user_agent = browser.user_agent()
 
         if not user_agent:
@@ -462,7 +471,14 @@ class BidiSolver(BrowserSolver):
                 "the browser did not report a User-Agent; the clearance is bound to it "
                 "and cannot be replayed without it"
             )
-        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed, seen.pending)
+        return SolveResult(
+            seen.cookies,
+            user_agent,
+            seen.expires_at,
+            seen.passed,
+            seen.pending,
+            seen.wants_person,
+        )
 
     def render(
         self,
@@ -523,8 +539,8 @@ class BidiSolver(BrowserSolver):
         """The page once it is ready, or ``None`` while the challenge itself is still up.
 
         Args:
-            patience: Seconds a challenge gets before it is left to a person. A page that is
-                merely slow keeps the whole *timeout*.
+            patience: Seconds a challenge gets before it is left to a person, or less for one
+                that asks for a person. A page that is merely slow keeps the whole *timeout*.
         """
         with self._browser(proxy, profile_dir, headless=headless) as browser:
             started = time.monotonic()  # *timeout* bounds the whole call, as in solve
@@ -546,15 +562,19 @@ class BidiSolver(BrowserSolver):
                         break
                     pause(_RENDER_POLL, signal)
                     continue
-                if there and not is_still_challenged(content):
+                person = person_wanted(browser, content)
+                if there and not person and not is_still_challenged(content):
                     return RenderedPage(content, browser.location(), calls=calls_of(browser))
-                blocked = is_interstitial(content)
+                blocked = bool(person) or is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:
                     # Only now. A window for every page of a book must not take the focus.
                     self._announce(browser, url, timeout - elapsed)
                     announced = True
-                if elapsed >= (patience if blocked and patience is not None else timeout):
+                limit = patience if blocked and patience is not None else timeout
+                if person and patience is not None:
+                    limit = min(patience, PERSON_AFTER)
+                if elapsed >= limit:
                     break
                 pause(_RENDER_POLL, signal)
             # While the browser is open. Whoever chose the selector chooses the next one

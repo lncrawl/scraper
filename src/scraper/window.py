@@ -25,10 +25,20 @@ the page again and answered that with the check, for as long as anybody pressed.
 closed on the first of those cookies and the solve was reported as passed. Where the site did
 let a browser in, the page was asked for again at once and came back as itself. So what counts
 is how the site answers after the cookie: with its page, or with ``cf-mitigated: challenge``.
+
+**A check of another product has no cookie to go by.** What its pass is called is not known, and
+some set the same names with a refusal. But the log also has the answer to each request for the
+page itself, so it is enough that the site refused the page in this window and later served it.
+That needs a refusal to start from: a check that came with a ``200`` looks like the page, and
+there the window stays open until it is closed.
+
+**A cookie without an end date is taken from the log.** The browser forgets those as it closes,
+before anything can read them out of the profile, and a site may keep a pass in one.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -39,17 +49,19 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, Optional, Set
+from typing import Any, Dict, Iterator, NamedTuple, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 from .browser import (
     WEBRTC_FLAG,
+    BrowserCookie,
     cookie_reaches,
     passes,
     raise_window,
     run_quietly,
     www_or_not,
 )
+from .diagnosis import diagnose
 from .utils.signals import AbortSignal, pause
 
 logger = logging.getLogger(__name__)
@@ -79,10 +91,15 @@ The site that stored one and then asked again did so 2.3 seconds later."""
 _READ_SIZE = 4 * 1024 * 1024
 _MOST_ASKED = 4096
 
-_STORED = re.compile(rb'\{"domain":"([^"]*)"[^{}]*"is_persistent":[^{}]*"name":"([^"]*)"')
-"""A cookie being stored, in the browser's log. Entries that only mention one have no
-``is_persistent``, such as a request that sends it, or the check page of Anubis taking back the
-pass of an earlier visit."""
+_COOKIE = b'"is_persistent"'
+"""In the browser's log, an entry about a cookie being stored or removed. Entries that only
+mention one do not have it, such as a request that sends it, or the check page of Anubis taking
+back the pass of an earlier visit."""
+
+_REMOVED = "deletion_cause"
+_AS_IT_CLOSES = "explicit"
+"""Why a cookie is removed when the browser forgets it on its way out. A site that takes one
+back has it overwritten with an expired one, which is another cause."""
 
 _SOURCE = re.compile(rb'"source":\{"id":(\d+)')
 """What an entry of the log belongs to. A request and its answer have the same one."""
@@ -95,8 +112,24 @@ line, and belongs to the connection, not to a request."""
 _ASKED_AGAIN = re.compile(rb'"cf-mitigated: *challenge"', re.IGNORECASE)
 """The header that Cloudflare puts on every answer that is a check."""
 
+_PAGE = b'"request_type":"main frame"'
+"""A request for what the window shows, and not for something on it."""
+
 _OWN_PATH = "/cdn-cgi/"
 """Where the check talks to its own service on the site. An answer from there is not the site's."""
+
+
+class Visit(NamedTuple):
+    """What the browser's log says of a window that a person used.
+
+    Args:
+        let_in: Whether the site let the person through. ``None`` where nobody asked, and where
+            there was no log to read, so that the caller is left with the names of the cookies.
+        session: The cookies of the site that have no end date. The profile no longer has them.
+    """
+
+    let_in: Optional[bool] = None
+    session: Tuple[BrowserCookie, ...] = ()
 
 
 @contextmanager
@@ -124,7 +157,7 @@ def wait_for_person(
     until_passed: bool = False,
     done: Optional[AbortSignal] = None,
     signal: Optional[AbortSignal] = None,
-) -> Optional[bool]:
+) -> Visit:
     """Open a window on *url* and return once it is closed.
 
     It is closed from here when *done* is set, when *timeout* has passed, or with
@@ -135,9 +168,7 @@ def wait_for_person(
         proxy: In the form Chrome takes; see :func:`~scraper.browser.chrome_proxy`.
 
     Returns:
-        With *until_passed*, whether the site let the person through, as far as the browser's
-        log says. ``None`` without it, and where there was no log to read, so that the caller
-        is left with the names of the cookies.
+        With *until_passed*, what the browser's log says of the visit. Empty without it.
 
     Raises:
         Aborted: *signal* was set. The window is closed.
@@ -186,11 +217,11 @@ def wait_for_person(
     finally:
         _close(window)
     if passes is None:
-        return None
+        return Visit()
     # Once more, now that the browser has written the rest: the person may have closed the
     # window themselves, and a site may have asked again in its last second.
     seen = passes.seen()
-    return seen if passes.readable else None
+    return Visit(seen, passes.session()) if passes.readable else Visit()
 
 
 class _Passes:
@@ -200,6 +231,9 @@ class _Passes:
     makes one *stand*. It counts once the site has answered a later request with something
     of its own, or after :data:`_QUIET` seconds for a site that is asked nothing more. An
     answer that is a check takes it back, and the next cookie starts over.
+
+    Beside that, and for a check whose cookies nobody here knows: the site refused the page in
+    this window, and has served it since.
     """
 
     def __init__(self, log: Path, url: str) -> None:
@@ -211,14 +245,24 @@ class _Passes:
         self._since: Optional[float] = None
         self._answered = False
         self._asked: Dict[bytes, str] = {}
+        self._pages: Set[bytes] = set()
+        self._refused = False
+        self._served = False
+        self._session: Dict[Tuple[str, str], BrowserCookie] = {}
         self.readable = False
         """Whether there was a log at all. Without one nothing here says yes or no."""
 
     def seen(self) -> bool:
         self._read()
+        if self._served:
+            return True
         if self._since is None:
             return False
         return self._answered or time.monotonic() - self._since >= _QUIET
+
+    def session(self) -> Tuple[BrowserCookie, ...]:
+        """The site's cookies without an end date, as they were when the window closed."""
+        return tuple(self._session.values())
 
     def _read(self) -> None:
         try:
@@ -236,15 +280,10 @@ class _Passes:
             return
 
     def _take(self, line: bytes) -> None:
-        if b'"is_persistent"' in line:
-            for domain, name in _STORED.findall(line):
-                if self._is_ours(domain):
-                    self._stored.add(name.decode("utf-8", "replace"))
-            # All of them so far, because what a pass is called can depend on a cookie that
-            # came with the check.
-            if self._since is None and passes(self._stored):
-                self._since = time.monotonic()
+        if _COOKIE in line:
+            self._take_cookie(_params(line))
             return
+        self._take_page(line)
         if self._since is None:
             # Only what the site is asked after the cookie says anything about it.
             return
@@ -272,9 +311,79 @@ class _Passes:
         elif not path.startswith(_OWN_PATH):
             self._answered = True
 
-    def _is_ours(self, domain: bytes) -> bool:
+    def _take_cookie(self, entry: Dict[str, Any]) -> None:
+        domain, name = str(entry.get("domain") or ""), str(entry.get("name") or "")
         # The widget of the check comes from a site of its own, which may store one as well.
-        return cookie_reaches(domain.decode("utf-8", "replace"), self._hosts)
+        if not domain or not cookie_reaches(domain, self._hosts):
+            return
+        if _REMOVED in entry:
+            if entry[_REMOVED] != _AS_IT_CLOSES:
+                self._session.pop((domain, name), None)
+            return
+        if entry["is_persistent"]:
+            self._session.pop((domain, name), None)
+        else:
+            value = str(entry.get("value") or "")
+            self._session[(domain, name)] = BrowserCookie(domain, name, value, 0.0)
+        self._stored.add(name)
+        # All of them so far, because what a pass is called can depend on a cookie that
+        # came with the check.
+        if self._since is None and passes(self._stored):
+            self._since = time.monotonic()
+
+    def _take_page(self, line: bytes) -> None:
+        """Follow the page itself: whether the site refused it here, and has served it since."""
+        answer = _ANSWERED in line
+        if not answer and _PAGE not in line:
+            return
+        source = _SOURCE.search(line)
+        if source is None:
+            return
+        if not answer:
+            asked = _ASKED.search(line)
+            parts = urlsplit(asked.group(1).decode("utf-8", "replace") if asked else "")
+            # A page that sent the visitor on is asked for again under the same number.
+            self._pages.discard(source.group(1))
+            if (parts.hostname or "").lower() in self._hosts:
+                if not parts.path.startswith(_OWN_PATH):
+                    self._pages.add(source.group(1))
+            return
+        if source.group(1) not in self._pages:
+            return
+        status, headers = _answer(_params(line).get("headers"))
+        if not status or 300 <= status < 400:
+            # Sent on, so what the site says of the visitor is the answer after this one.
+            return
+        # The log has no body, so a check that says so only in its page is read as the refusal
+        # or the outage its status stands for. Any of them is a page that was not served.
+        if diagnose(status=status, headers=headers).ok:
+            self._served = self._refused
+        else:
+            self._refused, self._served = True, False
+
+
+def _params(line: bytes) -> Dict[str, Any]:
+    """What an entry of the log says. Empty for a line that is not one."""
+    try:
+        # A comma ends each entry, and a bracket the last one.
+        params = json.loads(line.strip().rstrip(b",]")).get("params")
+    except (ValueError, AttributeError):
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def _answer(headers: Any) -> Tuple[int, Dict[str, str]]:
+    """The status and the headers of an answer, from the lines the browser logged for it."""
+    lines = [str(line) for line in headers] if isinstance(headers, list) else []
+    status = lines[0].split(" ")[1:2] if lines else []
+    if not status or not status[0].isdigit():
+        return 0, {}
+    found: Dict[str, str] = {}
+    for line in lines[1:]:
+        name, _, value = line.partition(":")
+        name = name.strip().lower()
+        found[name] = f"{found[name]}, {value.strip()}" if name in found else value.strip()
+    return int(status[0]), found
 
 
 def _close(window: Any) -> None:

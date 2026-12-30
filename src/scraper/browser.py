@@ -410,6 +410,13 @@ going to clear by hand. Asked of 12 challenged hosts, the few hidden solves that
 """
 
 
+PERSON_AFTER = 10.0
+"""Seconds a check that wants a person gets by itself, where somebody could be shown a window.
+
+See :attr:`~scraper.Diagnosis.wants_person`. Some of them let a browser through without asking,
+so it is not nothing. A bound and not a measurement."""
+
+
 def unattended_budget(timeout: float) -> float:
     """How much of an interactive *timeout* to spend before opening a window."""
     return max(1.0, min(timeout * HEADLESS_FIRST_SHARE, HEADLESS_FIRST_MAX))
@@ -733,6 +740,8 @@ class SolveResult(NamedTuple):
             refusal, and it is what a check that waits for a click looks like to a hidden
             browser. Found live: from one address every challenged host showed the box to tick,
             and a hidden browser, a window nobody touched and a matching clock all ended here.
+        wants_person: With *pending*, the product whose check asked for what only a person
+            gives, such as picking a picture. See :attr:`~scraper.Diagnosis.wants_person`.
     """
 
     cookies: Dict[str, str]
@@ -740,6 +749,7 @@ class SolveResult(NamedTuple):
     expires_at: float = 0.0
     passed: bool = False
     pending: bool = False
+    wants_person: str = ""
 
     @property
     def cleared(self) -> bool:
@@ -781,12 +791,14 @@ class Look(NamedTuple):
     Args:
         pending: The check is still up, so it is worth looking again.
         passed: The site's own page is open.
+        wants_person: See :attr:`~scraper.Diagnosis.wants_person`.
     """
 
     pending: bool
     passed: bool
     cookies: Dict[str, str]
     expires_at: float
+    wants_person: str = ""
 
 
 def look_at(browser: _OpenPage, url: str) -> Look:
@@ -827,7 +839,16 @@ def look_at(browser: _OpenPage, url: str) -> Look:
         passed=bool(page and status) and seen.ok and same_site(url, browser.location()),
         cookies=cookies,
         expires_at=expires_at,
+        wants_person=seen.wants_person,
     )
+
+
+def person_wanted(browser: _OpenPage, page: str) -> str:
+    """The product whose check is on *page*, open in *browser*, and wants a person, or ``""``.
+
+    For a render, which reads the page often and has no other use for a full :func:`look_at`.
+    """
+    return diagnose(status=browser.status(), body=page).wants_person
 
 
 class PageCall(NamedTuple):

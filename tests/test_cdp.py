@@ -26,6 +26,7 @@ import pytest
 
 from scraper import Scraper, cdp
 from scraper.browser import (
+    BrowserCookie,
     BrowserSolver,
     PageCall,
     RenderedPage,
@@ -38,9 +39,17 @@ from scraper.browser import (
 )
 from scraper.cdp import CdpSolver, ChromeBackend
 from scraper.exceptions import Aborted, MissingDependency, TierUnavailable
+from scraper.window import Visit
 from scraper.wire import PageNotLoaded, PipeSocket, ProtocolError, WsClient
 
-from .conftest import ANUBIS_BODY, STACKPROTECT_BODY, FakeTransport, make_response
+from .conftest import (
+    ANUBIS_BODY,
+    PERSON_CHECKS,
+    STACKPROTECT_BODY,
+    VISIT_BLOCKER_BODY,
+    FakeTransport,
+    make_response,
+)
 
 CLEARED_PAGE = "<!doctype html><html><body><h1>Chapter 12</h1></body></html>"
 SHELL = '<!doctype html><html><body><div id="app"></div></body></html>'
@@ -1455,6 +1464,31 @@ class TestRender:
         assert hidden(captured) == [True, True, False], "the probe, the attempt, the window"
         assert caplog.text.count("browser window has opened for https://site.test/") == 1
 
+    @pytest.mark.parametrize("name", ["Visit Blocker", "hCaptcha"])
+    def test_an_auto_render_opens_a_window_for_a_captcha_too(
+        self, name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # A page that only Cloudflare's marks were looked for on. Without a selector to wait
+        # for, the captcha came back as the page.
+        monkeypatch.setattr("scraper.cdp.PERSON_AFTER", 0.0)
+        pages = [PERSON_CHECKS[name], CLEARED_PAGE]
+        captured = install_cdp(monkeypatch, scripted(pages, status=403))
+        html = CdpSolver(executable="/usr/bin/chrome", mode="auto", settle=0.0).render(
+            "https://site.test/", profile_dir=tmp_path
+        )
+        assert "Chapter 12" in html
+        assert hidden(captured) == [True, True, False], "the probe, the attempt, the window"
+
+    def test_a_captcha_nobody_can_answer_is_not_handed_back_as_the_page(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        install_cdp(monkeypatch, scripted([PERSON_CHECKS["hCaptcha"]], status=403))
+        with pytest.raises(RenderError, match="still a challenge"):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+                "https://site.test/", profile_dir=tmp_path, timeout=0.05
+            )
+
     def test_a_page_without_its_selector_is_no_reason_for_a_window(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -1491,16 +1525,18 @@ class TestAskingAPerson:
         pages: List[str],
         stored: List[Dict[str, Any]],
         let_in: Optional[bool] = True,
+        session: Tuple[BrowserCookie, ...] = (),
     ):
         """*pages* are for the hidden attempt, *stored* is what each browser then holds.
 
-        *let_in* is what the window saw of the site: let in, not let in, or no log to tell by."""
+        *let_in* is what the window saw of the site: let in, not let in, or no log to tell by.
+        *session* is what the log had of cookies that the browser forgot as it closed."""
         asked: List[Dict[str, Any]] = []
 
-        def wait(browser: str, url: str, profile: Path, **options: Any) -> Optional[bool]:
+        def wait(browser: str, url: str, profile: Path, **options: Any) -> Visit:
             asked.append({"browser": browser, "url": url, "profile": profile, **options})
             assert profile.is_dir()
-            return let_in
+            return Visit(let_in, session)
 
         monkeypatch.setattr("scraper.cdp.wait_for_person", wait)
         monkeypatch.setattr("scraper.cdp.unattended_budget", lambda _: 0.0)
@@ -1556,6 +1592,32 @@ class TestAskingAPerson:
         )
         assert result.cleared and not result.pending
 
+    def test_a_picture_that_a_person_picked_counts(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Only the names of Cloudflare and Anubis made a pass, so what a person did for any
+        other product was thrown away. The site had let them in, and that is what counts."""
+        stored = [{**self.PASSED, "name": "seen"}]
+        gone = (
+            BrowserCookie(".site.test", "vb_pass", "by-hand", 0.0),
+            BrowserCookie(".elsewhere.test", "other", "x", 0.0),
+        )
+        self._stage(monkeypatch, [VISIT_BLOCKER_BODY], stored, session=gone)
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path
+        )
+        assert result.cleared and result.passed and not result.pending
+        assert result.cookies == {"seen": "by-hand", "vb_pass": "by-hand"}
+
+    def test_a_site_that_let_the_address_in_needs_no_cookie(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        self._stage(monkeypatch, [STACKPROTECT_BODY], [])
+        result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
+            "https://site.test/novel", profile_dir=tmp_path
+        )
+        assert result.cleared and result.cookies == {}
+
     def test_the_window_has_a_profile_of_its_own(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -1570,6 +1632,7 @@ class TestAskingAPerson:
         assert f"--user-data-dir={profile}" in captured["argv"]
         assert not profile.exists()
 
+    @pytest.mark.parametrize("let_in", [False, None])
     @pytest.mark.parametrize(
         "stored",
         [
@@ -1582,9 +1645,13 @@ class TestAskingAPerson:
         ],
     )
     def test_a_window_closed_before_the_check_was_passed_earned_nothing(
-        self, stored: List[Dict[str, Any]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self,
+        stored: List[Dict[str, Any]],
+        let_in: Optional[bool],
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ):
-        self._stage(monkeypatch, [CHALLENGE], stored)
+        self._stage(monkeypatch, [CHALLENGE], stored, let_in=let_in)
         result = CdpSolver(executable="/usr/bin/chrome", mode="headed", settle=0.0).solve(
             "https://site.test/", profile_dir=tmp_path
         )

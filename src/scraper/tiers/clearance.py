@@ -196,7 +196,16 @@ class ClearanceTier(Tier):
                         f"{self.solver.name} was still at the check when its "
                         f"{self._solve_timeout:.0f}s ran out"
                     )
-                    if getattr(self.solver, "tick", False):
+                    if result.wants_person:
+                        # Neither time nor a tick is what this one waits for, so neither is
+                        # advised.
+                        said = (
+                            f"{self.solver.name} was shown the check of {result.wants_person}, "
+                            "which asks for something only a person can do, such as picking a "
+                            "picture. Let the solver open a window for a person, or ask from "
+                            "another address"
+                        )
+                    elif getattr(self.solver, "tick", False):
                         said += (
                             ", and ticking its box did not open it. A window for a person "
                             "may, or another address"

@@ -52,6 +52,7 @@ from .browser import (
     HAS_WEBGL,
     PAGE_CONTENT,
     PAGE_STATUS,
+    PERSON_AFTER,
     SOFTWARE_GL_FLAGS,
     BrowserCookie,
     BrowserSolver,
@@ -68,6 +69,7 @@ from .browser import (
     launch_flags,
     look_at,
     passes,
+    person_wanted,
     raise_window,
     resolve_mode,
     site_cookies,
@@ -554,6 +556,7 @@ class CdpSolver(BrowserSolver):
                     proxy,
                     profile_dir,
                     timeout=unattended_budget(timeout),
+                    person_after=PERSON_AFTER,
                     signal=signal,
                 )
                 if result.cleared:
@@ -582,12 +585,13 @@ class CdpSolver(BrowserSolver):
 
         The cookies count only if the window saw the site let the person in. Also found live:
         a site that was not satisfied stored ``cf_clearance`` each time its box was pressed and
-        then asked again, so the profile of a window that failed holds the name of a pass.
+        then asked again, so the profile of a window that failed holds the name of a pass. Where
+        it did let them in they count whatever they are called, as after a look at the page.
         """
         executable = self._resolve_executable()
         address = chrome_proxy(proxy or "")
         with own_profile() as profile:
-            let_in = wait_for_person(
+            visit = wait_for_person(
                 executable,
                 url,
                 profile,
@@ -609,17 +613,21 @@ class CdpSolver(BrowserSolver):
             finally:
                 browser.close()
 
-        cookies, expires_at = site_cookies(stored, www_or_not(url))
+        # The profile last, so that it wins where both have a cookie.
+        cookies, expires_at = site_cookies([*visit.session, *stored], www_or_not(url))
+        passed = bool(visit.let_in and user_agent)
         # `None` is a window that kept no log, and then the names are all there is.
-        if let_in is False or not passes(cookies) or not user_agent:
+        by_name = visit.let_in is None and user_agent and passes(cookies)
+        if not passed and not by_name:
             cookies = {}
         return SolveResult(
             cookies=cookies,
             user_agent=user_agent,
             expires_at=expires_at,
+            passed=passed,
             # The window was on the check to its end, which is what this says of a hidden
             # browser too.
-            pending=let_in is False,
+            pending=visit.let_in is False,
         )
 
     def _attempt(
@@ -629,12 +637,20 @@ class CdpSolver(BrowserSolver):
         profile_dir: Optional[Path],
         *,
         timeout: float,
+        person_after: Optional[float] = None,
         signal: Optional[AbortSignal] = None,
     ) -> SolveResult:
+        """One visit of a hidden browser.
+
+        Args:
+            person_after: Seconds a check that wants a person gets, where a window can follow.
+                Without one the time is the caller's, and there is nobody to save it for.
+        """
         with self._browser(proxy, profile_dir, headless=True) as browser:
             # Started before the navigation, so *timeout* bounds the whole call. Two
             # budgets in sequence would let a slow load double what the caller asked for.
-            deadline = time.monotonic() + timeout
+            started = time.monotonic()
+            deadline = started + timeout
             browser.attach()
             browser.navigate(url, timeout=timeout, signal=signal)
             ticker = Ticker() if self.tick else None
@@ -643,6 +659,9 @@ class CdpSolver(BrowserSolver):
                 seen = look_at(browser, url)
                 if not seen.pending or time.monotonic() >= deadline:
                     break
+                if seen.wants_person and person_after is not None:
+                    if time.monotonic() - started >= person_after:
+                        break
                 self._tick_if_due(browser, ticker, url)
             user_agent = browser.user_agent()
 
@@ -651,7 +670,14 @@ class CdpSolver(BrowserSolver):
                 "the browser did not report a User-Agent; the clearance is bound to it "
                 "and cannot be replayed without it"
             )
-        return SolveResult(seen.cookies, user_agent, seen.expires_at, seen.passed, seen.pending)
+        return SolveResult(
+            seen.cookies,
+            user_agent,
+            seen.expires_at,
+            seen.passed,
+            seen.pending,
+            seen.wants_person,
+        )
 
     def render(
         self,
@@ -712,8 +738,8 @@ class CdpSolver(BrowserSolver):
         """The page once it is ready, or ``None`` while the challenge itself is still up.
 
         Args:
-            patience: Seconds a challenge gets before it is left to a person. A page that is
-                merely slow keeps the whole *timeout*.
+            patience: Seconds a challenge gets before it is left to a person, or less for one
+                that asks for a person. A page that is merely slow keeps the whole *timeout*.
         """
         with self._browser(proxy, profile_dir, headless=headless) as browser:
             started = time.monotonic()  # *timeout* bounds the whole call, as in solve
@@ -739,7 +765,8 @@ class CdpSolver(BrowserSolver):
                         break
                     pause(_RENDER_POLL, signal)
                     continue
-                if there and not is_still_challenged(content):
+                person = person_wanted(browser, content)
+                if there and not person and not is_still_challenged(content):
                     # After the page, as in a solve: a cookie that opened it is there by now.
                     cookies, expires_at = browser.cookies(url)
                     return RenderedPage(
@@ -751,13 +778,16 @@ class CdpSolver(BrowserSolver):
                         status=browser.status(),
                         calls=calls_of(browser),
                     )
-                blocked = is_interstitial(content)
+                blocked = bool(person) or is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:
                     # Only now. A window for every page of a book must not take the focus.
                     self._announce(browser, url, timeout - elapsed)
                     announced = True
-                if elapsed >= (patience if blocked and patience is not None else timeout):
+                limit = patience if blocked and patience is not None else timeout
+                if person and patience is not None:
+                    limit = min(patience, PERSON_AFTER)
+                if elapsed >= limit:
                     break
                 if blocked:
                     self._tick_if_due(browser, ticker, url)
