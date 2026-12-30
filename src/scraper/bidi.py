@@ -58,6 +58,7 @@ from .browser import (
     SolveError,
     SolveResult,
     browser_slot,
+    calls_of,
     chrome_proxy,
     cookie_hosts,
     has_display,
@@ -66,6 +67,7 @@ from .browser import (
     resolve_mode,
     site_cookies,
     unattended_budget,
+    what_it_held,
 )
 from .browsers import pick_firefox
 from .diagnosis import is_interstitial, is_still_challenged
@@ -545,7 +547,7 @@ class BidiSolver(BrowserSolver):
                     pause(_RENDER_POLL, signal)
                     continue
                 if there and not is_still_challenged(content):
-                    return RenderedPage(content, browser.location())
+                    return RenderedPage(content, browser.location(), calls=calls_of(browser))
                 blocked = is_interstitial(content)
                 elapsed = time.monotonic() - started
                 if blocked and not announced:
@@ -555,11 +557,14 @@ class BidiSolver(BrowserSolver):
                 if elapsed >= (patience if blocked and patience is not None else timeout):
                     break
                 pause(_RENDER_POLL, signal)
+            # While the browser is open. Whoever chose the selector chooses the next one
+            # from what the page did hold, and otherwise finds out one timeout at a time.
+            held = what_it_held(browser) if wait_for and not blocked else ""
 
         if blocked:
             return None
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
-        raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}")
+        raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}{held}")
 
     def _announce(self, browser: FirefoxBackend, url: str, timeout: float) -> None:
         """Put the window in front of somebody, and say what it is for."""

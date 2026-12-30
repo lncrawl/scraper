@@ -74,6 +74,7 @@ is what :meth:`BrowserSolver.render` is for, and why it is not a tier.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -184,6 +185,68 @@ PAGE_CONTENT = "document.readyState === 'loading' ? null : document.documentElem
 One expression, because asked as two questions the page can start over between them. Why a page
 that is still arriving is not handed on is told at :func:`look_at`.
 """
+
+PAGE_CALLS = (
+    "JSON.stringify(performance.getEntriesByType('resource')"
+    ".filter(e => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest')"
+    ".map(e => [e.name, e.initiatorType, e.responseStatus || 0]))"
+)
+"""The expression for what the page's own script asked for, as JSON. See :class:`PageCall`.
+
+Read from the page's Resource Timing once it has run, and not from the protocol's network
+events. Those need a domain turned on before the page loads, which the solvers turn on
+nothing for, and are a different set of messages in each of the two protocols. A string,
+because BiDi hands an array back as a tree of typed nodes and CDP as the values."""
+
+PAGE_OUTLINE = """(() => {
+  const skip = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/;
+  const size = new Map();
+  const walk = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const length = node.nodeValue.trim().length;
+    if (!length || skip.test(node.parentNode.nodeName)) continue;
+    for (let e = node.parentNode; e && e.nodeType === 1; e = e.parentNode)
+      size.set(e, (size.get(e) || 0) + length);
+  }
+  const named = e => !!e.id || e.classList.length > 0;
+  const inside = new Set();
+  for (const [e, length] of size) {
+    if (!named(e)) continue;
+    let up = e.parentElement;
+    while (up && !named(up)) up = up.parentElement;
+    if (up && length >= size.get(up) * 0.8) inside.add(up);
+  }
+  const parts = new Map();
+  for (const [e, length] of size) {
+    if (!named(e) || inside.has(e)) continue;
+    const name = e.localName + (e.id ? '#' + e.id : '')
+      + [...e.classList].slice(0, 3).map(c => '.' + c).join('');
+    const part = parts.get(name) || [name, 0, 0, 0];
+    part[1] += length;
+    part[2] += 1;
+    part[3] += e.children.length;
+    parts.set(name, part);
+  }
+  return JSON.stringify({
+    title: document.title,
+    text: size.get(document.documentElement) || 0,
+    parts: [...parts.values()].sort((a, b) => b[1] - a[1]).slice(0, 6),
+  });
+})()"""
+"""The expression for what a page holds, as JSON: its title, how much text, and where it is.
+
+For a render whose selector never appeared. The text is counted once over the text nodes
+and added up the tree, which is one pass; ``innerText`` of every element is a layout each.
+An element is named by its id and classes, since that is what a selector is written from,
+and one without either is not listed. A wrapper is left out when one named element inside
+it has four fifths of its text: ``#app`` holds everything on every such page and says
+nothing. Elements of one name are one entry with their number, or the forty rows of a list
+would be the whole answer and the list itself, which is what to wait for, would not be in
+it. Text that a style hides is counted too, so this is where to look and no proof."""
+
+_OUTLINE_WAIT = 5.0
+"""Seconds the outline of a page may take. The render it is read for has already run out of
+time, and a page that hangs its script must not hold the browser slot for a description."""
 
 HEADLESS_TOKEN = "HeadlessChrome/"
 """The substring a headless Chrome puts in its own User-Agent.
@@ -767,6 +830,126 @@ def look_at(browser: _OpenPage, url: str) -> Look:
     )
 
 
+class PageCall(NamedTuple):
+    """One request that a rendered page's own script made, with ``fetch`` or an XHR.
+
+    Most pages that need a browser are a shell that asks an API and draws the answer. The
+    drawn page can be parsed, but the address underneath is what lasts: it is paginated, it
+    has no selectors to go stale, and it usually answers plain HTTP. This is how to find it
+    without reading the site's script.
+
+    Args:
+        url: The address asked for, as the page wrote it. Chosen by the page, so it is
+            fetched with the same care as a link found in it.
+        kind: ``fetch`` or ``xmlhttprequest``.
+        status: The HTTP status of the answer. ``0`` when the browser does not say, as for
+            an answer from another origin that did not allow the page to read it.
+    """
+
+    url: str
+    kind: str
+    status: int
+
+
+_MAX_CALLS = 250
+"""As many as a browser keeps of a page by default, so nothing is cut that it had."""
+
+_MAX_CALL_URL = 4096
+
+_MAX_PARTS = 6
+"""How many elements a page is described by. Enough to choose from in one line of a message."""
+
+
+def read_calls(raw: object) -> Tuple[PageCall, ...]:
+    """The calls in a browser's answer to :data:`PAGE_CALLS`, in the order they were made.
+
+    Empty for anything else, such as the answer of a page that replaced ``performance``:
+    what a page did besides is no reason to lose the page. A call repeated to the letter,
+    as a page that polls does, is listed once.
+    """
+    if not isinstance(raw, str):
+        return ()
+    try:
+        rows = json.loads(raw)
+    except ValueError:
+        return ()
+    found: Dict[PageCall, None] = {}
+    for row in rows if isinstance(rows, list) else []:
+        match row:
+            case [str(url), str(kind), int(status)] if (
+                url.startswith(("http://", "https://")) and len(url) <= _MAX_CALL_URL
+            ):
+                found[PageCall(url, kind, status)] = None
+        if len(found) >= _MAX_CALLS:
+            break
+    return tuple(found)
+
+
+def _plain(text: object, limit: int) -> str:
+    """*text* on one line and printable, for a message. It was written by the page."""
+    kept = "".join(c if c.isprintable() else " " for c in str(text))
+    kept = " ".join(kept.split())
+    return kept if len(kept) <= limit else kept[: limit - 3] + "..."
+
+
+def describe_page(raw: object) -> str:
+    """What a page held, from a browser's answer to :data:`PAGE_OUTLINE`. Empty if unknown.
+
+    For the message of a render whose selector never appeared. Found while writing sources:
+    a wrong selector cost the whole timeout and said only that it never appeared, so the
+    right one took four tries of 90 seconds each. Its author nearly always wants to choose
+    from what is there.
+    """
+    if not isinstance(raw, str):
+        return ""
+    try:
+        seen = json.loads(raw)
+    except ValueError:
+        return ""
+    if not isinstance(seen, dict):
+        return ""
+    title = _plain(seen.get("title") or "", 80)
+    text = seen.get("text")
+    said = "The page"
+    if title:
+        said += f" was titled {title!r} and"
+    if not isinstance(text, int) or text <= 0:
+        return f"{said} held no text"
+    said += f" held {text} characters of text"
+    parts: List[str] = []
+    listed = seen.get("parts")
+    # Checked and cut here too. A page can replace what the expression is written with.
+    for part in listed[:_MAX_PARTS] if isinstance(listed, list) else []:
+        match part:
+            case [str(name), int(length), int(count), int()] if count > 1:
+                parts.append(f"{_plain(name, 60)} x{count} ({length} characters)")
+            case [str(name), int(length), int(), int(children)]:
+                parts.append(f"{_plain(name, 60)} ({length} characters, {children} children)")
+    return f"{said}, the most in: {'; '.join(parts)}" if parts else said
+
+
+class _Evaluates(Protocol):
+    def evaluate(self, expression: str, *, timeout: float = 30.0) -> object: ...
+
+
+def calls_of(browser: _Evaluates) -> Tuple[PageCall, ...]:
+    """What the page that *browser* is on asked for by script. Empty if it cannot say."""
+    try:
+        return read_calls(browser.evaluate(PAGE_CALLS, timeout=_OUTLINE_WAIT))
+    except SolveError:
+        # A fault of the protocol. The page is in hand already, and it is what was asked for.
+        return ()
+
+
+def what_it_held(browser: _Evaluates) -> str:
+    """A sentence on the page that *browser* is on, to end a :class:`RenderError` with."""
+    try:
+        said = describe_page(browser.evaluate(PAGE_OUTLINE, timeout=_OUTLINE_WAIT))
+    except SolveError:
+        return ""
+    return f". {said}" if said else ""
+
+
 class RenderedPage(str):
     """A rendered page's HTML, carrying the address the browser ended on.
 
@@ -785,6 +968,9 @@ class RenderedPage(str):
         user_agent: The browser's exact User-Agent, which those cookies are bound to.
         expires_at: When the pass among the cookies ends, in UNIX seconds. ``0`` when unknown.
         status: The HTTP status the page came with. ``0`` when unknown.
+        calls: What the page's own script asked for while it ran, in order. Where a page
+            is a shell around an API, the API is among them. Empty when the solver does
+            not say, which is not the same as a page that asked for nothing.
     """
 
     url: str
@@ -792,6 +978,7 @@ class RenderedPage(str):
     user_agent: str
     expires_at: float
     status: int
+    calls: Tuple[PageCall, ...]
 
     def __new__(
         cls,
@@ -802,6 +989,7 @@ class RenderedPage(str):
         user_agent: str = "",
         expires_at: float = 0.0,
         status: int = 0,
+        calls: Iterable[PageCall] = (),
     ) -> "RenderedPage":
         page = super().__new__(cls, html)
         page.url = url
@@ -809,6 +997,7 @@ class RenderedPage(str):
         page.user_agent = user_agent
         page.expires_at = expires_at
         page.status = status
+        page.calls = tuple(calls)
         return page
 
 

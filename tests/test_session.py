@@ -2057,6 +2057,24 @@ class TestRenderingWhatHttpCannotReach:
             soup = scraper.render_soup(URL, wait_for="h1")
             assert soup.select_one("h1").text == "Chapter One"
 
+    def test_what_the_page_asked_for_comes_back_with_it(self):
+        from scraper import PageCall, RenderedPage
+
+        call = PageCall("https://example.com/api/chapters", "fetch", 200)
+
+        class Listing(RenderingSolver):
+            def render(self, url: str, **kwargs: Any) -> str:
+                return RenderedPage(self.html, url, calls=[call])
+
+        with scraper_for(FakeTransport(), browser=Listing()) as scraper:
+            assert scraper.render(URL).calls == (call,)
+
+    def test_a_solver_that_returns_plain_text_lists_nothing(self):
+        # One type for the caller, whatever the solver is. Empty is "not said".
+        with scraper_for(FakeTransport(), browser=RenderingSolver()) as scraper:
+            page = scraper.render(URL)
+        assert "Chapter One" in page and page.calls == () and page.url == ""
+
     def test_the_selector_and_the_held_address_reach_the_solver(self):
         # A render from a different address than the origin is held on presents a second
         # visitor to a site already being paced as one.

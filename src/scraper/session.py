@@ -35,6 +35,7 @@ import requests
 from .browser import (
     CLEARANCE_FALLBACK_TTL,
     BrowserSolver,
+    RenderedPage,
     SolveResult,
     passes,
     profile_dir_for,
@@ -1150,7 +1151,7 @@ class Scraper:
         wait_for: Optional[str] = None,
         timeout: Optional[float] = None,
         signal: Optional[AbortSignal] = None,
-    ) -> str:
+    ) -> RenderedPage:
         """Run *url* in the browser and return the HTML it produced.
 
         For the case where nothing is blocking and the HTML is simply not the
@@ -1163,12 +1164,21 @@ class Scraper:
             wait_for: A CSS selector the content is behind. Strongly preferred over
                 a fixed delay: without it the only stand-in for "the page has run"
                 is time, and the page that needs the longest is the one whose
-                selector you know.
+                selector you know. A list such as ``"#chapters, .chapter-list"``
+                ends the wait on whichever shows first.
+
+        Returns:
+            The HTML, as a ``str`` that also says what the visit was: ``url`` is where
+            the browser ended, and ``calls`` is what the page's own script asked for.
+            Look there first on a site that is new. A shell nearly always fills itself
+            from an API, and that address is a better source than the page drawn from
+            it. Both are empty after a solver of your own that returned a plain ``str``.
 
         Raises:
             TierUnavailable: No solver is configured, or the configured one cannot
                 render. Never :class:`~scraper.Blocked` — nothing was blocking.
-            RenderError: The browser ran and the page never produced *wait_for*.
+            RenderError: The browser ran and the page never produced *wait_for*. Its
+                message says what the page held where a bundled browser can tell.
         """
         _require_web_address(url)
         solver = self.config.browser
@@ -1233,7 +1243,9 @@ class Scraper:
         self.trail.record(url)
         self.last_url = url
         self._inspect_text(url, key, profile, html)
-        return html
+        # A solver of the caller's may hand back a plain `str`. One type for whoever
+        # reads `calls`, with nothing in it where the solver said nothing.
+        return html if isinstance(html, RenderedPage) else RenderedPage(html)
 
     def render_soup(self, url: str, **kwargs: Any) -> PageSoup:
         """Render *url* and parse the result. See :meth:`render`."""

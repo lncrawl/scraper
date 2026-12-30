@@ -56,6 +56,7 @@ from .browser import (
     BROWSER_MODES,
     BrowserSolver,
     CallableSolver,
+    PageCall,
     RenderedPage,
     RenderError,
     SolveResult,
@@ -171,6 +172,7 @@ __all__ = [
     "FlareSolverrSolver",
     "SolveResult",
     "RenderedPage",
+    "PageCall",
     # an account a person holds
     "SignedIn",
     "sign_in",
