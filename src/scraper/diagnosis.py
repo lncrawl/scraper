@@ -948,6 +948,12 @@ def diagnose(
         )
 
     if status == 403:
+        if "accept-signature" in head:
+            # Ahead of who refused, since every reading below tries another client or address,
+            # and neither has the key. Only here: a site may send the header with a page it
+            # serves, to say that a signed request would be treated differently, and a
+            # challenge that comes with it can still be passed.
+            return Diagnosis(Action.REFUSE, Layer.WEB_BOT_AUTH, "the site asks for a signature")
         if code in _CF_CODES:
             layer = _CF_CODES[code]
             action = Action.ROTATE if layer is Layer.IP_REPUTATION else Action.ESCALATE

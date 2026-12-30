@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 from email.utils import formatdate
+from typing import Dict
 
 import pytest
 
@@ -973,6 +974,36 @@ class TestNoBypassExists:
         result = diagnose(status=401, headers={"www-authenticate": 'Signature realm="x"'})
         assert result.action is Action.REFUSE
         assert result.layer is Layer.WEB_BOT_AUTH
+
+    @pytest.mark.parametrize(
+        "edge", [{}, {"cf-ray": "abc", "server": "cloudflare"}, {"server": "AkamaiGHost"}]
+    )
+    def test_a_refusal_that_asks_for_a_signature_is_not_a_score(self, edge: Dict[str, str]):
+        # The way the Web Bot Auth draft has a site say so. Behind Cloudflare it was read as
+        # a score, and a browser was started for a site that only a key opens.
+        asks = {"Accept-Signature": 'sig=("@authority");created;tag="web-bot-auth"'}
+        result = diagnose(status=403, headers={**edge, **asks})
+        assert result.action is Action.REFUSE
+        assert result.layer is Layer.WEB_BOT_AUTH
+
+    def test_a_page_that_is_served_may_ask_for_a_signature_too(self):
+        # The draft allows it, to say that a signed request would be treated differently.
+        # Refused for it, a page that is there would be lost.
+        result = diagnose(status=200, headers={"accept-signature": "sig=()"}, body="<p>Hi</p>")
+        assert result.action is Action.ACCEPT
+
+    def test_a_challenge_that_asks_for_a_signature_can_still_be_passed(self):
+        result = diagnose(
+            status=403,
+            headers={"accept-signature": "sig=()", "cf-mitigated": "challenge"},
+            body=CHALLENGE_BODY,
+        )
+        assert result.action is Action.SOLVE
+
+    def test_a_signature_used_too_often_is_waited_out(self):
+        # The draft's answer to a repeated signature. The next one is new, so it may pass.
+        result = diagnose(status=429, headers={"accept-signature": "sig=()"})
+        assert result.action is Action.BACKOFF
 
     def test_an_identity_provider_page_is_recognised(self):
         result = diagnose(status=200, body="<a href='https://x.cloudflareaccess.com/'>login</a>")

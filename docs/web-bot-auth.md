@@ -84,7 +84,11 @@ signature is useless somewhere else.
 
 ## When you see a signature requirement
 
-A site that mandates one answers with `WWW-Authenticate: Signature`. `scraper.diagnose` maps
-that to layer 18 and the pipeline raises `scraper.Impassable` immediately rather than retrying —
-because if you already have a key configured and still see this, your key is not accepted, and
-no number of attempts changes that. Register as a verified agent.
+A site that mandates one refuses with a `403` and the header `Accept-Signature`, or answers with
+`WWW-Authenticate: Signature`. `scraper.diagnose` maps both to layer 18 and the pipeline raises
+`scraper.Impassable` immediately rather than retrying — because if you already have a key
+configured and still see this, your key is not accepted, and no number of attempts changes that.
+Register as a verified agent.
+
+`Accept-Signature` on a page that was served is not a refusal. It says that a signed request
+would be treated differently, and the page is returned as usual.

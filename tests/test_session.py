@@ -777,14 +777,21 @@ class TestNothingToRetry:
         assert "account" in str(caught.value)
         assert len(transport.calls) == 1, "a secret-bearing layer must not be retried"
 
-    def test_a_required_signature_names_the_only_route(self):
-        transport = FakeTransport(
-            [make_response(401, "", url=URL, headers={"www-authenticate": "Signature"})]
-        )
+    @pytest.mark.parametrize(
+        "status, headers",
+        [
+            (401, {"www-authenticate": "Signature"}),
+            (403, {"accept-signature": "sig=()", "cf-ray": "abc"}),
+        ],
+    )
+    def test_a_required_signature_names_the_only_route(self, status: int, headers: Dict[str, str]):
+        transport = FakeTransport([make_response(status, "", url=URL, headers=headers)])
         with scraper_for(transport) as scraper:
             with pytest.raises(Impassable) as caught:
                 scraper.get(URL)
         assert caught.value.layer is Layer.WEB_BOT_AUTH
+        assert "BotAuthConfig" in str(caught.value)
+        assert len(transport.calls) == 1, "no other client or address has the key"
 
     def test_a_rejected_proxy_credential_is_not_reported_as_a_site_problem(self):
         transport = FakeTransport([make_response(407, "proxy auth required", url=URL)])
