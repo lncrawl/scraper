@@ -25,6 +25,7 @@ from scraper.browser import (
     PageCall,
     SolveError,
     SolveResult,
+    calls_of,
     clearance_only,
     describe_page,
     look_at,
@@ -33,9 +34,11 @@ from scraper.browser import (
     read_calls,
     site_cookies,
     wants_software_gl,
+    what_it_held,
 )
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
+from scraper.wire import ProtocolError
 
 from .conftest import ANUBIS_BODY, CHALLENGE_BODY, SERVED_WITH_JSD, STACKPROTECT_BODY
 
@@ -461,6 +464,29 @@ class TestWhatThePageHeld:
         # error here would be raised in place of the one that says the selector was wrong.
         raw = json.dumps({"title": "", "text": 12, "parts": parts})
         assert describe_page(raw) == "The page held 12 characters of text"
+
+
+class TestABrowserThatCannotSay:
+    """Both are asked of a browser that has done its work. A fault there costs neither."""
+
+    class Broken:
+        def evaluate(self, expression: str, *, timeout: float = 30.0) -> object:
+            raise ProtocolError("the browser connection is closed")
+
+    def test_a_fault_while_asking_for_the_calls_does_not_lose_the_page(self):
+        # The page is in hand by then, and it is what was asked for.
+        assert calls_of(self.Broken()) == ()
+
+    def test_a_fault_while_describing_the_page_leaves_the_error_as_it_was(self):
+        # Raised from here, it would stand in for the one that says the selector was wrong.
+        assert what_it_held(self.Broken()) == ""
+
+    def test_a_description_follows_the_reason_as_a_sentence(self):
+        class Page:
+            def evaluate(self, expression: str, *, timeout: float = 30.0) -> object:
+                return '{"title": "", "text": 0, "parts": []}'
+
+        assert what_it_held(Page()) == ". The page held no text"
 
 
 class TestProfilesDoNotAccumulate:
