@@ -415,6 +415,41 @@ empty skeletons and fill in afterwards, so `a.line-clamp-2` matched at 1.8s with
 characters of a page that settles at 9538. Where a site has no such element, no selector is
 the honest answer and the settle interval is what you have.
 
+A selector is CSS, so a list waits for whichever of its parts shows first:
+`wait_for="#chapters, .chapter-list"`. When none does, the `RenderError` says what the page did
+hold, so the next selector is chosen and not guessed at a timeout a try:
+
+```text
+https://site.test/novel did not render after 90s: #chapter-list never appeared. The page was
+titled 'A Novel' and held 1616 characters of text, the most in: li.chapter-item x40 (1590
+characters); ul#toc.chapters (1590 characters, 40 children); nav.menu.top (10 characters, 0 children)
+```
+
+Elements are named by id and class, those of one name are counted together, and a wrapper is
+left out when one element inside it has most of its text. Text that a style hides is counted, so
+this says where to look and proves nothing. A challenge that stayed up is not described, and a
+solving service describes nothing.
+
+**Look at what the page asked for before parsing what it drew.** Most pages that need a browser
+are a shell around an API, and the rendered page says which:
+
+```python
+page = scraper.render(url, wait_for="li.chapter-item")
+for call in page.calls:
+    print(call.status, call.kind, call.url)
+# 200 fetch https://site.test/api/chapters?page=1
+```
+
+That address is the better source. It is paginated, it has no selectors to go stale, and it
+often answers `get_json()` with no browser at all. `calls` has every `fetch` and XHR of the page
+up to the moment it was read, in order and once each, from the page's own Resource Timing: no
+protocol domain is turned on for it, and a call says its address, its kind and its status, not
+its method, headers or body. The status is `0` where the browser does not give it, as for an
+answer from another origin. A browser keeps the first 250 resources of a page, so on a very
+heavy one a late call can be missing. The addresses were written by the page: fetch one as you
+would a link found in it. `calls` is empty after a solving service and after a solver of your own
+that returned a plain `str`, which is not the same as a page that asked for nothing.
+
 ### `sign_in()` — an account, and not a tier either
 
 Layer 19 reads a secret and no tier claims it. Where you hold an account, this gets the login out

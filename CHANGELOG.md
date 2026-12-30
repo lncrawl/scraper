@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A rendered page lists what its own script asked for, as `calls`.** Most pages that need a browser are a shell around an API, and that address is a better source than the page drawn from it: paginated, with no selectors, and usually open to plain HTTP. Each `PageCall` has the `url`, whether it was a `fetch` or an XHR, and the status where the browser gives it. Read from the page's Resource Timing once it has run, so no protocol domain is turned on for it. Empty after a solving service.
+- **A `RenderError` for a selector that never appeared says what the page did hold**: its title, how much text, and the named elements that most of it is in. A wrong selector used to cost the whole timeout and say only that it never appeared.
+
+### Changed
+
+- **`Scraper.render()` returns a `RenderedPage` whatever the solver returned.** It is still a `str`. A solver of your own that hands back a plain one gets it wrapped, with an empty `url` and no `calls`.
+
 ## [1.18.0] - 2026-12-29
 
 ### Added

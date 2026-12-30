@@ -132,6 +132,8 @@ def scripted(
     selector: bool = True,
     landed: str = "https://site.test/",
     status: int = 200,
+    calls: str = "[]",
+    outline: Optional[str] = None,
 ) -> Callable[[Dict[str, Any]], Any]:
     remaining = list(pages)
 
@@ -163,6 +165,12 @@ def scripted(
                 return {"type": "success", "result": {"type": "boolean", "value": selector}}
             if "location.href" in expression:
                 return {"type": "success", "result": {"type": "string", "value": landed}}
+            if "'resource'" in expression:
+                return {"type": "success", "result": {"type": "string", "value": calls}}
+            if "createTreeWalker" in expression:
+                if outline is None:
+                    return {"type": "exception", "exceptionDetails": {}}
+                return {"type": "success", "result": {"type": "string", "value": outline}}
             if "responseStatus" in expression:
                 return {"type": "success", "result": {"type": "number", "value": status}}
         if method == "browser.close":
@@ -600,6 +608,31 @@ class TestRendering:
             BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
                 "https://site.test/", wait_for="#nope", profile_dir=tmp_path, timeout=0.05
             )
+
+    def test_a_selector_that_never_appears_says_what_the_page_did_hold(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Found with Chrome, and asked of Firefox in the same words.
+        monkeypatch.setattr("scraper.bidi._RENDER_POLL", 0.0)
+        outline = json.dumps({"title": "", "text": 300, "parts": [["p.line", 280, 12, 0]]})
+        install_bidi(monkeypatch, scripted([CLEARED_PAGE], selector=False, outline=outline))
+        with pytest.raises(Exception, match="never appeared") as failed:
+            BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
+                "https://site.test/", wait_for="#nope", profile_dir=tmp_path, timeout=0.05
+            )
+        said = str(failed.value)
+        assert "The page held 300 characters of text, the most in: p.line x12 (280" in said
+
+    def test_a_render_lists_what_the_page_asked_for(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # As a string, since BiDi answers with an array as a tree of typed nodes.
+        calls = json.dumps([["https://site.test/api/book/7", "fetch", 0]])
+        install_bidi(monkeypatch, scripted([CLEARED_PAGE], calls=calls))
+        html = BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert getattr(html, "calls", None) == (("https://site.test/api/book/7", "fetch", 0),)
 
     @pytest.mark.parametrize(
         "asked,shown",

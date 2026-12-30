@@ -60,6 +60,7 @@ from .browser import (
     SolveError,
     SolveResult,
     browser_slot,
+    calls_of,
     chrome_proxy,
     cookie_hosts,
     has_display,
@@ -72,6 +73,7 @@ from .browser import (
     site_cookies,
     unattended_budget,
     wants_software_gl,
+    what_it_held,
     www_or_not,
 )
 from .browsers import pick_chromium
@@ -747,6 +749,7 @@ class CdpSolver(BrowserSolver):
                         user_agent=browser.user_agent(),
                         expires_at=expires_at,
                         status=browser.status(),
+                        calls=calls_of(browser),
                     )
                 blocked = is_interstitial(content)
                 elapsed = time.monotonic() - started
@@ -759,11 +762,14 @@ class CdpSolver(BrowserSolver):
                 if blocked:
                     self._tick_if_due(browser, ticker, url)
                 pause(_RENDER_POLL, signal)
+            # While the browser is open. Whoever chose the selector chooses the next one
+            # from what the page did hold, and otherwise finds out one timeout at a time.
+            held = what_it_held(browser) if wait_for and not blocked else ""
 
         if blocked:
             return None
         missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
-        raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}")
+        raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}{held}")
 
     @staticmethod
     def _tick_if_due(browser: ChromeBackend, ticker: Optional[Ticker], url: str) -> None:

@@ -9,6 +9,7 @@ would inherit a burnt one's session if it were wrong.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -21,12 +22,15 @@ from scraper.browser import (
     BrowserCookie,
     BrowserSolver,
     CallableSolver,
+    PageCall,
     SolveError,
     SolveResult,
     clearance_only,
+    describe_page,
     look_at,
     passes,
     profile_dir_for,
+    read_calls,
     site_cookies,
     wants_software_gl,
 )
@@ -378,6 +382,85 @@ def test_a_per_origin_exit_id_still_shares_one_browser_profile(tmp_path):
     # A real address still gets its own: a clean exit must not inherit a burnt one's
     # accumulated session.
     assert profile_dir_for(tmp_path, "res.test#s-1") != a
+
+
+class TestWhatThePageAskedFor:
+    """The answer to `PAGE_CALLS` is written by the page, so it is read as a stranger's."""
+
+    def test_calls_come_back_in_the_order_they_were_made(self):
+        raw = json.dumps(
+            [["https://a.test/api/2", "fetch", 200], ["https://a.test/api/1", "xmlhttprequest", 0]]
+        )
+        assert read_calls(raw) == (
+            PageCall("https://a.test/api/2", "fetch", 200),
+            PageCall("https://a.test/api/1", "xmlhttprequest", 0),
+        )
+
+    def test_a_page_that_polls_lists_its_call_once(self):
+        raw = json.dumps([["https://a.test/api/new", "fetch", 200]] * 40)
+        assert read_calls(raw) == (PageCall("https://a.test/api/new", "fetch", 200),)
+
+    def test_only_an_address_that_can_be_fetched_is_a_call(self):
+        # `blob:` and `data:` are the page talking to itself, and name no endpoint.
+        raw = json.dumps(
+            [
+                ["blob:https://a.test/1f0c", "fetch", 200],
+                ["data:application/json,{}", "fetch", 200],
+                ["https://a.test/" + "x" * 5000, "fetch", 200],
+                ["https://a.test/api", "fetch", 200],
+            ]
+        )
+        assert [call.url for call in read_calls(raw)] == ["https://a.test/api"]
+
+    @pytest.mark.parametrize(
+        "raw",
+        [None, 200, "", "not json", "{}", '[["https://a.test/", "fetch"]]', "[[1, 2, 3]]"],
+    )
+    def test_an_answer_of_another_shape_is_no_calls_and_no_error(self, raw: object):
+        assert read_calls(raw) == ()
+
+    def test_a_page_cannot_make_the_list_endless(self):
+        raw = json.dumps([[f"https://a.test/{n}", "fetch", 200] for n in range(5000)])
+        assert len(read_calls(raw)) == 250
+
+
+class TestWhatThePageHeld:
+    """The sentence that ends a `RenderError`, from the answer to `PAGE_OUTLINE`."""
+
+    def test_it_names_where_the_text_is(self):
+        raw = json.dumps(
+            {
+                "title": "Novel",
+                "text": 9538,
+                "parts": [["main.content", 9120, 1, 3], ["li.chapter-item", 300, 50, 0]],
+            }
+        )
+        assert describe_page(raw) == (
+            "The page was titled 'Novel' and held 9538 characters of text, the most in: "
+            "main.content (9120 characters, 3 children); li.chapter-item x50 (300 characters)"
+        )
+
+    def test_an_empty_page_is_said_to_be_empty(self):
+        # The other answer a wrong selector has: the script never ran, or was refused.
+        assert describe_page('{"title": "", "text": 0, "parts": []}') == "The page held no text"
+
+    def test_what_the_page_wrote_stays_on_one_line(self):
+        # A title goes into a message that is logged and shown. It is the page's to choose.
+        raw = json.dumps({"title": "a\r\n\x1b[31mb" + "c" * 200, "text": 5, "parts": []})
+        said = describe_page(raw)
+        assert "\n" not in said and "\x1b" not in said
+        assert len(said) < 140
+
+    @pytest.mark.parametrize("raw", [None, 7, "", "not json", "[]"])
+    def test_no_answer_adds_nothing(self, raw: object):
+        assert describe_page(raw) == ""
+
+    @pytest.mark.parametrize("parts", [7, "abc", {"a": 1}, [[1, 2]], [["div.a", "x", 1, 0]]])
+    def test_parts_of_another_shape_are_left_out_and_nothing_fails(self, parts: object):
+        # The page can replace `JSON` and `Map`, so the answer is not ours to trust. An
+        # error here would be raised in place of the one that says the selector was wrong.
+        raw = json.dumps({"title": "", "text": 12, "parts": parts})
+        assert describe_page(raw) == "The page held 12 characters of text"
 
 
 class TestProfilesDoNotAccumulate:

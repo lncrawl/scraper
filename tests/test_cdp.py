@@ -27,6 +27,7 @@ import pytest
 from scraper import Scraper, cdp
 from scraper.browser import (
     BrowserSolver,
+    PageCall,
     RenderedPage,
     RenderError,
     chrome_proxy,
@@ -170,10 +171,13 @@ def scripted(
     selector: bool = True,
     landed: str = "https://site.test/",
     status: int = 200,
+    calls: Any = "[]",
+    outline: Any = None,
 ) -> Callable[[Dict[str, Any]], Any]:
     """A handler serving *pages* in turn to each HTML read, from the page at *landed*.
 
-    ``None`` among them is a page the browser is still reading."""
+    ``None`` among them is a page the browser is still reading. *calls* and *outline* are
+    what the page answers when asked what it fetched and what it holds."""
     remaining = list(pages)
 
     def handle(message: Dict[str, Any]) -> Any:
@@ -204,6 +208,10 @@ def scripted(
                 return {"result": {"value": selector}}
             if "location.href" in expression:
                 return {"result": {"value": landed}}
+            if "'resource'" in expression:
+                return {"result": {"value": calls}}
+            if "createTreeWalker" in expression:
+                return {"result": {"value": outline}}
             if "responseStatus" in expression:
                 return {"result": {"value": status}}
             if "getContext" in expression:
@@ -1326,6 +1334,71 @@ class TestRender:
             CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
                 "https://site.test/", wait_for="#chapter", profile_dir=tmp_path, timeout=0.05
             )
+
+    def test_a_selector_that_never_appears_says_what_the_page_did_hold(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found while writing sources: a wrong selector cost the whole timeout and said only
+        that it never appeared, so the right one took four tries of 90 seconds each."""
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        outline = json.dumps(
+            {"title": "Novel", "text": 9538, "parts": [["ul#toc.chapters", 9120, 1, 50]]}
+        )
+        install_cdp(monkeypatch, scripted([SHELL], selector=False, outline=outline))
+        with pytest.raises(RenderError) as failed:
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+                "https://site.test/", wait_for="#chapter", profile_dir=tmp_path, timeout=0.05
+            )
+        said = str(failed.value)
+        assert "#chapter never appeared. The page was titled 'Novel'" in said
+        assert "9538 characters of text" in said
+        assert "ul#toc.chapters (9120 characters, 50 children)" in said
+
+    def test_a_challenge_that_stayed_up_is_not_described_as_a_page(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Its text is the check's, and a selector chosen from it would be for the check.
+        monkeypatch.setattr("scraper.cdp._RENDER_POLL", 0.0)
+        outline = json.dumps({"title": "Just a moment...", "text": 40, "parts": []})
+        install_cdp(monkeypatch, scripted([CHALLENGE], outline=outline))
+        with pytest.raises(RenderError) as failed:
+            CdpSolver(executable="/usr/bin/chrome", mode="headless", settle=0.0).render(
+                "https://site.test/", wait_for="h1", profile_dir=tmp_path, timeout=0.05
+            )
+        assert str(failed.value).endswith("it was still a challenge")
+
+    def test_a_render_lists_what_the_page_asked_for(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """Found while writing sources: of 40 pages that needed a browser, 37 were a shell
+        around an API, and finding that address by hand was six guesses for one site."""
+        calls = json.dumps(
+            [
+                ["https://site.test/api/chapters?page=1", "fetch", 200],
+                ["https://cdn.test/config.json", "xmlhttprequest", 0],
+            ]
+        )
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], calls=calls))
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert isinstance(html, RenderedPage)
+        assert html.calls == (
+            PageCall("https://site.test/api/chapters?page=1", "fetch", 200),
+            PageCall("https://cdn.test/config.json", "xmlhttprequest", 0),
+        )
+
+    @pytest.mark.parametrize("answer", [None, 200, "not json", '{"a": 1}'])
+    def test_a_page_that_does_not_say_what_it_asked_for_is_still_returned(
+        self, answer: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # A page can replace `performance`. The page itself is what was asked for.
+        install_cdp(monkeypatch, scripted([CLEARED_PAGE], calls=answer))
+        html = CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+            "https://site.test/", wait_for="h1", profile_dir=tmp_path
+        )
+        assert isinstance(html, RenderedPage)
+        assert "Chapter 12" in html and html.calls == ()
 
     def test_with_no_selector_the_settle_interval_is_all_there_is(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
