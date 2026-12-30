@@ -76,6 +76,7 @@ HERE = pathlib.Path(__file__).parent
 ROUNDS = HERE / "name_control"
 OWN = ROUNDS / "own-site.json"
 CONTROL = ROUNDS / "control.json"
+TIERS = ROUNDS / "own-tiers.json"
 PAUSE = 1.5
 WORKERS = 60
 # Sites at once on one domain, which is mostly one operator.
@@ -350,7 +351,7 @@ def run(label: str, through_tor: bool, clients: Tuple[str, ...], urls: List[str]
 
 
 def load(words: bool = False) -> List[Dict[str, Any]]:
-    paths = sorted(p for p in ROUNDS.glob("*.json") if p not in (OWN, CONTROL))
+    paths = sorted(p for p in ROUNDS.glob("*.json") if p not in (OWN, CONTROL, TIERS))
     rounds = [
         json.loads(p.read_text(encoding="utf-8"))
         for p in paths

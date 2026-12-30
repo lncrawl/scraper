@@ -47,7 +47,7 @@ from scraper import (
 )
 from scraper.diagnosis import _cf_code, claimed_identity, diagnose, listed_word
 
-OUT = names.ROUNDS / "own-tiers.json"
+OUT = names.TIERS
 # On no list, and it says nothing of a browser.
 NAME = "tier-check/1.0"
 # A profile that Bot Fight Mode challenges over its connection alone, with any name.
