@@ -36,6 +36,7 @@ from .browser import (
     CLEARANCE_FALLBACK_TTL,
     BrowserSolver,
     RenderedPage,
+    RenderError,
     SolveResult,
     passes,
     profile_dir_for,
@@ -48,6 +49,7 @@ from .diagnosis import (
     diagnose,
     diagnose_transport,
     redirect_circle,
+    unserved,
 )
 from .exceptions import (
     Aborted,
@@ -338,11 +340,17 @@ class Scraper:
             except Aborted:
                 raise
             except TierUnavailable as exc:
-                # The tier cannot serve this call. Not the site's doing, so nothing
-                # is attributed to a layer and nothing is written to memory.
-                diagnosis = Diagnosis(Action.ESCALATE, profile.binding, exc.detail)
+                # The tier cannot serve this call. Not the site's doing, unless it showed the
+                # browser something else than a check, so as a rule nothing is attributed to
+                # a layer and nothing is written to memory. `unserved` tells the two apart.
+                diagnosis = unserved(
+                    profile.binding,
+                    exc.detail,
+                    refusal=exc.refusal,
+                    wants_person=exc.wants_person,
+                )
                 solve_failed = isinstance(exc, SolveRefused)
-                asked = False
+                asked = exc.refusal is not None
             except PageNotLoaded as exc:
                 # The same evidence about an exit as a request that died in it. With no
                 # proxy there is no exit to blame, and starting the browser again on the
@@ -366,6 +374,11 @@ class Scraper:
                     # The site turned away the client that memory said it serves.
                     detour_closed = True
                 diagnosis = read
+
+            if diagnosis.wants_person or (asked and attempt.around is None):
+                # Kept while a tier only says that it could not serve, and while a client was
+                # sent around the check, since neither is an answer to the one that was asked.
+                attempt.wants_person = diagnosis.wants_person
 
             with self._lock:
                 self._identities[key] = call.identity
@@ -691,7 +704,24 @@ class Scraper:
         # A layer of None is carried through rather than substituted. Standing in
         # layer 15 for "nothing to attribute" turned a mistyped proxy token into
         # "L15 Operator edge code", which reads as the site's Worker refusing us.
-        return Exhausted(layer, detail, url)
+        return Exhausted(layer, detail, url, wants_person=attempt.wants_person)
+
+    def _turned_away(self, url: str, key: str, refusal: Diagnosis, said: str = "") -> Blocked:
+        """The error of a render that the site refused, the same as a request would have got.
+
+        Args:
+            said: The solver's own words for a visit that it failed itself.
+        """
+        if refusal.action is Action.BACKOFF:
+            # Whatever comes next to this site goes out slower, a page or a render.
+            widened = self.pacer.throttled(key, refusal.retry_after)
+            self.memory.record_failure(url, refusal.layer, interval=widened)
+        detail = f"the browser was not given the page: {refusal.detail}"
+        if said:
+            detail += f"; {said.replace(url, 'the page', 1)}"
+        if refusal.layer is not None and is_impassable(refusal.layer):
+            return Impassable(refusal.layer, detail, url)
+        return Exhausted(refusal.layer, detail, url, wants_person=refusal.wants_person)
 
     def _accept(
         self,
@@ -1174,9 +1204,17 @@ class Scraper:
             from an API, and that address is a better source than the page drawn from
             it. Both are empty after a solver of your own that returned a plain ``str``.
 
+        A page that was refused is an error and not a result. It is judged by its status
+        and its text as an answer over HTTP is, except where *wait_for* is on it: what was
+        asked for is there then, whatever the page came with.
+
         Raises:
             TierUnavailable: No solver is configured, or the configured one cannot
-                render. Never :class:`~scraper.Blocked` — nothing was blocking.
+                render. Not a verdict on the site.
+            Blocked: The site turned the browser away, with too many requests, a block or a
+                login. As from :meth:`get`, with the layer. The refusal used to come back as
+                the page, or as a *wait_for* that never appeared, which reads as a selector
+                that is wrong.
             RenderError: The browser ran and the page never produced *wait_for*. Its
                 message says what the page held where a bundled browser can tell.
         """
@@ -1217,15 +1255,20 @@ class Scraper:
         extra: Dict[str, Any] = {}
         if getattr(solver, "cancellable", False):
             extra["signal"] = abort
-        with self._paced(key, abort):
-            html = solver.render(
-                url,
-                wait_for=wait_for,
-                proxy=proxy,
-                profile_dir=profile_dir_for(self.config.profile_root, identity.exit_id),
-                timeout=timeout if timeout is not None else self.config.solve_timeout,
-                **extra,
-            )
+        try:
+            with self._paced(key, abort):
+                html = solver.render(
+                    url,
+                    wait_for=wait_for,
+                    proxy=proxy,
+                    profile_dir=profile_dir_for(self.config.profile_root, identity.exit_id),
+                    timeout=timeout if timeout is not None else self.config.solve_timeout,
+                    **extra,
+                )
+        except RenderError as error:
+            if error.refusal is None:
+                raise
+            raise self._turned_away(url, key, error.refusal, str(error)) from error
         landed = str(getattr(html, "url", "") or "")
         if self.config.public_only and landed:
             # The browser follows redirects and runs the page's script by itself, so a
@@ -1234,6 +1277,13 @@ class Scraper:
             # visit, but not to keep what it found. A solver that does not say where it
             # ended is not checked here; see `BrowserSolver.render`.
             require_public(landed, resolve=not proxy)
+
+        status = html.status if isinstance(html, RenderedPage) else 0
+        if wait_for is None and status:
+            # Before the topic guard sees it, which would learn the words of the refusal.
+            seen = diagnose(status=status, body=html, url=url, landed=landed)
+            if seen.refused:
+                raise self._turned_away(url, key, seen)
 
         # Nothing is written to `tier` or the success counters. A page the browser
         # rendered is not evidence that the HTTP ladder works, and recording it as one

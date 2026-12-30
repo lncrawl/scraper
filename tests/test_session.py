@@ -22,7 +22,7 @@ import pytest
 import requests
 
 from scraper import Action, Diagnosis, ExitKind, ExitSpec, Scraper, ScraperConfig, SharedState
-from scraper.browser import BrowserSolver, SolveResult
+from scraper.browser import BrowserSolver, RenderedPage, RenderError, SolveResult
 from scraper.exceptions import (
     Aborted,
     Blocked,
@@ -41,6 +41,7 @@ from scraper.wire import PageNotLoaded
 from .conftest import (
     BLOCK_BODY,
     CHALLENGE_BODY,
+    PERSON_CHECKS,
     STACKPROTECT_BODY,
     FakeTransport,
     make_response,
@@ -2307,3 +2308,183 @@ class TestRevalidation:
             scraper.get_soup(URL)
         with scraper_for(transport, remember=True, data_dir=tmp_path) as scraper:
             assert scraper.knows(URL).validators_for(URL)["etag"] == 'W/"abc123"'
+
+
+class TestABrowserThatWasRefused:
+    """What the site told a browser has to reach the caller as it would have from a request.
+
+    A limit came back from a render as the page, or as a selector that never appeared, and from
+    a solve as a missing cookie under the layer of the check before it. Each reads as something
+    to repair, and the site only wanted to be left alone for a while.
+    """
+
+    LIMITED = "<html><title>Too many requests</title><p>Slow down</p></html>"
+
+    class Showing(RenderingSolver):
+        def __init__(self, html: str, status: int) -> None:
+            super().__init__(html)
+            self.status = status
+
+        def render(self, url: str, **kwargs: Any) -> str:
+            super().render(url, **kwargs)
+            return RenderedPage(self.html, url, status=self.status)
+
+    @pytest.mark.parametrize(
+        "body,status,layer",
+        [
+            (LIMITED, 429, Layer.BEHAVIOURAL),
+            ("<p>Error 1020</p>", 403, Layer.IP_REPUTATION),
+            ("<html>Forbidden</html>", 403, Layer.WORKERS),
+            ("<html>Down</html>", 503, None),
+        ],
+    )
+    def test_a_refusal_is_not_handed_back_as_the_page(
+        self, body: str, status: int, layer: Optional[Layer]
+    ):
+        with scraper_for(FakeTransport(), browser=self.Showing(body, status)) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.render(URL)
+        assert caught.value.layer is layer and caught.value.url == URL
+
+    def test_a_login_is_as_final_as_from_a_request(self):
+        with scraper_for(FakeTransport(), browser=self.Showing("Sign in", 401)) as scraper:
+            with pytest.raises(Impassable) as caught:
+                scraper.render(URL)
+        assert caught.value.layer is Layer.ACCESS
+
+    @pytest.mark.parametrize("status", [0, 200, 404])
+    def test_a_page_that_is_no_refusal_still_comes_back(self, status: int):
+        # A missing page is the site's answer, and without a status nothing is known.
+        with scraper_for(FakeTransport(), browser=self.Showing("<h1>Hm</h1>", status)) as scraper:
+            assert scraper.render(URL).status == status
+
+    def test_what_was_waited_for_counts_for_more_than_the_status(self):
+        # Some checks are answered in place, so the page that opens keeps the status they had.
+        with scraper_for(FakeTransport(), browser=self.Showing("<h1>Hm</h1>", 403)) as scraper:
+            assert scraper.render(URL, wait_for="h1") == "<h1>Hm</h1>"
+
+    def test_a_selector_that_never_came_ends_as_the_refusal(self):
+        met = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
+        failed = RenderError(f"{URL} did not render after 5s: #toc never appeared", refusal=met)
+
+        class Failing(RenderingSolver):
+            def render(self, url: str, **kwargs: Any) -> str:
+                raise failed
+
+        with scraper_for(FakeTransport(), browser=Failing()) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.render(URL, wait_for="#toc")
+        assert caught.value.layer is Layer.BEHAVIOURAL
+        assert caught.value.__cause__ is failed
+        # Whoever wrote the selector still reads what became of it.
+        assert "rate limited; the page did not render after 5s: #toc never" in str(caught.value)
+
+    def test_one_that_was_not_refused_is_still_the_selectors(self):
+        failed = RenderError(f"{URL} did not render after 5s: #toc never appeared")
+
+        class Failing(RenderingSolver):
+            def render(self, url: str, **kwargs: Any) -> str:
+                raise failed
+
+        with scraper_for(FakeTransport(), browser=Failing()) as scraper:
+            with pytest.raises(RenderError) as caught:
+                scraper.render(URL, wait_for="#toc")
+        assert caught.value is failed
+
+    def test_a_limit_slows_the_next_visit_down(self):
+        from scraper import PacingPolicy
+
+        pace = PacingPolicy(interval=2.0, floor=1.0, warmup=False, pause_chance=0.0)
+        solver = self.Showing(self.LIMITED, 429)
+        with scraper_for(FakeTransport(), browser=solver, pacing=pace) as scraper:
+            with pytest.raises(Exhausted):
+                scraper.render(URL)
+            profile = scraper.knows(URL)
+        assert profile.interval > 2.0 and profile.binding is Layer.BEHAVIOURAL
+
+    def test_a_block_there_says_nothing_about_a_request(self):
+        # Written down, it would send every later page to the browser that was just refused.
+        with scraper_for(
+            FakeTransport(), browser=self.Showing("<p>Error 1020</p>", 403)
+        ) as scraper:
+            with pytest.raises(Exhausted):
+                scraper.render(URL)
+            assert scraper.knows(URL).binding is None
+
+    def test_the_topic_guard_does_not_learn_from_it(self):
+        with scraper_for(
+            FakeTransport(), browser=self.Showing(self.LIMITED, 429), guard_topic=True
+        ) as scraper:
+            with pytest.raises(Exhausted):
+                scraper.render(URL)
+            assert scraper._guards == {}  # noqa: SLF001
+
+    @staticmethod
+    def challenged(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+        return make_response(403, CHALLENGE_BODY, url=url, headers={"cf-mitigated": "challenge"})
+
+    class Meeting(RecordingSolver):
+        """A browser that is sent to pass the check and is shown something else."""
+
+        def __init__(self, refusal: Optional[Diagnosis], **more: Any) -> None:
+            super().__init__()
+            self.refusal, self.more = refusal, more
+
+        def solve(self, url: str, **kwargs: Any) -> SolveResult:
+            super().solve(url, **kwargs)
+            return SolveResult({}, self.user_agent, refusal=self.refusal, **self.more)
+
+    def test_a_limit_met_on_the_way_past_a_check_is_the_answer(self):
+        solver = self.Meeting(Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited"))
+        exits = TestARefusedBrowserTriesTheNextAddress.exits()
+        with scraper_for(
+            FakeTransport(handler=self.challenged), browser=solver, exits=exits, max_attempts=3
+        ) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.BEHAVIOURAL
+        assert "recording was not given the page: rate limited" in caught.value.detail
+        # The address works. Leaving it would throw away the only thing that answers a limit.
+        assert {call["proxy"] for call in solver.calls} == {exits[0].url}
+
+    def test_a_blocked_address_still_leaves_the_next_one_a_try(self):
+        solver = self.Meeting(Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "a block page"))
+        exits = TestARefusedBrowserTriesTheNextAddress.exits()
+        with scraper_for(
+            FakeTransport(handler=self.challenged), browser=solver, exits=exits
+        ) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.MANAGED_CHALLENGE
+        assert "was not given the page: a block page" in caught.value.detail
+        assert [call["proxy"] for call in solver.calls] == [spec.url for spec in exits]
+
+    def test_the_product_that_wants_a_person_is_on_the_error(self):
+        # It was in the words alone, and an application has other advice for a picture than
+        # for a click.
+        solver = self.Meeting(None, pending=True, wants_person="Visit Blocker")
+        with scraper_for(FakeTransport(handler=self.challenged), browser=solver) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.wants_person == "Visit Blocker"
+
+    def test_it_is_there_without_a_browser_too(self):
+        body = PERSON_CHECKS["hCaptcha"]
+        transport = FakeTransport(handler=lambda m, url, k: make_response(403, body, url=url))
+        with scraper_for(transport) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.wants_person == "hCaptcha"
+
+    def test_it_is_not_there_once_the_site_said_something_else(self):
+        pages = [(403, PERSON_CHECKS["hCaptcha"]), (429, self.LIMITED)]
+
+        def handler(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+            status, body = pages.pop(0) if len(pages) > 1 else pages[0]
+            return make_response(status, body, url=url)
+
+        solver = RecordingSolver()
+        with scraper_for(FakeTransport(handler=handler), browser=solver, max_attempts=2) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.BEHAVIOURAL and caught.value.wants_person == ""

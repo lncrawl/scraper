@@ -12,7 +12,15 @@ import pytest
 
 from scraper import FlareSolverrSolver, RenderedPage
 from scraper.browser import RenderError, SolveError
-from scraper.flaresolverr import read_cookies, service_proxy, still_up
+from scraper.diagnosis import Action, Diagnosis
+from scraper.flaresolverr import (
+    read_cookies,
+    read_refusal,
+    service_proxy,
+    still_up,
+    tell_refusal,
+)
+from scraper.layers import Layer
 
 URL = "https://example.com/novel/1"
 UA = "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0 Safari/537.36"
@@ -317,3 +325,66 @@ def test_cookies_are_read_under_both_names_for_their_end():
     )
     assert [(c.name, c.expires) for c in cookies] == [("a", 5.0), ("b", 7.0), ("c", 0.0)]
     assert read_cookies(None) == []
+
+
+class TestARefusalAtTheService:
+    """Its answer is `ok` for a refusal, as FlareSolverr's is. What was refused is told beside it."""
+
+    MET = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited", wants_person="hCaptcha")
+
+    @pytest.mark.parametrize(
+        "met",
+        [MET, Diagnosis(Action.RETRY, None, "origin unavailable")],
+        ids=["with a layer", "with none"],
+    )
+    def test_what_was_told_is_what_is_read(self, met: Diagnosis):
+        assert read_refusal(json.loads(json.dumps({"refusal": tell_refusal(met)}))) == met
+
+    @pytest.mark.parametrize(
+        "told",
+        [
+            None,
+            "rate limited",
+            {},
+            {"action": "explode", "layer": 8},
+            {"action": "backoff", "layer": 99},
+            # Not refusals: a service does not decide that this library is let in, or sent on.
+            {"action": "accept", "layer": 8},
+            {"action": "follow", "layer": 6},
+        ],
+    )
+    def test_anything_else_is_no_refusal(self, told: Any):
+        assert read_refusal({"refusal": told}) is None
+
+    def test_its_words_are_cut_short(self):
+        told = {"action": "refuse", "layer": None, "detail": "a\n b" + "c" * 999}
+        read = read_refusal({"refusal": told})
+        assert read is not None and read.detail == "a b" + "c" * 197
+
+    def test_a_solve_brings_it_along(self):
+        with serving() as service:
+            told = tell_refusal(self.MET)
+            service.answer = lambda asked: (200, solved(cookies=[], passed=False, refusal=told))
+            result = FlareSolverrSolver(service.address).solve(URL)
+        assert not result.cleared and result.refusal == self.MET
+
+    def test_a_render_that_failed_brings_it_along(self):
+        with serving() as service:
+            told = tell_refusal(self.MET)
+            service.answer = lambda asked: (500, failed("#toc never appeared", refusal=told))
+            with pytest.raises(RenderError, match="#toc never appeared") as raised:
+                FlareSolverrSolver(service.address).render(URL, wait_for="#toc")
+        assert raised.value.refusal == self.MET
+
+    def test_a_check_on_the_page_of_a_refusal_does_not_hide_it(self):
+        with serving() as service:
+            more = {"refusal": tell_refusal(self.MET), "pending": True}
+            service.answer = lambda asked: (500, failed("Timeout after 60.0 seconds.", **more))
+            with pytest.raises(RenderError) as raised:
+                FlareSolverrSolver(service.address).render(URL)
+        assert raised.value.pending and raised.value.refusal == self.MET
+
+    def test_a_service_that_says_nothing_of_it_is_as_before(self):
+        with serving() as service:
+            service.answer = lambda asked: (200, solved())
+            assert FlareSolverrSolver(service.address).solve(URL).refusal is None

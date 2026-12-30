@@ -11,6 +11,7 @@ import pytest
 
 from scraper.diagnosis import (
     Action,
+    Diagnosis,
     diagnose,
     diagnose_transport,
     edge,
@@ -19,6 +20,7 @@ from scraper.diagnosis import (
     is_still_challenged,
     redirect_circle,
     script_gate,
+    unserved,
 )
 from scraper.layers import Layer, Trait
 
@@ -1025,6 +1027,13 @@ class TestBlocks:
         )
         assert result.layer is Layer.BOT_FIGHT
 
+    def test_a_page_out_of_a_browser_is_told_by_its_markup(self):
+        # Without a header to say whose it is, it was a rule in the operator's own code, and
+        # the advice was for that and not for another address.
+        result = diagnose(status=403, body=self.BLOCK_PAGE)
+        assert result.action is Action.ROTATE
+        assert result.layer is Layer.IP_REPUTATION
+
     def test_the_same_words_from_another_server_are_the_sites_own(self):
         result = diagnose(status=403, headers={"server": "nginx"}, body=self.BLOCK_PAGE)
         assert result.layer is Layer.WORKERS
@@ -1492,3 +1501,76 @@ class TestNamingTheEdge:
 
     def test_nothing_at_all_is_an_empty_string(self):
         assert edge({}) == ""
+
+
+class TestBeingTurnedAway:
+    """What a browser that was sent for a page can meet in its place."""
+
+    @pytest.mark.parametrize(
+        "status,body,refused",
+        [
+            (200, "<html><h1>Chapter 1</h1></html>", False),
+            (404, "<html>No such novel</html>", False),
+            (403, CHALLENGE_BODY, False),
+            (429, "<html>Slow down</html>", True),
+            (403, "<html>Forbidden</html>", True),
+            (403, "<p>Error 1020</p>", True),
+            (401, "<html>Sign in</html>", True),
+            (503, "<html>Down</html>", True),
+        ],
+    )
+    def test_a_page_and_a_check_are_not(self, status: int, body: str, refused: bool):
+        assert diagnose(status=status, body=body).refused is refused
+
+    def test_a_captcha_for_whoever_asked_too_much_is_said_to_want_a_person(self):
+        # Still a limit, and slowing down is what answers it. But there is something on the page
+        # for a person, unlike on a plain one, so a window is worth opening.
+        result = diagnose(status=429, body=PERSON_CHECKS["hCaptcha"])
+        assert result.action is Action.BACKOFF and result.layer is Layer.BEHAVIOURAL
+        assert result.wants_person == "hCaptcha"
+        assert diagnose(status=429, body="<html>Slow down</html>").wants_person == ""
+
+
+class TestACallThatWasNotServed:
+    BINDING = Layer.MANAGED_CHALLENGE
+
+    def test_nothing_is_attributed_as_a_rule(self):
+        read = unserved(self.BINDING, "no capture")
+        assert (read.action, read.layer, read.detail) == (
+            Action.ESCALATE,
+            self.BINDING,
+            "no capture",
+        )
+        assert unserved(None, "no capture").layer is None
+
+    @pytest.mark.parametrize(
+        "met",
+        [
+            Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited", 30.0),
+            Diagnosis(Action.REFUSE, Layer.ACCESS, "authentication required (HTTP 401)"),
+            Diagnosis(Action.REFUSE, None, "the domain is parked"),
+            Diagnosis(Action.RETRY, None, "origin unavailable"),
+        ],
+        ids=["a limit", "a login", "no site", "a site that is down"],
+    )
+    def test_what_any_client_would_have_met_is_the_answer(self, met: Diagnosis):
+        """A site that asked for fewer requests was asked again from the next address, and the
+        error named the check that the browser had been sent to pass."""
+        read = unserved(self.BINDING, "cdp was not given the page", refusal=met)
+        assert (read.action, read.layer) == (met.action, met.layer)
+        assert read.retry_after == met.retry_after
+        assert read.detail == "cdp was not given the page"
+
+    @pytest.mark.parametrize(
+        "met",
+        [
+            Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "blocked"),
+            Diagnosis(Action.ESCALATE, Layer.WORKERS, "forbidden"),
+        ],
+        ids=["this address", "this browser"],
+    )
+    def test_what_only_this_browser_met_leaves_the_next_address_a_try(self, met: Diagnosis):
+        # Read as the layer it names, a pool of exits that no browser is known to pass from
+        # would not be tried at all, and one of them may let it in.
+        read = unserved(self.BINDING, "cdp was not given the page", refusal=met)
+        assert (read.action, read.layer) == (Action.ESCALATE, self.BINDING)

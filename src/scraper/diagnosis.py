@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email.utils import parsedate_to_datetime
 from enum import Enum
 from typing import Dict, Mapping, NamedTuple, Optional, Tuple
@@ -434,6 +434,11 @@ class Action(Enum):
     """The page is a redirect expressed in JavaScript. Fetch what it points at."""
 
 
+_TURNS_AWAY = frozenset(
+    {Action.BACKOFF, Action.RETRY, Action.ROTATE, Action.ESCALATE, Action.REFUSE}
+)
+
+
 @dataclass(frozen=True)
 class Diagnosis:
     """What went wrong, expressed as a layer plus what to do about it."""
@@ -451,7 +456,8 @@ class Diagnosis:
     The page is then open to every client on that address, so nothing about the site needs a
     browser until the check comes back."""
     wants_person: str = ""
-    """With ``SOLVE``: the product whose check asks for what a browser cannot give by itself.
+    """The product whose check asks for what a browser cannot give by itself. With ``SOLVE``,
+    or with the ``BACKOFF`` of a site that offers a captcha to whoever asked too much.
 
     A picture to pick, a slider to move, a button to hold down. Empty for a check that runs by
     itself or wants one click, which is all that Cloudflare's asks for. Some of these let a
@@ -461,6 +467,15 @@ class Diagnosis:
     @property
     def ok(self) -> bool:
         return self.action is Action.ACCEPT
+
+    @property
+    def refused(self) -> bool:
+        """Whether the visitor was turned away, with nothing on the page that could be passed.
+
+        Too many requests, a block, a login, a server that did not answer. Not a check, which
+        can be passed, and not a redirect, which leads on. It is what a browser that was sent
+        for a page can meet in its place."""
+        return self.action in _TURNS_AWAY
 
     @property
     def trait(self) -> Optional[Trait]:
@@ -965,6 +980,7 @@ def diagnose(
             Layer.BEHAVIOURAL,
             "rate limited",
             retry_after=_retry_after(head),
+            wants_person=person,
         )
 
     if code in _CF_ZONE_CODES:
@@ -1026,7 +1042,10 @@ def diagnose(
             # evidence about this response, while a `cf-ray` on a site behind two edges
             # only says which one is outermost.
             return Diagnosis(Action.ESCALATE, vendor.layer, f"{vendor.name} refused the request")
-        if head.get("cf-ray") or "cloudflare" in head.get("server", ""):
+        cloudflare = head.get("cf-ray") or "cloudflare" in head.get("server", "")
+        # A page out of a browser brings no headers, so there its markup says whose it is. A
+        # server that gives another name has put the same words on a page of its own.
+        if cloudflare or ("server" not in head and _CF_BLOCK_PAGE[0] in peek):
             # Only when a User-Agent was supplied and is not a browser's. An absent one
             # is the caller not saying, and reading silence as "not a browser" would
             # relabel every diagnosis made from a recorded page.
@@ -1138,6 +1157,32 @@ def detoured(
         # Nothing else has been asked yet, so there is no "either" to speak of.
         told = f"{who} is no longer served ({said})"
     return Diagnosis(Action.ESCALATE, around, told)
+
+
+def unserved(
+    binding: Optional[Layer],
+    detail: str,
+    *,
+    refusal: Optional[Diagnosis] = None,
+    wants_person: str = "",
+) -> Diagnosis:
+    """Read what became of a call that its tier did not serve.
+
+    Nothing is attributed as a rule: an archive without a capture, or a browser that earned no
+    clearance, says nothing about the site. The call goes on from *binding*, the layer that was
+    found before.
+
+    *refusal* is what a browser was shown in place of the page, and where it is not about the
+    browser it is the answer. Too many requests, a login or a server that is down would have met
+    any client. Taken for one more solve that failed, a site that asked for fewer requests was
+    asked again from the next address, and the error named the check that came before.
+
+    One that is about the browser or its address keeps *binding*. The next address may let a
+    browser through, and what any other client meets there is still the check.
+    """
+    if refusal is not None and refusal.action in (Action.BACKOFF, Action.RETRY, Action.REFUSE):
+        return replace(refusal, detail=detail)
+    return Diagnosis(Action.ESCALATE, binding, detail, wants_person=wants_person)
 
 
 LISTED_WORDS: Tuple[str, ...] = (

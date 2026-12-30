@@ -101,7 +101,7 @@ from typing import (
     Tuple,
 )
 
-from .diagnosis import Action, diagnose, is_interstitial, is_still_challenged
+from .diagnosis import Action, Diagnosis, diagnose, is_interstitial, is_still_challenged
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
 from .transport import same_site
@@ -742,6 +742,9 @@ class SolveResult(NamedTuple):
             and a hidden browser, a window nobody touched and a matching clock all ended here.
         wants_person: With *pending*, the product whose check asked for what only a person
             gives, such as picking a picture. See :attr:`~scraper.Diagnosis.wants_person`.
+        refusal: What the site showed in place of its page and of any check, such as "too many
+            requests" or a block. Without it such a visit says only that nothing was earned, and
+            whoever reads that tries again, from another address or with a person.
     """
 
     cookies: Dict[str, str]
@@ -750,6 +753,7 @@ class SolveResult(NamedTuple):
     passed: bool = False
     pending: bool = False
     wants_person: str = ""
+    refusal: Optional[Diagnosis] = None
 
     @property
     def cleared(self) -> bool:
@@ -792,6 +796,7 @@ class Look(NamedTuple):
         pending: The check is still up, so it is worth looking again.
         passed: The site's own page is open.
         wants_person: See :attr:`~scraper.Diagnosis.wants_person`.
+        refusal: See :class:`SolveResult`.
     """
 
     pending: bool
@@ -799,6 +804,7 @@ class Look(NamedTuple):
     cookies: Dict[str, str]
     expires_at: float
     wants_person: str = ""
+    refusal: Optional[Diagnosis] = None
 
 
 def look_at(browser: _OpenPage, url: str) -> Look:
@@ -832,23 +838,81 @@ def look_at(browser: _OpenPage, url: str) -> Look:
         # A clearance the site stopped accepting stays in the profile. Counted as solved, it
         # is refused on every request and the window never opens.
         cookies = {}
+    pending = is_still_challenged(page) or seen.action is Action.SOLVE
     return Look(
-        pending=is_still_challenged(page) or seen.action is Action.SOLVE,
+        pending=pending,
         # Without a status a refusal looks like a page, so an older browser that gives none is
         # left with the names.
         passed=bool(page and status) and seen.ok and same_site(url, browser.location()),
         cookies=cookies,
         expires_at=expires_at,
         wants_person=seen.wants_person,
+        # Not without a status either. Words of a page that was served would then be read as an
+        # error code.
+        refusal=seen if status and seen.refused and not pending else None,
     )
 
 
-def person_wanted(browser: _OpenPage, page: str) -> str:
-    """The product whose check is on *page*, open in *browser*, and wants a person, or ``""``.
+class Showing(NamedTuple):
+    """What the page that a render is waiting on shows.
 
-    For a render, which reads the page often and has no other use for a full :func:`look_at`.
+    Args:
+        up: Something of a check is on it, so it is not handed on as the site's own.
+        check: It is the check itself, so somebody who answers it helps.
+        wants_person: See :attr:`~scraper.Diagnosis.wants_person`.
+        refusal: See :class:`SolveResult`.
+        status: The HTTP status it came with, ``0`` when unknown.
     """
-    return diagnose(status=browser.status(), body=page).wants_person
+
+    up: bool = True
+    check: bool = False
+    wants_person: str = ""
+    refusal: Optional[Diagnosis] = None
+    status: int = 0
+
+    def error(self, url: str, timeout: float, wait_for: Optional[str], held: str) -> "RenderError":
+        """The error of a render that ended here, on a page that is not the check itself."""
+        missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
+        if wait_for and self.status >= 400:
+            missing += f" on a page that came with HTTP {self.status}"
+        return RenderError(
+            f"{url} did not render after {timeout:.0f}s: {missing}{held}",
+            pending=not wait_for,
+            refusal=self.refusal,
+        )
+
+
+def showing(browser: _OpenPage, url: str, page: str) -> Showing:
+    """Read *page*, open in *browser* after it was sent to *url*, for a render.
+
+    Asked four times a second, so the cookies, which name some products where the page does not,
+    are read only for a page that came with an error.
+    """
+    status = browser.status()
+    names = "; ".join(f"{name}=" for name in browser.cookies(url)[0]) if status >= 400 else ""
+    seen = diagnose(status=status, headers={"set-cookie": names}, body=page)
+    # On a page that was served, the marks of a check prove less: Cloudflare adds its script to
+    # pages it has let through as well.
+    check = is_interstitial(page) or (status >= 400 and seen.action is Action.SOLVE)
+    check = check or bool(seen.wants_person)
+    return Showing(
+        up=check or is_still_challenged(page),
+        check=check,
+        wants_person=seen.wants_person,
+        refusal=seen if status and seen.refused else None,
+        status=status,
+    )
+
+
+def worth_a_window(refusal: Optional[Diagnosis]) -> bool:
+    """Whether a person may get further than the hidden browser that was shown *refusal*.
+
+    With no refusal there was a check, or nothing that says otherwise. A site that turned away
+    this browser may let an ordinary one in, and one that has had enough requests may offer a
+    captcha. For the rest a window leaves by the same address and shows the same page, and
+    whoever is sent to it finds nothing to answer. It used to open for a plain ``429`` too.
+    """
+    return refusal is None or refusal.action is Action.ESCALATE or bool(refusal.wants_person)
 
 
 class PageCall(NamedTuple):
@@ -1032,11 +1096,24 @@ class RenderError(ScraperError):
     Args:
         wants_person: The product whose check was on the page to the end and asked for what
             only a person gives. See :attr:`~scraper.Diagnosis.wants_person`.
+        pending: The check was still up when the time ran out, as in :class:`SolveResult`.
+        refusal: What the site showed in place of the page. :meth:`Scraper.render` raises that
+            as :class:`~scraper.Blocked`, as any other retrieval does, so this is for a caller
+            that asks a solver itself.
     """
 
-    def __init__(self, message: str = "", *, wants_person: str = "") -> None:
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        wants_person: str = "",
+        pending: bool = False,
+        refusal: Optional[Diagnosis] = None,
+    ) -> None:
         super().__init__(message)
         self.wants_person = wants_person
+        self.pending = pending
+        self.refusal = refusal
 
 
 class StillUp(NamedTuple):
@@ -1048,7 +1125,7 @@ class StillUp(NamedTuple):
         said = f"{url} did not render after {timeout:.0f}s: it was still a challenge"
         if self.wants_person:
             said += f", the check of {self.wants_person}, which only a person can answer"
-        return RenderError(said, wants_person=self.wants_person)
+        return RenderError(said, wants_person=self.wants_person, pending=True)
 
 
 def set_browser_slots(count: int, engine: str = "") -> None:

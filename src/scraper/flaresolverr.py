@@ -22,8 +22,8 @@ drives a Chromium.
 **A page that was reached is not a pass.** FlareSolverr answers ``ok`` for any page that is not
 Cloudflare's check, a refusal of another product included. So ``ok`` alone is not counted:
 the names of the cookies decide, as with any solver that cannot say more. A service built on
-this library says more, in ``solution.passed``, ``pending`` and ``wantsPerson``, and then that
-is taken.
+this library says more, in ``solution.passed``, ``pending``, ``wantsPerson`` and ``refusal``, and
+then that is taken.
 
 Nothing is kept between calls. FlareSolverr's sessions hold a browser open at the service, and
 a pass that outlives the call is already kept here, by the clearance tier.
@@ -51,6 +51,8 @@ from .browser import (
     cookie_hosts,
     site_cookies,
 )
+from .diagnosis import Action, Diagnosis
+from .layers import Layer
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +125,45 @@ def person_asked(reply: Dict[str, Any]) -> str:
     named = reply.get("wantsPerson")
     # It ends up in an error, and it is somebody else's text.
     return " ".join(named.split())[:60] if isinstance(named, str) else ""
+
+
+def tell_refusal(refusal: Diagnosis) -> Dict[str, Any]:
+    """*refusal* as a service built on this library puts it in ``refusal`` of its answer.
+
+    Beside the solution of a visit that ended on such a page, and beside the message of one that
+    failed. Here and not in the service, so that one module has both ends of it.
+    """
+    return {
+        "action": refusal.action.value,
+        "layer": int(refusal.layer) if refusal.layer is not None else None,
+        "detail": refusal.detail,
+        "wantsPerson": refusal.wants_person,
+    }
+
+
+def read_refusal(said: Dict[str, Any]) -> Optional[Diagnosis]:
+    """What the site showed the service's browser, if *said* tells of a refusal.
+
+    The other end of :func:`tell_refusal`. Anything that is not one of its answers is taken for
+    none: it is somebody else's text, and it decides whether a site is asked again.
+    """
+    told = said.get("refusal")
+    if not isinstance(told, dict):
+        return None
+    number = told.get("layer")
+    try:
+        action = Action(told.get("action"))
+        layer = Layer(number) if type(number) is int else None
+    except ValueError:
+        return None
+    detail = told.get("detail")
+    seen = Diagnosis(
+        action,
+        layer,
+        " ".join(detail.split())[:200] if isinstance(detail, str) else "",
+        wants_person=person_asked(told),
+    )
+    return seen if seen.refused else None
 
 
 class FlareSolverrSolver(BrowserSolver):
@@ -222,6 +263,7 @@ class FlareSolverrSolver(BrowserSolver):
             expires_at=expires_at,
             passed=bool(solution.get("passed", False)),
             pending=bool(solution.get("pending", False)),
+            refusal=read_refusal(solution),
         )
 
     def render(
@@ -238,9 +280,11 @@ class FlareSolverrSolver(BrowserSolver):
         asked: Dict[str, Any] = {"waitFor": wait_for} if wait_for else {}
         reply = self._ask(url, proxy, timeout, asked, RenderError)
         if reply.get("status") != "ok":
-            if still_up(reply):
+            pending, refusal = still_up(reply), read_refusal(reply)
+            if pending and refusal is None:
                 raise StillUp(person_asked(reply)).error(url, timeout)
-            raise RenderError(self._said(reply))
+            # Both at once is "too many requests" with a box to tick on the page.
+            raise RenderError(self._said(reply), pending=pending, refusal=refusal)
 
         solution = reply.get("solution")
         solution = solution if isinstance(solution, dict) else {}

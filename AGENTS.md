@@ -97,6 +97,9 @@ Each of these is a place where a plausible change is wrong.
    answered, gets `layer=None`. Substituting a plausible layer is not a cosmetic choice
    — the attribution rotates an innocent address, reports it to the pool as blocked,
    and persists to the origin's profile, where it outlives the typo that caused it.
+   What the site showed a browser in place of a check is a detection event. The solver only
+   passes it on, as `refusal`, and `diagnosis.unserved()` says when it is the answer: for a
+   limit, a login or a dead server, and not for what the next address may escape.
 10. **`diagnosis` and `planner` stay pure** — primitives in, dataclasses out, no I/O, no
     clock beyond `time` in the modules that must have one.
 11. **Where fidelity and measurement disagree, measurement wins — and the comment says

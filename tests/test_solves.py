@@ -10,8 +10,10 @@ import pytest
 
 from scraper import Scraper, SharedState
 from scraper.browser import CallableSolver, SolveResult
+from scraper.diagnosis import Action, Diagnosis
 from scraper.exceptions import TierUnavailable
 from scraper.identity import Clearance, Identity
+from scraper.layers import Layer
 from scraper.solves import MAX_HELD, Solves
 from scraper.tiers import DirectTier
 from scraper.tiers.clearance import ClearanceTier
@@ -185,3 +187,19 @@ class TestWhatIsHeld:
         assert len(solves._held) == MAX_HELD
         assert solves.get("0", Identity()) is None
         assert solves.get(str(MAX_HELD + 4), Identity()) is not None
+
+
+def test_those_that_waited_fail_for_the_same_reason():
+    """They were told of a missing cookie, and each went on to the next address with that."""
+    met = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
+
+    class Limited(SlowSolver):
+        def _solve(self, url: str, **_: Any) -> SolveResult:
+            super()._solve(url)
+            return SolveResult({}, UA, refusal=met)
+
+    second = SlowSolver()
+    error = two_in_turn(Limited(), second)[0]
+    assert isinstance(error, TierUnavailable) and second.urls == []
+    assert error.refusal is met
+    assert "slow was not given the page: rate limited" in error.detail

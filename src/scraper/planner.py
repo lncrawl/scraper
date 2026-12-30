@@ -781,6 +781,9 @@ class Attempt:
     """Whether that tier was begun with on what memory said, with no challenge seen by
     this retrieval. It is then the client in use for the site, and not a single request
     made on the way to a browser."""
+    wants_person: str = ""
+    """The product whose check the site last answered with, when it asks for a person. For the
+    error, which would otherwise have it in its words alone."""
 
     def begin_around(self, layer: Layer) -> None:
         """Mark the tier this retrieval starts on as one memory says goes around *layer*."""

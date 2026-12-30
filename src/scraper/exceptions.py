@@ -10,9 +10,12 @@ retry loop, so they surface immediately.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from .layers import Layer, LayerInfo, info
+
+if TYPE_CHECKING:
+    from .diagnosis import Diagnosis
 
 
 class ScraperError(Exception):
@@ -88,12 +91,29 @@ class TierUnavailable(ScraperError):
     layer. An archive with no snapshot of a URL says nothing about the site's
     defences, and recording it as one would teach the memory a conclusion that is
     simply false.
+
+    Args:
+        refusal: What the site showed the browser of this tier in place of the page, where it
+            turned that away. The tier only passes it on. What it means for the call is for
+            :func:`~scraper.diagnosis.unserved` to say.
+        wants_person: The product whose check asked for what only a person gives. See
+            :attr:`~scraper.Diagnosis.wants_person`.
     """
 
-    def __init__(self, tier: str, detail: str, url: str = "") -> None:
+    def __init__(
+        self,
+        tier: str,
+        detail: str,
+        url: str = "",
+        *,
+        refusal: Optional["Diagnosis"] = None,
+        wants_person: str = "",
+    ) -> None:
         self.tier = tier
         self.detail = detail
         self.url = url
+        self.refusal = refusal
+        self.wants_person = wants_person
         where = f" for {url}" if url else ""
         super().__init__(f"{tier} cannot serve this request{where}: {detail}")
 
@@ -115,12 +135,26 @@ class Blocked(ScraperError):
     mistyped proxy token was reported as "Operator edge code", which is precisely
     what a Cloudflare Worker block looks like. An honest absence is more useful than
     a plausible attribution.
+
+    Args:
+        wants_person: The product whose check stood in the way, where it asks for what only a
+            person gives, such as picking a picture. Neither time nor a hidden browser helps
+            there, so what to advise depends on it. See
+            :attr:`~scraper.Diagnosis.wants_person`.
     """
 
-    def __init__(self, layer: Optional[Layer], detail: str = "", url: str = "") -> None:
+    def __init__(
+        self,
+        layer: Optional[Layer],
+        detail: str = "",
+        url: str = "",
+        *,
+        wants_person: str = "",
+    ) -> None:
         self.layer = layer
         self.detail = detail
         self.url = url
+        self.wants_person = wants_person
         where = f" for {url}" if url else ""
         because = f": {detail}" if detail else ""
         blame = f"{layer}" if layer is not None else "no detection layer"
@@ -167,9 +201,6 @@ class Exhausted(Blocked):
     configuration just does not reach it. The message says which capability
     would.
     """
-
-    def __init__(self, layer: Optional[Layer], detail: str = "", url: str = "") -> None:
-        super().__init__(layer, detail, url)
 
 
 class Poisoned(ScraperError):

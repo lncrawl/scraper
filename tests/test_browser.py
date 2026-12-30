@@ -23,8 +23,10 @@ from scraper.browser import (
     BrowserSolver,
     CallableSolver,
     PageCall,
+    Showing,
     SolveError,
     SolveResult,
+    StillUp,
     calls_of,
     clearance_only,
     describe_page,
@@ -32,12 +34,14 @@ from scraper.browser import (
     passes,
     profile_dir_for,
     read_calls,
+    showing,
     site_cookies,
     wants_software_gl,
     what_it_held,
 )
 from scraper.diagnosis import is_still_challenged
 from scraper.identity import Identity
+from scraper.layers import Layer
 from scraper.wire import ProtocolError
 
 from .conftest import (
@@ -1104,3 +1108,98 @@ class TestBrowserModes:
             monkeypatch.setattr(browser_mod.sys, "platform", platform)
             monkeypatch.setattr(browser_mod.os, "environ", {})
             assert browser_mod.has_display() is True
+
+
+class TestWhatTheSiteShowedInstead:
+    """A browser that was refused used to say only that it had earned nothing."""
+
+    URL = "https://site.test/novel"
+    LIMITED = "<html><title>Too many requests</title>Slow down</html>"
+
+    @pytest.mark.parametrize(
+        "html,status,layer",
+        [
+            (LIMITED, 429, Layer.BEHAVIOURAL),
+            (DDOS_GUARD_REFUSAL, 403, Layer.SUPER_BOT_FIGHT),
+            ("<form>Sign in</form>", 401, Layer.ACCESS),
+            ("<html>Down</html>", 503, None),
+        ],
+    )
+    def test_the_refusal_is_kept(self, html: str, status: int, layer: Optional[Layer]):
+        seen = look_at(Page(html, {"__ddg8_": "a"}, status=status), self.URL).refusal
+        assert seen is not None and seen.refused and seen.layer is layer
+
+    @pytest.mark.parametrize(
+        "page",
+        [
+            Page(CLEARED_PAGE, {}),
+            Page("<html>No such novel</html>", {}, status=404),
+            Page(CHALLENGE_BODY, {}, status=403),
+            Page(None, {}, status=429),
+            # Words of a chapter, from a browser that does not give the status.
+            Page("<html>It said error 1015 and nothing else</html>", {}, status=0),
+        ],
+        ids=["the page", "a missing page", "a check", "still arriving", "no status"],
+    )
+    def test_there_is_none_where_nothing_was_refused(self, page: Page):
+        assert look_at(page, self.URL).refusal is None
+
+    def test_the_cookies_are_read_for_a_page_that_is_an_error_only(self):
+        # They name DataDome where its page does not. For each of the four looks a second at a
+        # page that was served they would be asked for nothing.
+        class Counting(Page):
+            asked = 0
+
+            def cookies(self, url: str) -> Tuple[Dict[str, str], float]:
+                self.asked += 1
+                return super().cookies(url)
+
+        body = "<html><script>var dd={'host':'geo.captcha-delivery.com'}</script></html>"
+        check = Counting(body, {"datadome": "x"}, status=403)
+        assert showing(check, self.URL, body).check and check.asked == 1
+        served = Counting(CLEARED_PAGE, {"datadome": "x"})
+        shown = showing(served, self.URL, CLEARED_PAGE)
+        assert not shown.up and shown.refusal is None and served.asked == 0
+
+    @pytest.mark.parametrize("engine", ["bidi", "cdp"])
+    @pytest.mark.parametrize(
+        "html,status,windows",
+        [
+            (LIMITED, 429, 0),
+            ("<p>Error 1020</p>", 403, 0),
+            ("<form>Sign in</form>", 401, 0),
+            ("<html>Down</html>", 503, 0),
+            (PERSON_CHECKS["hCaptcha"], 429, 1),
+            (DDOS_GUARD_REFUSAL, 403, 1),
+        ],
+        ids=["limit", "blocked address", "login", "down", "limit with a captcha", "this browser"],
+    )
+    def test_a_window_opens_only_where_a_person_may_get_further(
+        self, engine, html, status, windows, monkeypatch, tmp_path
+    ):
+        """Somebody was sent to a page that said "too many requests", to pass a check on it."""
+        import scraper
+
+        module = getattr(scraper, engine)
+        seen = look_at(Page(html, {"__ddg8_": "a"}, status=status), self.URL)
+        solver = (module.BidiSolver if engine == "bidi" else module.CdpSolver)(
+            executable="/x", mode="auto"
+        )
+        opened = []
+
+        def attempt(*_args, headless=True, **_kwargs):
+            if not headless:
+                opened.append(1)
+            return SolveResult({}, "UA", refusal=seen.refusal, wants_person=seen.wants_person)
+
+        monkeypatch.setattr(solver, "_attempt", attempt)
+        if engine == "cdp":
+            monkeypatch.setattr(solver, "_ask_person", lambda *a, **k: attempt(headless=False))
+        result = solver.solve(self.URL, profile_dir=tmp_path)
+        assert not result.cleared and len(opened) == windows
+
+    def test_a_render_that_ended_at_the_check_says_so_without_its_words(self):
+        # A service told the two endings of a render apart by looking for "still a challenge".
+        assert StillUp("hCaptcha").error(self.URL, 5.0).pending
+        assert Showing().error(self.URL, 5.0, None, "").pending
+        assert not Showing(up=False, status=200).error(self.URL, 5.0, "h1", "").pending

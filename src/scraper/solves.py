@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Dict, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple
 
+from .diagnosis import Diagnosis
 from .identity import Clearance, Identity
 
 MAX_HELD = 64
@@ -22,6 +23,18 @@ expiry does the real work.
 """
 
 
+class Unearned(NamedTuple):
+    """Why a browser came back with nothing, for the requests that waited for it.
+
+    Not the error it was raised as. A turn lives as long as the scrapers do, and an error holds
+    on to every frame it passed through.
+    """
+
+    detail: str = "it finished without a clearance cookie"
+    refusal: Optional[Diagnosis] = None
+    wants_person: str = ""
+
+
 class Turn:
     """The right to start a browser for one site. Hold :attr:`lock` to use the rest."""
 
@@ -29,11 +42,13 @@ class Turn:
         self.lock = threading.Lock()
         self._failed_at = float("-inf")
         self._failed_as: Tuple[str, bool] = ("", False)
+        self.why = Unearned()
 
-    def failed(self, exit_id: str, *, interactive: bool) -> None:
+    def failed(self, exit_id: str, *, interactive: bool, why: Optional[Unearned] = None) -> None:
         """Note that a browser came back from the site with nothing."""
         self._failed_at = time.monotonic()
         self._failed_as = (exit_id, interactive)
+        self.why = why or Unearned()
 
     def failed_since(self, moment: float, exit_id: str, *, interactive: bool) -> bool:
         """Whether that happened after *moment*, to a browser with the same chances.

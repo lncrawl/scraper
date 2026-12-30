@@ -31,7 +31,7 @@ import requests
 from ..browser import BrowserSolver, profile_dir_for
 from ..exceptions import SolveRefused, TierUnavailable
 from ..identity import Clearance, Identity
-from ..solves import Solves
+from ..solves import Solves, Unearned
 from ..utils.address import require_public
 from ..utils.signals import AbortSignal, holding
 from ..utils.url_tools import extract_base
@@ -167,11 +167,14 @@ class ClearanceTier(Tier):
             nothing_earned = TierUnavailable if interactive else SolveRefused
             if turn.failed_since(asked, identity.exit_id, interactive=interactive):
                 # Somebody who closed the window would otherwise get the next one, once for
-                # each request that was waiting.
+                # each request that was waiting. With the reason: these fail for the same one.
+                why = turn.why
                 raise nothing_earned(
                     self.name,
-                    "the browser that this request waited for finished without a clearance cookie",
+                    f"the browser that this request waited for: {why.detail}",
                     url,
+                    refusal=why.refusal,
+                    wants_person=why.wants_person,
                 )
             extra: Dict[str, Any] = {}
             if getattr(self.solver, "cancellable", False):
@@ -187,9 +190,14 @@ class ClearanceTier(Tier):
                     **extra,
                 )
             if not result.cleared:
-                turn.failed(identity.exit_id, interactive=interactive)
                 said = f"{self.solver.name} finished without a clearance cookie"
-                if result.pending and not interactive:
+                if result.refusal is not None:
+                    # What it was shown instead. "Without a clearance cookie" was all that a site
+                    # which wanted fewer requests came to, and a solver was looked at for it.
+                    said = f"{self.solver.name} was not given the page: {result.refusal.detail}"
+                elif interactive and result.wants_person:
+                    said += f": nobody passed the check of {result.wants_person} in its window"
+                elif result.pending and not interactive:
                     # Found live: "without a clearance cookie" was all that nine hosts in a row
                     # said, and each was showing a box to tick. More time changes nothing there.
                     said = (
@@ -216,7 +224,15 @@ class ClearanceTier(Tier):
                             "only when told to (`tick`). Otherwise let the solver open a "
                             "window for a person, or ask from another address"
                         )
-                raise nothing_earned(self.name, said, url)
+                why = Unearned(said, result.refusal, result.wants_person)
+                turn.failed(identity.exit_id, interactive=interactive, why=why)
+                raise nothing_earned(
+                    self.name,
+                    said,
+                    url,
+                    refusal=result.refusal,
+                    wants_person=result.wants_person,
+                )
             clearance = result.as_clearance(origin, identity)
             if clearance.expired:
                 raise TierUnavailable(

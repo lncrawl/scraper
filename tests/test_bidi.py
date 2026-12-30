@@ -21,7 +21,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 import pytest
 
 from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
+from scraper.browser import RenderedPage, RenderError
+from scraper.diagnosis import Action, diagnose
 from scraper.exceptions import Aborted, TierUnavailable
+from scraper.layers import Layer
 from scraper.wire import ProtocolError
 
 from .conftest import ANUBIS_BODY, PERSON_CHECKS, STACKPROTECT_BODY
@@ -699,3 +702,60 @@ def test_the_two_backends_share_one_transport():
 
     assert bidi.WsClient is cdp.WsClient
     assert issubclass(FirefoxBackend, object) and hasattr(FirefoxBackend, "cookies")
+
+
+class TestARenderThatWasRefused:
+    LIMITED = "<html><title>Too many requests</title><p>Slow down</p></html>"
+
+    def render(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        page: str,
+        status: int,
+        wait_for: Optional[str],
+    ) -> str:
+        monkeypatch.setattr("scraper.bidi._RENDER_POLL", 0.0)
+        install_bidi(monkeypatch, scripted([page], status=status, selector=False))
+        return BidiSolver(executable="/usr/bin/firefox", settle=0.0).render(
+            "https://site.test/", wait_for=wait_for, profile_dir=tmp_path, timeout=0.05
+        )
+
+    def test_a_selector_that_never_came_brings_the_refusal_along(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        """The selector was looked at, and changed, for a site that was asked too much."""
+        with pytest.raises(RenderError, match="#toc never appeared .* HTTP 429") as failed:
+            self.render(monkeypatch, tmp_path, self.LIMITED, 429, "#toc")
+        assert failed.value.refusal is not None
+        assert failed.value.refusal.layer is Layer.BEHAVIOURAL
+        assert not failed.value.pending
+
+    @pytest.mark.parametrize(
+        "status,said", [(200, ""), (404, " on a page that came with HTTP 404")]
+    )
+    def test_a_page_that_was_not_refused_brings_none(
+        self, status: int, said: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        with pytest.raises(RenderError) as failed:
+            self.render(monkeypatch, tmp_path, "<div id='app'></div>", status, "#toc")
+        assert failed.value.refusal is None
+        assert f"#toc never appeared{said}" in str(failed.value)
+        assert ("HTTP" in str(failed.value)) is bool(said)
+
+    def test_a_refusal_comes_back_with_its_status(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Without a selector the solver cannot know what was wanted. Who asked judges the page.
+        page = self.render(monkeypatch, tmp_path, self.LIMITED, 429, None)
+        assert isinstance(page, RenderedPage) and page.status == 429
+
+    def test_the_check_of_another_product_is_not_handed_on(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        # Only Cloudflare's marks and a captcha were looked for. This one runs by itself.
+        page = "<html><script src='/.well-known/ddos-guard/id/x'></script></html>"
+        assert diagnose(status=403, body=page).action is Action.SOLVE
+        with pytest.raises(RenderError, match="still a challenge") as failed:
+            self.render(monkeypatch, tmp_path, page, 403, None)
+        assert failed.value.pending

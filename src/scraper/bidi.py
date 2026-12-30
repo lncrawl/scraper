@@ -55,7 +55,7 @@ from .browser import (
     BrowserCookie,
     BrowserSolver,
     RenderedPage,
-    RenderError,
+    Showing,
     SolveError,
     SolveResult,
     StillUp,
@@ -65,15 +65,15 @@ from .browser import (
     cookie_hosts,
     has_display,
     look_at,
-    person_wanted,
     raise_window,
     resolve_mode,
+    showing,
     site_cookies,
     unattended_budget,
     what_it_held,
+    worth_a_window,
 )
 from .browsers import pick_firefox
-from .diagnosis import is_interstitial, is_still_challenged
 from .utils.signals import AbortSignal, holding, pause
 from .wire import ProtocolError, WsClient
 
@@ -421,10 +421,10 @@ class BidiSolver(BrowserSolver):
                     person_after=PERSON_AFTER,
                     signal=signal,
                 )
-                if result.cleared:
+                if result.cleared or not worth_a_window(result.refusal):
                     return result
-            except SolveError:
-                pass
+            except SolveError as error:
+                logger.debug("no hidden visit of %s, so a window follows: %s", url, error)
 
             remaining = max(1.0, deadline - time.monotonic())
             return self._attempt(
@@ -479,6 +479,7 @@ class BidiSolver(BrowserSolver):
             seen.passed,
             seen.pending,
             seen.wants_person,
+            seen.refusal,
         )
 
     def render(
@@ -548,8 +549,7 @@ class BidiSolver(BrowserSolver):
             if wait_for is None:
                 pause(self._settle, signal)
             announced = headless
-            blocked = False
-            person = ""
+            shown = Showing()
             while True:
                 # Asked before the page is read. The other way round, a page that fills in
                 # between the two is returned as it was while it was still empty.
@@ -562,29 +562,32 @@ class BidiSolver(BrowserSolver):
                         break
                     pause(_RENDER_POLL, signal)
                     continue
-                person = person_wanted(browser, content)
-                if there and not person and not is_still_challenged(content):
-                    return RenderedPage(content, browser.location(), calls=calls_of(browser))
-                blocked = bool(person) or is_interstitial(content)
+                shown = showing(browser, url, content)
+                if there and not shown.up:
+                    return RenderedPage(
+                        content,
+                        browser.location(),
+                        status=shown.status,
+                        calls=calls_of(browser),
+                    )
                 elapsed = time.monotonic() - started
-                if blocked and not announced:
+                if shown.check and not announced:
                     # Only now. A window for every page of a book must not take the focus.
                     self._announce(browser, url, timeout - elapsed)
                     announced = True
-                limit = patience if blocked and patience is not None else timeout
-                if person and patience is not None:
+                limit = patience if shown.check and patience is not None else timeout
+                if shown.wants_person and patience is not None:
                     limit = min(patience, PERSON_AFTER)
                 if elapsed >= limit:
                     break
                 pause(_RENDER_POLL, signal)
             # While the browser is open. Whoever chose the selector chooses the next one
             # from what the page did hold, and otherwise finds out one timeout at a time.
-            held = what_it_held(browser) if wait_for and not blocked else ""
+            held = what_it_held(browser) if wait_for and not shown.check else ""
 
-        if blocked:
-            return StillUp(person)
-        missing = f"{wait_for} never appeared" if wait_for else "it was still a challenge"
-        raise RenderError(f"{url} did not render after {timeout:.0f}s: {missing}{held}")
+        if shown.check:
+            return StillUp(shown.wants_person)
+        raise shown.error(url, timeout, wait_for, held)
 
     def _announce(self, browser: FirefoxBackend, url: str, timeout: float) -> None:
         """Put the window in front of somebody, and say what it is for."""

@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A refusal that a browser met is told as `refusal`**, a `Diagnosis`, on `SolveResult`, `RenderError` and `TierUnavailable`. `Diagnosis.refused` says whether one is a refusal, and not the page or a check. `FlareSolverrSolver` reads it from a service built on this library.
+- **`wants_person` is on `Blocked` and `Exhausted` too**, so a caller need not look for the product in the message. It is there without a browser as well.
+- **`RenderError.pending`** says that the check was still up, as `SolveResult.pending` does.
+
+### Changed
+
+- **`render()` raises `Blocked` for a page that was refused, with its layer, as `get()` does.** A `429` came back as the page, or as a `wait_for` that never appeared, and both read as a source that needs repair. A page with the selector on it is still returned whatever its status, and so is a `404`. A limit met there slows the next request down.
+- **`mode="auto"` opens no window where a person has nothing to answer**: too many requests, a blocked address, a login, a server that is down. A limit that comes with a captcha still opens one.
+- **A `RenderError` for a selector names the status**, if the page came with an error.
+
+### Fixed
+
+- **Too many requests, met by a browser on its way past a check, is waited out and named as that.** The solve only said that it ended without a cookie, so the next address was asked as well, and the error named the check.
+- **`render()` without a selector no longer hands back the check of another product** that came with an error status, such as DataDome's or DDoS-Guard's.
+- **Cloudflare's block page is recognised in a browser**, which gives no headers to tell whose it is.
+- **`BidiSolver` gives the status of a rendered page.**
+
 ## [1.20.0] - 2026-12-31
 
 ### Added

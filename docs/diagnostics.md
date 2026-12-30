@@ -37,7 +37,7 @@ All of these derive from `scraper.ScraperError`.
 | `Poisoned`                          | Content looks like decoy material.                                         | See [decoy-content.md](decoy-content.md).                                                                                                                                                |
 | `TierUnavailable`                   | A tier cannot serve this call at all.                                      | Internal; escalates without blaming a layer.                                                                                                                                             |
 | `Aborted`                           | `abort()` was called, or a per-request `signal` was set.                   | Expected on cancellation.                                                                                                                                                                |
-| `RenderError`                       | `render_soup()` ran and the page never produced `wait_for`.                | Check the selector exists once the data has arrived. The message names the elements that held the page's text, to choose the next one from.                                              |
+| `RenderError`                       | `render()` got a page and it never produced `wait_for`.                    | Check the selector exists once the data has arrived. The message names the elements that held the page's text, to choose the next one from.                                              |
 | `NotAWebAddress`                    | The URL is not `http` or `https`, such as `file:`.                         | Nothing was sent. Check where the address came from.                                                                                                                                     |
 | `NotPublic`                         | `public_only` is set and the address is on this machine or its network.    | Raised for the address asked for, a redirect target, or where `render()` ended. Nothing is sent to the first two. The browser has already loaded the last, but its page is not returned. |
 | `ResponseTooLarge`                  | A body passed `max_response_bytes`, or a file passed `max_download_bytes`. | Raise the limit. A file over it is removed, and one of the same name from before is left as it was.                                                                                      |
@@ -60,6 +60,14 @@ except Exhausted as exc:
 
 `Exhausted.detail` carries the full decision trail, so the message shows every move the
 planner made and why — not just the last one.
+
+`render()` raises the same ones. A browser that is refused gets a page like any other, so its
+status and text are read as those of a response are, and a limit is L8 whichever way it was met.
+Only a page that was not refused and has no `wait_for` on it is a `RenderError`.
+
+`Blocked.wants_person` names the product whose check stood in the way, where that asks for a
+picture, a puzzle or a button to hold. It is empty for all else. More time, `tick` and a hidden
+browser do nothing there, so what to advise depends on it.
 
 ## Diagnosing offline
 
@@ -257,6 +265,12 @@ person can reach the screen, and another address may not be asked at all: [tiers
 the measurements. With `tick` on, the message says that ticking did not open it.
 "finished without a clearance cookie" is the other ending, where the check went away and no pass
 came of it.
+
+**"cdp was not given the page: rate limited."** Or another reason: the browser was refused with a
+page that is no check. A limit, a login and a server that is down are taken as the answer of the
+site, so the layer is that of the refusal and a limit is waited out on the same address. A block
+of the browser or of its address keeps the layer of the check, and the next address is tried if
+there is one.
 
 **"cdp was shown the check of Visit Blocker, which asks for something only a person can do."** Or
 of another product: the message names it. The page wants a picture picked or a puzzle solved, and

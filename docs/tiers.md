@@ -259,7 +259,13 @@ it: hCaptcha, reCAPTCHA, DataDome's captcha, PerimeterX, the captcha of AWS WAF 
   part of the budget, because some of these let a browser through without asking. Then the window
   opens, and the person has the rest.
 - With `mode="headless"` the solve fails, and the error names the product and says that it asks for
-  something only a person can do.
+  something only a person can do. `Blocked.wants_person` has the name for a program.
+
+**A window opens for a check, not for a refusal.** Too many requests, a blocked address, a login or
+a server that is down look the same in a window, which leaves by the same address, and hold nothing
+to answer. `SolveResult.refusal` is what the browser was shown. A solver of your own can set it, and
+the retrieval then waits out a limit where it would have tried the next address. One is opened for a
+site that refused the hidden browser itself, and for a limit that comes with a captcha.
 
 It is often the address that is asked. One site showed its pictures to one of five addresses and
 served the other four, so another exit may be all it takes.
@@ -408,8 +414,15 @@ launched with stops a render too. Nothing here is bound to the address afterward
 browser still has to be pointed somewhere, and pointing it past the held address would present
 a site being paced as one visitor with a second one.
 
-No solver, or a solver that only solves, raises `TierUnavailable` — never `Blocked`, which
-would be a claim about defences that are not there.
+No solver, or a solver that only solves, raises `TierUnavailable`, which is no claim about the
+site.
+
+**A refusal is not handed back as the page.** A browser is refused as a request is, and the page
+that says so looks like any other to whoever parses it. So its status and text go through
+`diagnose()`, and too many requests, a block or a login raise `Blocked` with the layer, as from
+`get()`. The exception is a page with `wait_for` on it: some checks are answered in place, and the
+page that opens keeps the status they had. So choose a selector that a refusal in the site's own
+layout does not have, which rules out `footer`.
 
 Under `public_only` the address is checked before the browser starts and again where the page
 ended, because the browser follows redirects and runs the page's script by itself. The bundled
