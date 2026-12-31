@@ -98,6 +98,8 @@ class TierUnavailable(ScraperError):
             :func:`~scraper.diagnosis.unserved` to say.
         wants_person: The product whose check asked for what only a person gives. See
             :attr:`~scraper.Diagnosis.wants_person`.
+        hint: See :class:`Blocked`.
+        browsed: See :class:`Blocked`.
     """
 
     def __init__(
@@ -108,14 +110,19 @@ class TierUnavailable(ScraperError):
         *,
         refusal: Optional["Diagnosis"] = None,
         wants_person: str = "",
+        hint: str = "",
+        browsed: bool = False,
     ) -> None:
         self.tier = tier
         self.detail = detail
         self.url = url
         self.refusal = refusal
         self.wants_person = wants_person
+        self.hint = hint
+        self.browsed = browsed
         where = f" for {url}" if url else ""
-        super().__init__(f"{tier} cannot serve this request{where}: {detail}")
+        what = f". {hint}" if hint else ""
+        super().__init__(f"{tier} cannot serve this request{where}: {detail}{what}")
 
 
 class SolveRefused(TierUnavailable):
@@ -136,11 +143,20 @@ class Blocked(ScraperError):
     what a Cloudflare Worker block looks like. An honest absence is more useful than
     a plausible attribution.
 
+    The text of the error has everything, for a log. The parts are kept apart as well, because
+    a person who is shown the failure needs only the first of them.
+
     Args:
+        detail: What happened, in words that need no knowledge of this library.
         wants_person: The product whose check stood in the way, where it asks for what only a
             person gives, such as picking a picture. Neither time nor a hidden browser helps
             there, so what to advise depends on it. See
             :attr:`~scraper.Diagnosis.wants_person`.
+        hint: What to change in the configuration of this library, for whoever wrote it. An
+            application has settings of its own to name: see :func:`~scraper.remedies`.
+        trail: The moves that led here, one after the other, for a log.
+        browsed: A real browser was sent for the page as well, and did not get it either. To
+            advise one is then of no use.
     """
 
     def __init__(
@@ -150,15 +166,26 @@ class Blocked(ScraperError):
         url: str = "",
         *,
         wants_person: str = "",
+        hint: str = "",
+        trail: str = "",
+        browsed: bool = False,
     ) -> None:
         self.layer = layer
         self.detail = detail
         self.url = url
         self.wants_person = wants_person
-        where = f" for {url}" if url else ""
-        because = f": {detail}" if detail else ""
-        blame = f"{layer}" if layer is not None else "no detection layer"
-        super().__init__(f"{blame}{where}{because}")
+        self.hint = hint
+        self.trail = trail
+        self.browsed = browsed
+        said = detail or ("the site refused" if layer is not None else "the request failed")
+        text = f"{url}: {said}" if url else said
+        if layer is not None:
+            text += f" ({layer})"
+        if hint:
+            text += f". {hint}"
+        if trail:
+            text += f" [{trail}]"
+        super().__init__(text)
 
     @property
     def layer_info(self) -> Optional[LayerInfo]:
@@ -175,31 +202,25 @@ class Impassable(Blocked):
 
     ROUTES = {
         Layer.WEB_BOT_AUTH: (
-            "the site requires a signed request; register as a verified agent and "
-            "configure BotAuthConfig with your key"
+            "Register as a verified agent and configure BotAuthConfig with your key"
         ),
-        Layer.ACCESS: (
-            "the content is behind an identity provider; retrieve it with a properly "
-            "obtained account"
-        ),
+        Layer.ACCESS: "Fetch it with an account of your own",
     }
 
     def __init__(self, layer: Layer, detail: str = "", url: str = "") -> None:
-        # The route is appended rather than used as a fallback. It is the only
+        # The route goes beside the detail and not in place of it. It is the only
         # actionable half of the message, and a diagnosis that supplied its own
-        # detail — "authentication required (HTTP 401)" — would otherwise suppress it
-        # and leave the reader with a status code and no next step.
-        route = self.ROUTES.get(layer, "")
-        both = "; ".join(part for part in (detail, route) if part)
-        super().__init__(layer, both, url)
+        # detail, such as "the site asks for a sign-in (HTTP 401)", would otherwise
+        # suppress it and leave the reader with a status code and no next step.
+        super().__init__(layer, detail, url, hint=self.ROUTES.get(layer, ""))
 
 
 class Exhausted(Blocked):
     """Every tier the plan allowed was tried and the layer still binds.
 
     Distinct from :class:`Impassable`: a bypass may well exist, this
-    configuration just does not reach it. The message says which capability
-    would.
+    configuration just does not reach it. :attr:`hint` says which capability
+    would, and :func:`~scraper.remedies` says it for an application.
     """
 
 

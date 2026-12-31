@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, Iterator, List, Tuple
 import pytest
 
 from scraper import FlareSolverrSolver, RenderedPage
-from scraper.browser import RenderError, SolveError
+from scraper.browser import RenderError, SolveError, SolverUnavailable
 from scraper.diagnosis import Action, Diagnosis
 from scraper.flaresolverr import (
     read_cookies,
@@ -388,3 +388,43 @@ class TestARefusalAtTheService:
         with serving() as service:
             service.answer = lambda asked: (200, solved())
             assert FlareSolverrSolver(service.address).solve(URL).refusal is None
+
+
+class TestAServiceThatHasNoBrowser:
+    """It read as a browser that ran and came back with nothing, and the service was at fault."""
+
+    @pytest.mark.parametrize("ask", ["solve", "render"])
+    def test_one_that_is_not_there(self, ask: str):
+        with serving() as service:
+            address = service.address
+        with pytest.raises(SolverUnavailable, match="did not answer"):
+            getattr(FlareSolverrSolver(address), ask)(URL, timeout=1)
+
+    @pytest.mark.parametrize("ask", ["solve", "render"])
+    def test_one_that_says_so(self, ask: str):
+        with serving() as service:
+            more = {"unavailable": True}
+            service.answer = lambda asked: (500, failed("no browser became free", **more))
+            with pytest.raises(SolverUnavailable, match="no browser became free"):
+                getattr(FlareSolverrSolver(service.address), ask)(URL)
+
+    def test_the_status_of_a_page_that_never_showed_the_selector(self):
+        with serving() as service:
+            service.answer = lambda asked: (500, failed("#toc never appeared", pageStatus=404))
+            with pytest.raises(RenderError) as raised:
+                FlareSolverrSolver(service.address).render(URL, wait_for="#toc")
+            assert raised.value.status == 404 and raised.value.met is None
+            # One that does not know the selector gives the page, and its status beside it.
+            page = solved(response="<html></html>", status=410)
+            service.answer = lambda asked: (200, page)
+            with pytest.raises(RenderError) as raised:
+                FlareSolverrSolver(service.address).render(URL, wait_for="#toc")
+            assert raised.value.status == 410
+
+    @pytest.mark.parametrize("told", [None, "404", True, 7, 4040])
+    def test_anything_else_is_no_status(self, told: Any):
+        with serving() as service:
+            service.answer = lambda asked: (500, failed("#toc never appeared", pageStatus=told))
+            with pytest.raises(RenderError) as raised:
+                FlareSolverrSolver(service.address).render(URL, wait_for="#toc")
+        assert raised.value.status == 0

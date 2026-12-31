@@ -60,6 +60,7 @@ from .browser import (
     Showing,
     SolveError,
     SolveResult,
+    SolverUnavailable,
     StillUp,
     browser_slot,
     calls_of,
@@ -84,7 +85,15 @@ from .browsers import pick_chromium
 from .tick import Point, Ticker, box_in, check_frames, way_to
 from .utils.signals import AbortSignal, holding, pause
 from .window import own_profile, wait_for_person
-from .wire import PageNotLoaded, PipeSocket, ProtocolError, WsClient
+from .wire import (
+    NoAnswer,
+    NotStarted,
+    PageNotLoaded,
+    PipeSocket,
+    ProtocolError,
+    WsClient,
+    cannot_start,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +108,9 @@ _START_WAIT = 30.0
 
 Generous because it covers a cold start on a slow disk with a fresh profile, which is
 the first thing that happens on a new machine and the worst case there is."""
+
+_STILL_THERE = 5.0
+"""How long a browser gets to show that it is alive once a page did not come."""
 
 _CLOSE_WAIT = 5.0
 """How long a browser gets to exit on its own before it is signalled."""
@@ -203,7 +215,12 @@ class ChromeBackend:
         argv.extend(["--no-first-run", "--no-default-browser-check"])
         argv.extend(flags)
 
-        self._proc, sock = launch(argv)
+        try:
+            self._proc, sock = launch(argv)
+        except OSError as exc:
+            # Found live: an executable that had been moved got out of here as the error of
+            # the operating system, which nothing takes for a browser that is missing.
+            raise NotStarted(cannot_start(executable, exc)) from exc
         self._client = WsClient(sock=sock)
         try:
             self._version = self._await_browser()
@@ -222,10 +239,10 @@ class ChromeBackend:
             return self._rpc.send("Browser.getVersion", timeout=_START_WAIT)
         except ProtocolError as exc:
             if self._proc.poll() is not None:
-                raise ProtocolError(
+                raise NotStarted(
                     f"the browser exited immediately (status {self._proc.returncode})"
                 ) from exc
-            raise ProtocolError(
+            raise NotStarted(
                 f"the browser did not answer on its debugging pipe within {_START_WAIT:.0f}s"
             ) from exc
 
@@ -280,13 +297,21 @@ class ChromeBackend:
             raise ProtocolError("the browser did not open a session on the page")
 
     def navigate(self, url: str, *, timeout: float, signal: Optional[AbortSignal] = None) -> None:
-        result = self._rpc.send(
-            "Page.navigate", {"url": url}, session=self._session, timeout=timeout, signal=signal
-        )
+        try:
+            result = self._rpc.send(
+                "Page.navigate", {"url": url}, session=self._session, timeout=timeout, signal=signal
+            )
+        except NoAnswer as exc:
+            # The browser answers this once the site does, so a site that keeps the connection
+            # open and says nothing read as a browser that had broken. One that still says what
+            # it is has not.
+            self._rpc.send("Browser.getVersion", timeout=_STILL_THERE)
+            raise PageNotLoaded(f"{url} did not answer within {timeout:.0f}s", "timed out") from exc
         # Page.navigate answers with the failure in the result rather than as a
         # protocol error, so a DNS miss or a refused connection is silent unless read.
         if result.get("errorText"):
-            raise PageNotLoaded(f"{url} could not be loaded: {result['errorText']}")
+            why = str(result["errorText"])
+            raise PageNotLoaded(f"{url} could not be loaded: {why}", why)
 
     def evaluate(self, expression: str, *, timeout: float = 30.0) -> Any:
         result = self._rpc.send(
@@ -800,7 +825,7 @@ class CdpSolver(BrowserSolver):
             held = what_it_held(browser) if wait_for and not shown.check else ""
 
         if shown.check:
-            return StillUp(shown.wants_person)
+            return shown.still_up()
         raise shown.error(url, timeout, wait_for, held)
 
     @staticmethod
@@ -867,7 +892,9 @@ class CdpSolver(BrowserSolver):
         if found:
             self._executable = found
             return found
-        raise SolveError("no Chromium-family browser is installed; pass executable= to CdpSolver")
+        raise SolverUnavailable(
+            "no Chrome, Edge or other browser of that family was found on this machine"
+        )
 
     def _honest_user_agent(self) -> str:
         """The User-Agent to launch headless under.

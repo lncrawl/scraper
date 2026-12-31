@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Dict, NamedTuple, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple, Type
 
+from .browser import SolveError, SolverUnavailable
 from .diagnosis import Diagnosis
 from .identity import Clearance, Identity
 
@@ -28,11 +29,16 @@ class Unearned(NamedTuple):
 
     Not the error it was raised as. A turn lives as long as the scrapers do, and an error holds
     on to every frame it passed through.
+
+    Args:
+        fault: The kind of error, where it was the browser that failed and not the check.
     """
 
-    detail: str = "it finished without a clearance cookie"
+    detail: str = "the browser was given no pass"
     refusal: Optional[Diagnosis] = None
     wants_person: str = ""
+    hint: str = ""
+    fault: Optional[Type[SolveError]] = None
 
 
 class Turn:
@@ -42,6 +48,7 @@ class Turn:
         self.lock = threading.Lock()
         self._failed_at = float("-inf")
         self._failed_as: Tuple[str, bool] = ("", False)
+        self._broke = 0
         self.why = Unearned()
 
     def failed(self, exit_id: str, *, interactive: bool, why: Optional[Unearned] = None) -> None:
@@ -49,14 +56,37 @@ class Turn:
         self._failed_at = time.monotonic()
         self._failed_as = (exit_id, interactive)
         self.why = why or Unearned()
+        if self.why.fault is None:
+            self._broke = 0
+
+    def broke(self, exit_id: str, *, interactive: bool, why: Unearned) -> None:
+        """Note that the browser failed by itself, before it could say how the check ended.
+
+        One that does not start will not start for the next request either, so those that wait
+        are told at once. One that broke off may have been unlucky: the next request tries once
+        more, and only a second time in a row is told to the rest. Each used to start its own,
+        so a browser that kept breaking was started once for every request that waited.
+        """
+        self._broke += 1
+        if why.fault is SolverUnavailable or self._broke > 1:
+            self.failed(exit_id, interactive=interactive, why=why)
+
+    def worked(self) -> None:
+        """Note that a browser came back with a pass."""
+        self._broke = 0
 
     def failed_since(self, moment: float, exit_id: str, *, interactive: bool) -> bool:
         """Whether that happened after *moment*, to a browser with the same chances.
 
-        Those are the same address, and a person who could have answered if one can now.
+        Those are the same address, and a person who could have answered if one can now. Where no
+        browser starts, neither of the two makes a difference.
         """
+        if self._failed_at <= moment:
+            return False
         address, person = self._failed_as
-        return self._failed_at > moment and address == exit_id and (person or not interactive)
+        if self.why.fault is SolverUnavailable:
+            return True
+        return address == exit_id and (person or not interactive)
 
 
 class Solves:

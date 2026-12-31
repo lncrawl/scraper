@@ -364,6 +364,21 @@ IMPASSABLE: FrozenSet[Layer] = frozenset(
 )
 """Layers with no technical bypass. Reaching one of these is a stop, not a retry."""
 
+WEIGHS_THE_ADDRESS: FrozenSet[Layer] = frozenset(
+    {
+        Layer.MANAGED_CHALLENGE,
+        Layer.TURNSTILE,
+        Layer.BOT_FIGHT,
+        Layer.SUPER_BOT_FIGHT,
+        Layer.BOT_MANAGEMENT,
+    }
+)
+"""Layers whose verdict a better kind of address can change.
+
+They score a request, and where it came from is part of the score. Under Attack Mode is
+left out because it challenges every visitor, and the behavioural model because it is
+possessed: moving would throw away what it reads. Layer 1 has its own rule."""
+
 
 def info(layer: Layer) -> LayerInfo:
     """Static facts about *layer*."""

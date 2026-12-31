@@ -127,7 +127,7 @@ class TestRotationNeedsSomewhereBetter:
         )
         assert decision.move is Move.STOP
         assert decision.layer is Layer.IP_REPUTATION
-        assert "residential" in decision.reason
+        assert "residential" in decision.hint and "1020" in decision.reason
 
     def test_rotating_with_nowhere_to_go_is_refused_immediately(self):
         """Found live: readwn.com bans this machine's ASN (Cloudflare 1005).
@@ -140,7 +140,7 @@ class TestRotationNeedsSomewhereBetter:
             Context(tier="direct", exit_reach=RESIDENTIAL, can_rotate=False),
         )
         assert decision.move is Move.STOP
-        assert "no other address configured" in decision.reason
+        assert "no other address to ask from" in decision.reason
         assert "1005" in decision.reason
 
     def test_rotation_is_bounded(self):
@@ -149,7 +149,7 @@ class TestRotationNeedsSomewhereBetter:
             Context(tier="direct", exit_reach=RESIDENTIAL, rotations=1),
         )
         assert decision.move is Move.STOP
-        assert "address kind" in decision.reason
+        assert "2 addresses ended the same way" in decision.reason
 
     def test_rotation_can_be_switched_off_entirely(self):
         decision = full_planner(allow_rotation=False).react(
@@ -242,6 +242,49 @@ class TestARefusedBrowserTriesAnotherAddress:
         assert self.react(self.browser_only(), Layer.BEHAVIOURAL).move is Move.ACCUMULATE
 
 
+class TestAPageThatABrowserWasRefused:
+    """A render has a browser already. What is left to change is the address, or nothing."""
+
+    CHECK = Diagnosis(Action.SOLVE, Layer.MANAGED_CHALLENGE, "a check")
+    BLOCK = Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "a block")
+
+    @staticmethod
+    def move(met: Diagnosis, planner: Planner = full_planner(), **context) -> Move:
+        settings = {"tier": "render", "solve_failed": True, "exit_reach": RESIDENTIAL}
+        return planner.elsewhere(met, Context(**{**settings, **context})).move
+
+    def test_the_next_address_is_asked(self):
+        assert self.move(self.CHECK) is Move.ROTATE
+        assert self.move(self.BLOCK) is Move.ROTATE
+        assert self.move(self.CHECK, can_improve=True) is Move.RELOCATE
+
+    def test_not_where_a_person_was_shown_the_check(self):
+        # They would be shown one window after the other.
+        assert self.move(self.CHECK, solve_failed=False) is Move.STOP
+
+    def test_not_where_the_address_is_not_the_reason(self):
+        for met in (
+            Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited"),
+            Diagnosis(Action.SOLVE, Layer.UNDER_ATTACK, "everybody is checked"),
+            Diagnosis(Action.ESCALATE, Layer.WORKERS, "a rule of the site"),
+            Diagnosis(Action.REFUSE, Layer.ACCESS, "sign in"),
+            Diagnosis(Action.RETRY, None, "the server is down"),
+        ):
+            assert self.move(met) is Move.STOP
+
+    def test_it_is_bounded(self):
+        for met in (self.CHECK, self.BLOCK):
+            assert self.move(met, can_rotate=False) is Move.STOP
+            assert self.move(met, rotations=2) is Move.STOP
+            assert self.move(met, attempt=5) is Move.STOP
+            assert self.move(met, full_planner(allow_rotation=False)) is Move.STOP
+
+    def test_a_dead_proxy_is_not_answered_with_talk_of_reputation(self):
+        dead = Diagnosis(Action.ROTATE, None, "the connection through the proxy failed")
+        stop = full_planner().elsewhere(dead, Context(tier="render", can_rotate=False))
+        assert "residential" not in stop.hint and stop.layer is None
+
+
 class TestEscalationGoesSomewhereUseful:
     def test_a_challenge_escalates_to_the_solver(self):
         decision = full_planner().react(
@@ -264,7 +307,7 @@ class TestEscalationGoesSomewhereUseful:
             Context(tier="direct", exit_reach=RESIDENTIAL),
         )
         assert decision.move is Move.STOP
-        assert "browser solver" in decision.reason
+        assert "browser solver" in decision.hint
 
     def test_a_challenge_under_the_solving_tier_re_solves_rather_than_escalating(self):
         # Almost always a clearance earned under a different identity, so the fix is
@@ -365,13 +408,13 @@ class TestStopping:
         assert decision.move is Move.STOP
         assert "3 attempts" in decision.reason
 
-    def test_the_strongest_tier_failing_says_so_with_a_hint(self):
+    def test_the_strongest_tier_failing_says_what_it_met(self):
         decision = full_planner().react(
             Diagnosis(Action.ESCALATE, Layer.BOT_MANAGEMENT, "composite"),
             Context(tier="managed", exit_reach=RESIDENTIAL),
         )
         assert decision.move is Move.STOP
-        assert "managed" in decision.reason
+        assert decision.reason == "composite" and decision.hint == ""
 
     def test_a_configured_tier_that_failed_is_not_advised_to_be_configured(self):
         """Found live: a browser solver ran, produced no clearance, and the stop said
@@ -390,8 +433,7 @@ class TestStopping:
             Context(tier="clearance", attempt=2),
         )
         assert decision.move is Move.STOP
-        assert "Configure a browser solver" not in decision.reason
-        assert "clearance, which ran and did not succeed" in decision.reason
+        assert decision.hint == ""
         assert "without a clearance cookie" in decision.reason
 
     def test_a_layer_genuinely_out_of_reach_still_gets_the_hint(self):
@@ -401,7 +443,7 @@ class TestStopping:
             Context(tier="direct", attempt=2),
         )
         assert decision.move is Move.STOP
-        assert "browser solver" in decision.reason
+        assert "browser solver" in decision.hint
 
 
 class TestPlainMoves:
@@ -501,8 +543,7 @@ class TestReasoningAboutWhatIsLeft:
             Context(tier="managed"),
         )
         assert decision.move is Move.STOP
-        assert "managed failed" in decision.reason
-        assert "no stronger tier" in decision.reason
+        assert decision.reason == "managed did not get the page" and decision.hint == ""
 
     def test_a_layer_beyond_every_tier_names_what_would_move_it(self):
         decision = direct_only().react(
@@ -510,7 +551,7 @@ class TestReasoningAboutWhatIsLeft:
             Context(tier="direct"),
         )
         assert decision.move is Move.STOP
-        assert "browser solver" in decision.reason
+        assert "browser solver" in decision.hint
 
     def test_a_tier_that_owns_the_layer_and_still_failed_points_at_its_own_output(self):
         # The generic hint would tell the caller to configure the very thing they
@@ -521,8 +562,7 @@ class TestReasoningAboutWhatIsLeft:
             Context(tier="managed"),
         )
         assert decision.move is Move.STOP
-        assert "handled by managed" in decision.reason
-        assert "the solver timed out" in decision.reason
+        assert decision.reason == "the solver timed out" and decision.hint == ""
 
 
 class TestRetriesBackOff:
@@ -566,7 +606,7 @@ class TestRetriesBackOff:
 
 
 class TestWhatTheStopSays:
-    def test_the_strongest_tier_is_the_strongest_that_is_configured(self):
+    def test_it_names_no_tier(self):
         """Found live: with a browser set up, the stop said "direct is the strongest".
 
         It read as though the browser had not been seen. The browser was there, and
@@ -576,14 +616,15 @@ class TestWhatTheStopSays:
         refused = Diagnosis(Action.ESCALATE, Layer.WORKERS, "forbidden by the origin")
         decision = with_browser.react(refused, Context(tier="direct"))
         assert decision.move is Move.STOP
-        assert "clearance is the strongest" in decision.reason
+        assert "nothing that is configured gets past that" in decision.reason
+        assert not any(name in decision.reason for name in ("direct", "clearance"))
 
     def test_a_page_that_wants_a_script_run_says_what_the_page_did(self):
         # The name of the layer does not, and the remedy rests on it.
         gate = Diagnosis(Action.SOLVE, Layer.BROWSER_JS, "the page is nothing but a script")
         decision = direct_only().react(gate, Context(tier="direct"))
         assert decision.move is Move.STOP
-        assert "Configure a browser solver" in decision.reason
+        assert "Configure a browser solver" in decision.hint
         assert "the page is nothing but a script" in decision.reason
 
     def test_with_a_browser_such_a_page_is_given_to_it(self):

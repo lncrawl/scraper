@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`remedies(error)`** says what is left that could change how a failure ended, as `Remedy` values: a browser, a person, another address, a pause, an account, a registered key or a paid service. It goes by what was tried, which the stance of a layer does not.
+- **`Blocked` has `hint`, `trail` and `browsed`** beside `detail`: what to configure, the moves that led there, and whether a real browser was sent.
+- **`SolverUnavailable`**, a `SolveError`, for a browser that is not installed or does not start and for a solving service that is not there or has none to give. `FlareSolverrSolver` reads the latter from the field `unavailable`.
+- **`RenderError.status`**, the status of a page that never showed `wait_for`. Of a `404` or another error, `failure_kind()` is `http_error`.
+
+### Changed
+
+- **The messages are written anew.** `summarise()` is for a person who does not know this library: what the site did, and why the retrieval ended, with no number of a layer, name of a tier or move of the planner. `str(error)` keeps all of that for the log, each part once. Whoever matches the text of a message has to look at it again; the kinds, the layers and the fields are as they were.
+- **`render()` goes on to the next address** where the one it asked from may be the reason, as `get()` does, at most `max_rotations` times.
+- **A check that a browser did not get past in `render()` raises `Exhausted` with its layer**, and not a `RenderError` that says the content never appeared.
+
+### Fixed
+
+- **A browser that fails is no longer started once for every request that waited.** They are told the same at once if it does not start. If it breaks off, one more tries. Requests that were still in line for the site count as waiting too, so a window that somebody closed is not shown again for them.
+- **An executable that is not there raises `SolverUnavailable`** and no longer a bare `FileNotFoundError`.
+- **An answer that is not JSON is `bad_json`, a new failure kind,** and no longer a site that could not be reached. The error of `get_json()` and `post_json()` has the response.
+- **An answer that is not an image is told by its type and size**, where Pillow named a buffer in memory.
+- **A site that never answers a browser is told from a browser that broke**, so the next address is asked.
+
+### Removed
+
+- `failure.NO_LAYER_NOTE`, which no message uses now.
+
 ## [1.21.0] - 2026-12-31
 
 ### Added

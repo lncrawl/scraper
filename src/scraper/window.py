@@ -55,6 +55,7 @@ from urllib.parse import urlsplit
 from .browser import (
     WEBRTC_FLAG,
     BrowserCookie,
+    SolverUnavailable,
     cookie_reaches,
     passes,
     raise_window,
@@ -63,6 +64,7 @@ from .browser import (
 )
 from .diagnosis import diagnose
 from .utils.signals import AbortSignal, pause
+from .wire import cannot_start
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +174,7 @@ def wait_for_person(
 
     Raises:
         Aborted: *signal* was set. The window is closed.
+        SolverUnavailable: The browser is not where it was, or may not be run.
     """
     # Not `launch_flags`. The flag there that hides automation has nothing to hide here, and
     # Chrome puts a warning about it across the window somebody is about to type a password in.
@@ -185,12 +188,15 @@ def wait_for_person(
         # Without the second flag the log leaves out the names of cookies. It is in the
         # profile, which holds the cookies themselves and is deleted with them.
         argv.extend([f"--log-net-log={log}", "--net-log-capture-mode=IncludeSensitive"])
-    window = subprocess.Popen(
-        [*argv, url],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    try:
+        window = subprocess.Popen(
+            [*argv, url],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        raise SolverUnavailable(cannot_start(argv[0], exc)) from exc
     try:
         # A warning, because an application that shows no logs still prints those, and a
         # window nobody was told about gets closed instead of used.

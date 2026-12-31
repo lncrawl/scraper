@@ -105,7 +105,6 @@ class TestWhenTheNameIsRefusedToo:
     REFUSED = detoured(
         Diagnosis(Action.ESCALATE, Layer.BOT_FIGHT, "refused a client that is not a browser"),
         Layer.MANAGED_CHALLENGE,
-        tier="named",
     )
 
     def test_the_browser_is_started_for_the_challenge(self):
@@ -119,9 +118,7 @@ class TestWhenTheNameIsRefusedToo:
             self.REFUSED, Context(tier="named", tried=frozenset({"direct"}))
         )
         assert decision.move is Move.STOP
-        assert "browser solver" in decision.reason
-        # The profile is the strongest tier there is, and what the name was told is kept.
-        assert "direct is the strongest" in decision.reason
+        assert "browser solver" in decision.hint
         assert "refused a client that is not a browser" in decision.reason
 
     @pytest.mark.parametrize("browser", [False, True])
@@ -160,7 +157,6 @@ class TestReadingTheAnswerToTheName:
         read = detoured(
             Diagnosis(Action.ESCALATE, Layer.WORKERS, "forbidden by the origin"),
             Layer.MANAGED_CHALLENGE,
-            tier="named",
         )
         assert read.layer is Layer.MANAGED_CHALLENGE
         assert "forbidden by the origin" in read.detail
@@ -187,7 +183,7 @@ class TestReadingTheAnswerToTheName:
         ids=["throttle", "error", "dead-exit", "address", "hotlink", "sign-in"],
     )
     def test_whatever_only_the_name_met_leads_on_and_is_blamed_on_nothing(self, met: Diagnosis):
-        read = detoured(met, Layer.MANAGED_CHALLENGE, tier="named")
+        read = detoured(met, Layer.MANAGED_CHALLENGE)
         assert (read.action, read.layer) == (Action.ESCALATE, Layer.MANAGED_CHALLENGE)
         assert read.retry_after is None
 
@@ -505,7 +501,7 @@ class TestInTheLoop:
             with pytest.raises(Exhausted, match="browser solver") as caught:
                 scraper.get(URL)
         assert caught.value.layer is Layer.MANAGED_CHALLENGE
-        assert "named was not served either" in str(caught.value)
+        assert "under the name of the app did not help either" in str(caught.value)
 
     def test_a_cookie_of_the_callers_goes_with_either_client(self, plain: FakeTransport):
         profile = FakeTransport()
@@ -692,7 +688,7 @@ class TestOnASiteHeldInMemory:
         assert (known.tier, known.binding) == ("named", Layer.MANAGED_CHALLENGE)
 
     def test_a_form_that_fails_is_not_said_to_have_been_refused_under_the_name(self):
-        """Found live: the error for a challenged form said "named was not served either",
+        """Found live: the error for a challenged form said that the name "was not served either",
         of a client that had sent nothing."""
         plain = FakeTransport()
         with named_scraper(FakeTransport(challenged()), plain) as scraper:
@@ -700,18 +696,18 @@ class TestOnASiteHeldInMemory:
             with pytest.raises(Exhausted) as caught:
                 scraper.post(URL, data={"q": "x"})
         assert plain.calls == []
-        assert "named was not asked (only a GET or a HEAD" in str(caught.value)
-        assert "not served" not in str(caught.value)
+        assert "was not tried (only a GET or a HEAD" in str(caught.value)
+        assert "did not help" not in str(caught.value)
 
     def test_a_remembered_name_that_is_turned_away_is_not_an_either(self):
         """Found live: under a setting that challenges everybody the error began with
-        "named was not served either", before anything else had been asked."""
+        "was not served either", before anything else had been asked."""
         plain = FakeTransport(challenged())
         with named_scraper(FakeTransport(challenged()), plain) as scraper:
             remembered_under_the_name(scraper)
             with pytest.raises(Exhausted) as caught:
                 scraper.get(URL)
-        assert "named is no longer served" in str(caught.value)
+        assert "no longer answers to the name of the app" in str(caught.value)
         assert "either" not in str(caught.value)
 
 

@@ -577,12 +577,12 @@ class TestClearanceTier:
     def test_a_solver_that_earns_nothing_is_unavailable_not_blocked(self):
         """Invariant 9: only a real detection event may be attributed to a layer.
 
-        A solver that finished without a clearance cookie says nothing about the site.
+        A solver that finished without a pass says nothing about the site.
         Reporting it as `Blocked` would rotate an innocent address, report it to the
         pool as burnt, and persist the attribution to the origin's profile.
         """
         tier = clearance_tier(stub_solver({"sid": "x"}), FakeTransport([make_response()]))
-        with pytest.raises(TierUnavailable, match="without a clearance cookie"):
+        with pytest.raises(TierUnavailable, match="was given no pass"):
             tier.send(call_for())
 
     @pytest.mark.parametrize("attended", [False, True])
@@ -605,6 +605,8 @@ class TestClearanceTier:
         assert told is not attended
         assert ("open a window for a person" in str(caught.value)) is not attended
         assert ("only when told to (`tick`)" in str(caught.value)) is not attended
+        # What to configure is kept apart from what happened, which a person may read.
+        assert "tick" not in caught.value.detail and caught.value.browsed
 
     def test_a_solver_that_ticked_the_box_is_not_told_to(self):
         # It did what the message would advise. What is left is a person or another address.

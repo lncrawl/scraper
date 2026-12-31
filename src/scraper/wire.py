@@ -24,7 +24,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Optional
 
-from .browser import SolveError
+from .browser import SolveError, SolverUnavailable
 from .exceptions import MissingDependency
 from .utils.signals import POLL, AbortSignal, check
 
@@ -41,8 +41,29 @@ class ProtocolError(SolveError):
     """The browser answered a command with an error, or stopped answering."""
 
 
+class NoAnswer(ProtocolError):
+    """A command whose answer did not come in time."""
+
+
+class NotStarted(ProtocolError, SolverUnavailable):
+    """The browser is there and does not come up: it exits at once, or never answers."""
+
+
 class PageNotLoaded(ProtocolError):
-    """The browser works, and no page arrived: an unknown host, or an exit that is down."""
+    """The browser works, and no page arrived: an unknown host, or an exit that is down.
+
+    Args:
+        net_error: The browser's own word for it, such as ``net::ERR_NAME_NOT_RESOLVED``.
+    """
+
+    def __init__(self, message: str = "", net_error: str = "") -> None:
+        super().__init__(message)
+        self.net_error = net_error
+
+
+def cannot_start(executable: str, error: OSError) -> str:
+    """Why *executable* did not run. With its path, which Windows leaves out of the error."""
+    return f"the browser could not be started ({executable}: {error.strerror or error})"
 
 
 def connect() -> Any:
@@ -192,14 +213,14 @@ class WsClient:
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ProtocolError(f"{method} did not answer within {timeout:.0f}s")
+                raise NoAnswer(f"{method} did not answer within {timeout:.0f}s")
             check(signal)
             try:
                 raw = self._sock.recv(timeout=remaining if signal is None else min(POLL, remaining))
             except TimeoutError as exc:
                 if signal is not None:
                     continue  # one slice of the wait, and the deadline above is what ends it
-                raise ProtocolError(f"{method} did not answer within {timeout:.0f}s") from exc
+                raise NoAnswer(f"{method} did not answer within {timeout:.0f}s") from exc
             except Exception as exc:  # noqa: BLE001 - a dropped socket is a solve failure
                 raise ProtocolError(f"the browser stopped answering during {method}") from exc
             try:

@@ -54,24 +54,18 @@ from enum import Enum
 from typing import Dict, FrozenSet, List, Optional, Sequence, Set
 
 from .diagnosis import Action, Diagnosis
-from .layers import FORGEABLE, IMPASSABLE, Layer, Trait, expand, is_impassable, trait
+from .layers import (
+    FORGEABLE,
+    IMPASSABLE,
+    WEIGHS_THE_ADDRESS,
+    Layer,
+    Trait,
+    expand,
+    is_impassable,
+    trait,
+)
 
 logger = logging.getLogger(__name__)
-
-_WEIGHS_THE_ADDRESS: FrozenSet[Layer] = frozenset(
-    {
-        Layer.MANAGED_CHALLENGE,
-        Layer.TURNSTILE,
-        Layer.BOT_FIGHT,
-        Layer.SUPER_BOT_FIGHT,
-        Layer.BOT_MANAGEMENT,
-    }
-)
-"""Layers whose verdict a better kind of address can change.
-
-They score a request, and where it came from is part of the score. Under Attack Mode is
-left out because it challenges every visitor, and the behavioural model because it is
-possessed: moving would throw away what it reads. Layer 1 has its own rule."""
 
 _NAMED_BY_THE_SITE: FrozenSet[Layer] = frozenset({Layer.HEADER_ORDER, Layer.AI_BOT_BLOCKER})
 """Emitted layers whose refusal says what it was about: the headers (Cloudflare 1010), or a
@@ -147,6 +141,9 @@ class Decision:
     caller which layer ended the attempt and what would change it, because "403
     after 3 retries" is the message that sends people to rewrite the part that was
     already working.
+
+    The reason of a stop ends up in front of a person, who need not know what a tier is.
+    So it says what happened, and *hint* says what to change in this library.
     """
 
     move: Move
@@ -154,6 +151,7 @@ class Decision:
     wait: float = 0.0
     layer: Optional[Layer] = None
     reason: str = ""
+    hint: str = ""
 
     def __str__(self) -> str:
         parts = [self.move.value]
@@ -247,9 +245,10 @@ class Planner:
         return Decision(
             Move.STOP,
             layer=diagnosis.layer,
-            reason=(
+            reason=_joined(
+                diagnosis.detail,
                 f"the site asked for a wait of {asked:.0f}s, longer than the "
-                f"{self.max_server_wait:.0f}s allowed; {diagnosis.detail}"
+                f"{self.max_server_wait:.0f}s allowed",
             ),
         )
 
@@ -360,7 +359,7 @@ class Planner:
             return Decision(
                 Move.STOP,
                 layer=layer,
-                reason=f"gave up after {context.attempt} attempts; {diagnosis.detail}",
+                reason=_joined(diagnosis.detail, f"gave up after {context.attempt} attempts"),
             )
 
         too_long = self._asked_too_long(diagnosis)
@@ -434,47 +433,67 @@ class Planner:
 
     def _should_relocate(self, layer: Optional[Layer], context: Context) -> bool:
         """Whether a better kind of address is worth trying before anything dearer."""
-        return layer in _WEIGHS_THE_ADDRESS and context.can_improve and self._may_move(context)
+        return layer in WEIGHS_THE_ADDRESS and context.can_improve and self._may_move(context)
 
     def _may_move(self, context: Context) -> bool:
         return self.allow_rotation and context.rotations < self.max_rotations
 
+    def elsewhere(self, diagnosis: Diagnosis, context: Context) -> Decision:
+        """Whether a page that a browser was refused is worth asking for from another address.
+
+        For a retrieval that is a browser already, so there is no tier to climb to and nothing
+        to solve first: another address or none. The rules for it are those of :meth:`react`,
+        where a browser was sent past a check and refused.
+        """
+        layer = diagnosis.layer
+        if context.attempt < self.max_attempts:
+            if diagnosis.action is Action.ROTATE:
+                return self._rotate(diagnosis, context)
+            if diagnosis.action in (Action.SOLVE, Action.ESCALATE) and layer in WEIGHS_THE_ADDRESS:
+                if self._should_relocate(layer, context):
+                    return Decision(Move.RELOCATE, layer=layer, reason=diagnosis.detail)
+                if context.solve_failed and context.can_rotate and self._may_move(context):
+                    return Decision(Move.ROTATE, layer=layer, reason=diagnosis.detail)
+        return Decision(Move.STOP, layer=layer, reason=diagnosis.detail or "no bypass exists")
+
     def _rotate(self, diagnosis: Diagnosis, context: Context) -> Decision:
+        layer = diagnosis.layer
+        # Without a layer it is a proxy that does not answer. Any other one will do for that.
+        better = _hint(Layer.IP_REPUTATION) if layer is not None else "Configure another exit"
         if not self.allow_rotation:
             return Decision(
                 Move.STOP,
-                layer=diagnosis.layer,
-                reason="rotation is disabled and the address is blocked",
+                layer=layer,
+                reason=_joined(diagnosis.detail, "changing the address is turned off"),
+                hint="Set ScraperConfig.allow_rotation",
             )
         if not context.can_rotate:
             return Decision(
                 Move.STOP,
-                layer=diagnosis.layer,
-                reason=(
-                    f"{diagnosis.detail} and there is no other address configured — "
-                    "rotating would land on the one that was just refused. Add a "
-                    "residential or mobile exit"
-                ),
+                layer=layer,
+                reason=_joined(diagnosis.detail, "there is no other address to ask from"),
+                hint=better,
             )
         if context.rotations >= self.max_rotations:
             return Decision(
                 Move.STOP,
-                layer=diagnosis.layer,
-                reason=(
-                    f"{context.rotations} address(es) blocked for the same reason; "
-                    "the address kind is the constraint, not the individual address"
+                layer=layer,
+                reason=_joined(
+                    diagnosis.detail, f"{context.rotations + 1} addresses ended the same way"
                 ),
+                hint=better,
             )
-        if diagnosis.layer is Layer.IP_REPUTATION and Layer.IP_REPUTATION not in context.exit_reach:
+        if layer is Layer.IP_REPUTATION and Layer.IP_REPUTATION not in context.exit_reach:
             return Decision(
                 Move.STOP,
                 layer=Layer.IP_REPUTATION,
-                reason=(
-                    "no configured exit clears the reputation layer — datacenter and "
-                    "Tor ranges are published, so rotating between them cannot help. "
-                    "A residential or mobile-carrier exit is the only thing that moves "
-                    "this layer"
+                # Those ranges are published, so rotating between them cannot help.
+                reason=_joined(
+                    diagnosis.detail,
+                    "every other address is of a datacenter or of Tor as well, and a site knows "
+                    "those from published lists",
                 ),
+                hint=better,
             )
         return Decision(
             Move.ROTATE,
@@ -609,11 +628,7 @@ class Planner:
                     reason=f"{diagnosis.detail}; {skipped[-1].name} has not been asked yet",
                 )
 
-        return Decision(
-            Move.STOP,
-            layer=layer,
-            reason=self._nothing_left(layer, current, diagnosis.detail),
-        )
+        return self._nothing_left(layer, current, diagnosis.detail)
 
     def _promote(
         self, diagnosis: Diagnosis, context: Context, current: Capability
@@ -642,58 +657,54 @@ class Planner:
         )
         return Layer.BOT_MANAGEMENT
 
-    def _nothing_left(self, layer: Optional[Layer], current: Capability, detail: str = "") -> str:
-        if layer is None:
-            return f"{current.name} failed and there is no stronger tier configured"
+    def _nothing_left(
+        self, layer: Optional[Layer], current: Capability, detail: str = ""
+    ) -> Decision:
+        """The stop at the end of the ladder.
+
+        It names no tier. Found live: with a browser set up, "direct is the strongest" read as
+        though the browser had not been seen.
+        """
+        reason, hint = detail or f"{current.name} did not get the page", ""
         missing = [
-            cap.name for cap in self._by_cost if layer in cap.reach and cap.cost > current.cost
+            cap.name
+            for cap in self._by_cost
+            if layer is not None and layer in cap.reach and cap.cost > current.cost
         ]
         if missing:
-            return f"{layer} needs {', '.join(missing)}, which is not enabled"
-        if current.covers(layer):
-            # The tier that owns this layer is configured and still did not deliver.
-            # The generic hint would tell the caller to configure the very thing they
-            # already have, which sends them to check their config instead of the
-            # solver's own output — where the actual reason is.
-            because = f": {detail}" if detail else ""
-            return f"{layer} is handled by {current.name}, which ran and did not succeed{because}"
-        # Not a tier that only goes around a check: it passes nothing, and named as the
-        # strongest it reads as though it had been expected to. Of all that is
-        # configured, and not only up to the tier in use. Found live: with a browser
-        # set up, "direct is the strongest" read as though the browser had not been seen.
-        strongest = next(
-            (cap.name for cap in reversed(self._by_cost) if not self._only_goes_around(cap.name)),
-            current.name,
-        )
-        # The name of the script layer does not say what the page did, and a caller
-        # choosing between a browser and giving up on the site needs to know.
-        tell = self._only_goes_around(current.name) or layer is Layer.BROWSER_JS
-        said = f" {detail}." if detail and tell else ""
-        return (
-            f"{layer} is beyond every configured tier ({strongest} is the strongest). "
-            f"{_hint(layer)}{said}"
-        )
+            hint = f"{layer} needs {', '.join(missing)}, which is not enabled"
+        elif layer is not None and not current.covers(layer):
+            reason = _joined(reason, "nothing that is configured gets past that")
+            hint = _hint(layer)
+        # Else the tier that owns this layer is configured and still did not deliver. A hint
+        # would tell the caller to configure the very thing they already have, which sends
+        # them to check their config instead of the solver's own words, in the detail.
+        return Decision(Move.STOP, layer=layer, reason=reason, hint=hint)
 
 
 _HINTS: Dict[Layer, str] = {
-    Layer.IP_REPUTATION: "Configure a residential or mobile-carrier exit.",
-    Layer.BROWSER_JS: "Configure a browser solver.",
-    Layer.CDP: "Configure a browser solver that does not drive over the standard "
-    "automation channel.",
-    Layer.BEHAVIOURAL: "Slow the pacing down and let one identity accumulate history.",
-    Layer.MANAGED_CHALLENGE: "Configure a browser solver.",
-    Layer.TURNSTILE: "Configure a browser solver or a solving service.",
-    Layer.UNDER_ATTACK: "Configure a browser solver; every visitor is being challenged.",
-    Layer.BOT_MANAGEMENT: "This zone is running the per-zone composite. Configure a "
-    "managed provider, or accept inconsistent results.",
-    Layer.WORKERS: "The origin runs its own edge code; this one needs per-site analysis.",
-    Layer.AI_BOT_BLOCKER: "The User-Agent is declaring a crawler. Stop declaring one, "
-    "or sign the request and be verified.",
+    Layer.IP_REPUTATION: "Configure a residential or mobile-carrier exit",
+    Layer.BROWSER_JS: "Configure a browser solver",
+    Layer.CDP: "Configure a browser solver that does not drive over the standard automation "
+    "channel",
+    Layer.BEHAVIOURAL: "Slow the pacing down and let one identity accumulate history",
+    Layer.MANAGED_CHALLENGE: "Configure a browser solver",
+    Layer.TURNSTILE: "Configure a browser solver or a solving service",
+    Layer.UNDER_ATTACK: "Configure a browser solver",
+    Layer.BOT_MANAGEMENT: "Configure a managed provider, or accept inconsistent results",
+    Layer.WORKERS: "Each site's own code is different, so look at what this one tests",
+    Layer.AI_BOT_BLOCKER: "Stop declaring a crawler in the User-Agent, or sign the request and "
+    "be verified",
 }
 
 
 def _hint(layer: Layer) -> str:
     return _HINTS.get(layer, "")
+
+
+def _joined(*parts: str) -> str:
+    """*parts* as one sentence, without those that are empty."""
+    return "; ".join(part for part in parts if part)
 
 
 def default_capabilities(
@@ -784,6 +795,10 @@ class Attempt:
     wants_person: str = ""
     """The product whose check the site last answered with, when it asks for a person. For the
     error, which would otherwise have it in its words alone."""
+    hint: str = ""
+    """What the tier that could not serve last would have changed. For the error too."""
+    browsed: bool = False
+    """Whether a browser has been sent for the page and has not got it."""
 
     def begin_around(self, layer: Layer) -> None:
         """Mark the tier this retrieval starts on as one memory says goes around *layer*."""
@@ -808,7 +823,10 @@ class Attempt:
             self.remembered = False
 
     def note(self, decision: Decision) -> None:
-        self.history.append(str(decision))
+        if decision.move is not Move.STOP:
+            self.history.append(str(decision))
 
     def trail(self) -> str:
+        """The moves that led to the end, without the stop. Its reason is what the error says,
+        and a line of the log used to have it twice."""
         return " | ".join(self.history)

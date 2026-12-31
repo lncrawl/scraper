@@ -22,7 +22,14 @@ import pytest
 import requests
 
 from scraper import Action, Diagnosis, ExitKind, ExitSpec, Scraper, ScraperConfig, SharedState
-from scraper.browser import BrowserSolver, RenderedPage, RenderError, SolveResult
+from scraper.browser import (
+    BrowserSolver,
+    RenderedPage,
+    RenderError,
+    SolveResult,
+    SolverUnavailable,
+    StillUp,
+)
 from scraper.exceptions import (
     Aborted,
     Blocked,
@@ -34,6 +41,7 @@ from scraper.exceptions import (
     TierUnavailable,
 )
 from scraper.exits import TorPoolSpec
+from scraper.failure import failure_kind, summarise
 from scraper.layers import Layer
 from scraper.memory import DECOY_TTL
 from scraper.wire import PageNotLoaded
@@ -700,7 +708,9 @@ class TestRotationIsEarned:
             with pytest.raises(Exhausted) as caught:
                 scraper.get(URL)
         assert caught.value.layer is Layer.IP_REPUTATION
-        assert "residential" in caught.value.detail
+        assert "residential" in caught.value.hint
+        # Nothing led here but the first answer, and the detail has that.
+        assert caught.value.trail == ""
 
     def test_a_transport_failure_through_a_proxy_blames_the_exit(self):
         def explode(method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
@@ -716,7 +726,7 @@ class TestRotationIsEarned:
                 scraper.get(URL)
         # The address is spent, but nothing is attributed: the site never answered.
         assert caught.value.layer is None
-        assert "exit unusable" in str(caught.value)
+        assert "through the proxy failed" in str(caught.value)
 
     def test_a_transport_failure_with_no_proxy_just_retries(self):
         attempts = {"n": 0}
@@ -1345,6 +1355,29 @@ class TestDownloading:
         with scraper_for(transport) as scraper:
             assert scraper.get_image(URL).size == (1, 1)
         assert transport.headers_of(0)["accept"].startswith("image/")
+
+    def test_an_answer_that_is_no_image_is_told_by_what_it_is(self):
+        # Pillow names the buffer in memory, and an address differs in every message.
+        pytest.importorskip("PIL")
+        page = make_response(body=PAGE, url=URL, headers={"content-type": "text/html; charset=x"})
+        with scraper_for(FakeTransport([page])) as scraper:
+            with pytest.raises(OSError) as caught:
+                scraper.get_image(URL)
+        assert summarise(caught.value) == [
+            f"What the site served in place of an image could not be read: {URL}",
+            f"The answer is no image but text/html of {len(PAGE)} bytes.",
+        ]
+
+    def test_an_answer_that_is_no_json_is_not_a_site_out_of_reach(self):
+        page = make_response(body=PAGE, url=URL, headers={"content-type": "text/html"})
+        for ask in ("get_json", "post_json"):
+            with scraper_for(FakeTransport([page])) as scraper:
+                with pytest.raises(ValueError) as caught:
+                    getattr(scraper, ask)(URL)
+            assert failure_kind(caught.value) == "bad_json"
+            assert summarise(caught.value) == [
+                f"The site answered with something that is not the data it should be: {URL}"
+            ]
 
     def test_a_caller_header_survives_the_image_accept_header(self):
         pytest.importorskip("PIL")
@@ -2057,7 +2090,7 @@ class TestRenderingWhatHttpCannotReach:
     def test_no_solver_is_unavailable_rather_than_blocked(self):
         # Blocked would be a claim about the site's defences. Nothing is defending.
         with scraper_for(FakeTransport()) as scraper:
-            with pytest.raises(TierUnavailable, match="no browser solver"):
+            with pytest.raises(TierUnavailable, match="there is none to use"):
                 scraper.render_soup(URL)
 
     def test_a_rendered_page_is_parsed_like_any_other(self):
@@ -2376,8 +2409,9 @@ class TestABrowserThatWasRefused:
                 scraper.render(URL, wait_for="#toc")
         assert caught.value.layer is Layer.BEHAVIOURAL
         assert caught.value.__cause__ is failed
-        # Whoever wrote the selector still reads what became of it.
-        assert "rate limited; the page did not render after 5s: #toc never" in str(caught.value)
+        # Whoever wrote the selector still reads what became of it, in the log.
+        assert "the page did not render after 5s: #toc never" in caught.value.trail
+        assert caught.value.detail == "the browser was not given the page: rate limited"
 
     def test_one_that_was_not_refused_is_still_the_selectors(self):
         failed = RenderError(f"{URL} did not render after 5s: #toc never appeared")
@@ -2443,7 +2477,7 @@ class TestABrowserThatWasRefused:
             with pytest.raises(Exhausted) as caught:
                 scraper.get(URL)
         assert caught.value.layer is Layer.BEHAVIOURAL
-        assert "recording was not given the page: rate limited" in caught.value.detail
+        assert "the browser was not given the page: rate limited" in caught.value.detail
         # The address works. Leaving it would throw away the only thing that answers a limit.
         assert {call["proxy"] for call in solver.calls} == {exits[0].url}
 
@@ -2488,3 +2522,127 @@ class TestABrowserThatWasRefused:
             with pytest.raises(Exhausted) as caught:
                 scraper.get(URL)
         assert caught.value.layer is Layer.BEHAVIOURAL and caught.value.wants_person == ""
+
+
+class TestARenderThatMetACheck:
+    """`get()` named the check and went on to the next address. `render()` did neither.
+
+    It said that the content never appeared, so an application advised its reader to look at the
+    selector, and it asked from the blocked address however many others there were.
+    """
+
+    PAGE = "<html><h1>Chapter One</h1></html>"
+
+    @staticmethod
+    def exits() -> List[ExitSpec]:
+        return [
+            ExitSpec(url=f"http://{name}.test:1", kind=ExitKind.RESIDENTIAL, label=name)
+            for name in ("a", "b", "c")
+        ]
+
+    class Site(RenderingSolver):
+        """Lets a browser in from the last of its addresses only, and shows *shown* before."""
+
+        def __init__(self, shown: Exception, addresses: List[str]) -> None:
+            super().__init__()
+            self.shown, self.good = shown, addresses[-1]
+
+        def render(self, url: str, **kwargs: Any) -> str:
+            super().render(url, **kwargs)
+            if kwargs["proxy"] != self.good:
+                raise self.shown
+            return RenderedPage(TestARenderThatMetACheck.PAGE, url, status=200)
+
+    def check(self, **more: Any) -> RenderError:
+        return StillUp(**more).error(URL, 5.0)
+
+    @pytest.mark.parametrize("wait_for", [None, "#toc"])
+    def test_it_is_named_as_from_a_request(self, wait_for: Optional[str]):
+        solver = self.Site(self.check(layer=Layer.TURNSTILE), ["elsewhere"])
+        with scraper_for(FakeTransport(), browser=solver) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.render(URL, wait_for=wait_for, timeout=5.0)
+        error = caught.value
+        assert (error.layer, error.url, error.browsed) == (Layer.TURNSTILE, URL, True)
+        assert "still at the check when its 5s ran out" in error.detail
+        assert "for a person" in error.hint and isinstance(error.__cause__, RenderError)
+
+    def test_the_product_that_wants_a_person_is_on_it(self):
+        solver = self.Site(self.check(wants_person="hCaptcha"), ["elsewhere"])
+        with scraper_for(FakeTransport(), browser=solver) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.render(URL)
+        assert caught.value.wants_person == "hCaptcha"
+
+    @pytest.mark.parametrize(
+        "met",
+        [
+            StillUp().error(URL, 5.0),
+            RenderError("x", refusal=Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "a block")),
+            RenderError("x", refusal=Diagnosis(Action.ESCALATE, Layer.SUPER_BOT_FIGHT, "a bot")),
+            PageNotLoaded("not loaded", "net::ERR_PROXY_CONNECTION_FAILED"),
+        ],
+        ids=["check", "block", "score", "dead proxy"],
+    )
+    def test_the_next_address_is_asked(self, met: Exception):
+        exits = self.exits()
+        solver = self.Site(met, [spec.url for spec in exits])
+        with scraper_for(FakeTransport(), browser=solver, exits=exits) as scraper:
+            assert scraper.render(URL) == self.PAGE
+            # The address that was let in is the one the site is asked from now on.
+            assert scraper.exits.lease("example.com").spec.url == solver.good
+        assert [call["proxy"] for call in solver.calls] == [spec.url for spec in exits]
+
+    def test_a_limit_does_not_cost_the_address(self):
+        limit = Diagnosis(Action.BACKOFF, Layer.BEHAVIOURAL, "rate limited")
+        exits = self.exits()
+        solver = self.Site(RenderError("x", refusal=limit), [spec.url for spec in exits])
+        with scraper_for(FakeTransport(), browser=solver, exits=exits) as scraper:
+            with pytest.raises(Exhausted):
+                scraper.render(URL)
+        assert len(solver.calls) == 1
+
+    def test_it_says_how_many_addresses_were_tried(self):
+        exits = self.exits()
+        block = RenderError("x", refusal=Diagnosis(Action.ROTATE, Layer.IP_REPUTATION, "a block"))
+        solver = self.Site(block, ["elsewhere"])
+        with scraper_for(FakeTransport(), browser=solver, exits=exits, max_rotations=1) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.render(URL)
+        assert "2 addresses ended the same way" in caught.value.detail and caught.value.trail
+
+    @pytest.mark.parametrize(
+        "error", [PageNotLoaded("no such host"), SolverUnavailable("none is installed")]
+    )
+    def test_what_the_site_has_no_part_in_is_raised_as_it_is(self, error: Exception):
+        solver = self.Site(error, ["elsewhere"])
+        with scraper_for(FakeTransport(), browser=solver) as scraper:
+            with pytest.raises(type(error)) as caught:
+                scraper.render(URL)
+        assert caught.value is error and error.url == URL  # type: ignore[attr-defined]
+
+
+class TestWhetherABrowserWasTried:
+    """What to advise depends on it, and the layer alone does not say."""
+
+    def test_none_was_without_a_solver(self):
+        transport = FakeTransport([make_response(403, CHALLENGE_BODY, url=URL)])
+        with scraper_for(transport) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert not caught.value.browsed
+
+    def test_one_was_that_earned_nothing(self):
+        solver = TestABrowserThatWasRefused.Meeting(None, pending=True)
+        site = FakeTransport(handler=TestABrowserThatWasRefused.challenged)
+        with scraper_for(site, browser=solver) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.browsed and "for a person" in caught.value.hint
+
+    def test_one_was_whose_pass_the_site_did_not_take(self):
+        site = FakeTransport(handler=TestABrowserThatWasRefused.challenged)
+        with scraper_for(site, browser=RecordingSolver(), max_attempts=2) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.browsed

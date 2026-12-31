@@ -32,12 +32,13 @@ All of these derive from `scraper.ScraperError`.
 | Exception                           | Means                                                                      | What to do                                                                                                                                                                               |
 | ----------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Impassable`                        | The binding layer reads a secret (18, 19).                                 | The message names the only route. Nothing to retry.                                                                                                                                      |
-| `Exhausted`                         | A bypass may exist; this configuration does not reach it.                  | Read `.layer`; the message says what would.                                                                                                                                              |
+| `Exhausted`                         | A bypass may exist; this configuration does not reach it.                  | `.hint` says what would, and `remedies()` as a value.                                                                                                                                    |
 | `Blocked`                           | Base class for both, carrying `.layer`.                                    | Branch on the layer, not the status.                                                                                                                                                     |
 | `Poisoned`                          | Content looks like decoy material.                                         | See [decoy-content.md](decoy-content.md).                                                                                                                                                |
 | `TierUnavailable`                   | A tier cannot serve this call at all.                                      | Internal; escalates without blaming a layer.                                                                                                                                             |
 | `Aborted`                           | `abort()` was called, or a per-request `signal` was set.                   | Expected on cancellation.                                                                                                                                                                |
-| `RenderError`                       | `render()` got a page and it never produced `wait_for`.                    | Check the selector exists once the data has arrived. The message names the elements that held the page's text, to choose the next one from.                                              |
+| `RenderError`                       | `render()` got a page and it never produced `wait_for`.                    | Check the selector exists once the data has arrived. The message names the elements that held the page's text, to choose the next one from. `status` is what the page came with.         |
+| `SolveError`                        | A browser broke off, or a page did not load in it.                         | `SolverUnavailable`, a kind of it, is for a browser that is not there or does not start: another request would find the same.                                                            |
 | `NotAWebAddress`                    | The URL is not `http` or `https`, such as `file:`.                         | Nothing was sent. Check where the address came from.                                                                                                                                     |
 | `NotPublic`                         | `public_only` is set and the address is on this machine or its network.    | Raised for the address asked for, a redirect target, or where `render()` ended. Nothing is sent to the first two. The browser has already loaded the last, but its page is not returned. |
 | `ResponseTooLarge`                  | A body passed `max_response_bytes`, or a file passed `max_download_bytes`. | Raise the limit. A file over it is removed, and one of the same name from before is left as it was.                                                                                      |
@@ -58,8 +59,15 @@ except Exhausted as exc:
         ...  # configure a browser solver
 ```
 
-`Exhausted.detail` carries the full decision trail, so the message shows every move the
-planner made and why — not just the last one.
+A `Blocked` keeps apart what three readers want of it:
+
+- `detail` is what happened, in plain words: "the browser was still at the check when its 60s ran
+  out".
+- `hint` is what to change in this library, for whoever wrote the program: "Configure a browser
+  solver". Empty where there is nothing.
+- `trail` is every move the planner made before that, and why, for a log.
+
+`str()` has all three and the layer. `browsed` says whether a real browser was sent for the page.
 
 `render()` raises the same ones. A browser that is refused gets a page like any other, so its
 status and text are read as those of a response are, and a limit is L8 whichever way it was met.
@@ -68,6 +76,28 @@ Only a page that was not refused and has no `wait_for` on it is a `RenderError`.
 `Blocked.wants_person` names the product whose check stood in the way, where that asks for a
 picture, a puzzle or a button to hold. It is empty for all else. More time, `tick` and a hidden
 browser do nothing there, so what to advise depends on it.
+
+## Telling a person
+
+An application shows a failure to somebody who has never heard of a layer. Two functions are for
+that, and neither names a setting, since those are the application's own:
+
+```python
+from scraper import remedies, summarise
+
+for paragraph in summarise(exc):
+    print(paragraph)
+# The site shows a check before its pages, and it was not passed: https://site.test/novel
+# The browser was still at the check when its 60s ran out.
+
+remedies(exc)  # (Remedy.PERSON, Remedy.ADDRESS)
+```
+
+`remedies()` is what is left that could change how it ended, the likeliest first: a browser, a
+person at its window, another address, a pause, an account, a registered key or a paid service. It
+goes by what was tried. The stance of a layer does not, and "a real browser clears this" is no
+advice to somebody whose browser has just been at the check until its time ran out. It is empty
+where nothing here helps, such as for a rule of the site's own or a page that is not there.
 
 ## Diagnosing offline
 
@@ -224,7 +254,7 @@ displayed.
 reasoning:
 
 ```
-DEBUG scraper.session: GET https://example.com/x [direct] escalate -> clearance: challenge served with 403
+DEBUG scraper.session: GET https://example.com/x [direct] escalate -> clearance: the site showed a check in place of the page (HTTP 403)
 DEBUG scraper.session: GET https://example.com/x [clearance] proceed
 ```
 
@@ -235,17 +265,16 @@ suspected decoy content, a memory file that could not be written.
 
 ## Common conclusions
 
-**`Exhausted` at L1 with "no configured exit clears the reputation layer".** Every address on
-offer is a datacenter or Tor range. These are published, so the replacement is blocklisted for
-the same reason as the original — the library says so rather than proving it one exit at a
-time. Configure a residential or mobile exit.
+**`Exhausted` at L1 with "every other address is of a datacenter or of Tor as well".** These
+ranges are published, so the replacement is blocklisted for the same reason as the original — the
+library says so rather than proving it one exit at a time. Configure a residential or mobile exit.
 
-**`Exhausted` at L9/L10/L13 with "is beyond every configured tier (direct is the strongest).
-Configure a browser solver."** The site serves a challenge and there is no solver.
-`ScraperConfig.browser=CdpSolver()`. With `app_name` set, the message ends with what the request
-under the name got, as in "named was not served either (challenge served with 403)". At a site
-remembered as one that serves the name, the trail says "named is no longer served", or "named was
-not asked" for a form, which is never sent under the name.
+**`Exhausted` at L9/L10/L13 with "nothing that is configured gets past that".** The site serves a
+challenge and there is no solver, which the hint says: `ScraperConfig.browser=CdpSolver()`. With
+`app_name` set, the message has what the request under the name got, as in "asking under the name
+of the app did not help either (the site showed a check in place of the page (HTTP 403))". At a
+site remembered as one that serves the name it says "the site no longer answers to the name of the
+app", and "was not tried" for a form, which is never sent under the name.
 
 **`Exhausted` at L6 with "the page sets a cookie by script and loads again", "the page is nothing
 but a script" or "3 JavaScript redirects without a page".** The answer was a script and not the
@@ -257,33 +286,39 @@ and whose other pages answered "confirm you aren't a bot" with a `503`. The retr
 or, after three in a row, at L14. Such a page can still be read with `render()`, which returns
 what the browser itself was shown.
 
-**"cdp was still at the check when its 60s ran out."** The check did not refuse the browser and
+**"the browser was still at the check when its 60s ran out."** The check did not refuse the browser and
 did not let it in. From an address it does not trust, Cloudflare's widget shows a box to tick and
 waits, and a hidden browser ticks nothing unless it was told to. A longer `solve_timeout` changes
 nothing. `CdpSolver(tick=True)` presses the box, `CdpSolver(mode="auto")` opens a window where a
 person can reach the screen, and another address may not be asked at all: [tiers](tiers.md) has
-the measurements. With `tick` on, the message says that ticking did not open it.
-"finished without a clearance cookie" is the other ending, where the check went away and no pass
-came of it.
+the measurements. With `tick` on, the hint says that ticking did not open it.
+"the browser was given no pass" is the other ending, where the check went away and no cookie came
+of it.
 
-**"cdp was not given the page: rate limited."** Or another reason: the browser was refused with a
+**"the browser was not given the page: rate limited."** Or another reason: the browser was refused with a
 page that is no check. A limit, a login and a server that is down are taken as the answer of the
 site, so the layer is that of the refusal and a limit is waited out on the same address. A block
 of the browser or of its address keeps the layer of the check, and the next address is tried if
 there is one.
 
-**"cdp was shown the check of Visit Blocker, which asks for something only a person can do."** Or
-of another product: the message names it. The page wants a picture picked or a puzzle solved, and
+**"the browser was shown the check of Visit Blocker, which asks for something only a person can
+do."** Or of another product: the message names it. The page wants a picture picked or a puzzle solved, and
 `tick` does not help there. `CdpSolver(mode="auto")` opens a window for a person where there is a
 screen, and another address may not be asked.
 
+**`SolverUnavailable`.** No browser "was found on this machine", which `CdpSolver(executable=...)`
+answers for one that is elsewhere, "the browser could not be started", "the browser exited
+immediately", or a solving service that does not answer or says that it has none to give. The site
+has no part in it. Requests that waited for that browser are told the same at once,
+and none of them starts another.
+
 **`Exhausted` with no layer.** Nothing tested the client. The reason names what happened instead:
 "the domain is parked", "the domain is for sale", "the site's certificate is not valid", "the
-server has no site of this name", "the site redirects in a circle", or a transport failure with
-curl's own words after the name of the error. None of the first five is asked a second time. A
+server has no site of this name", "the site redirects in a circle", or "the connection to the site
+failed" with curl's own words after the name of the error. None of the first five is asked a second time. A
 name is for sale when asking for it ends at a seller's page that names it; the seller's own
 challenge is not solved, since passing it shows the offer. `summarise()` opens these with
-"The request failed, and not because the site refused it".
+"The page could not be fetched" and not with a refusal.
 
 **`Exhausted` at L14.** The zone is running the per-zone composite, reached by promotion after
 repeated failures. Results against it are inconsistent by nature; a managed provider is the

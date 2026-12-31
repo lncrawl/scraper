@@ -281,7 +281,8 @@ and the User-Agent. Three things decide whether what comes back is of any use:
 - **`ok` is not a pass.** FlareSolverr answers `ok` for any page that is not Cloudflare's check, a
   refusal of another product included. So the names of the cookies decide, as with a window that
   nothing is attached to. A service built on this library says more, in `solution.passed` and in
-  `pending` and `wantsPerson` on a failure, and then that is taken.
+  `pending`, `wantsPerson`, `refusal`, `pageStatus` and `unavailable` on a failure, and then that
+  is taken.
 - **The User-Agent is the service's**, and the identity is pinned to it as after a local solve.
 
 `interactive` and `tick` are asked of the service once, at its front page, so the tier gives it
@@ -415,14 +416,21 @@ browser still has to be pointed somewhere, and pointing it past the held address
 a site being paced as one visitor with a second one.
 
 No solver, or a solver that only solves, raises `TierUnavailable`, which is no claim about the
-site.
+site. A browser that is not there or does not start raises `SolverUnavailable`.
 
 **A refusal is not handed back as the page.** A browser is refused as a request is, and the page
 that says so looks like any other to whoever parses it. So its status and text go through
 `diagnose()`, and too many requests, a block or a login raise `Blocked` with the layer, as from
 `get()`. The exception is a page with `wait_for` on it: some checks are answered in place, and the
 page that opens keeps the status they had. So choose a selector that a refusal in the site's own
-layout does not have, which rules out `footer`.
+layout does not have, which rules out `footer`. A check that stays up is raised the same way.
+
+Where the address may be the reason, the next one is asked, as after a solve that was refused, and
+each may cost the whole `timeout`. A solver that can show a person its window stays where it is.
+
+A limit that a browser met is waited out by the pace of the origin alone. The `Retry-After` that
+came with it stays unread: only the network domain of the protocol has it, and that is never turned
+on during a visit.
 
 Under `public_only` the address is checked before the browser starts and again where the page
 ended, because the browser follows redirects and runs the page's script by itself. The bundled
@@ -438,8 +446,8 @@ site's cookies, a login among them, filed as this one's clearance.
 
 **Give it a `wait_for`.** Without one the only stand-in for "the page has run" is a fixed
 settle interval, which is both slower than necessary and unreliable. With one the wait ends on
-evidence, and a selector that never appears raises `RenderError` rather than handing back the
-shell — returning it is the silent failure this exists to prevent, since the caller parses it,
+evidence, and a selector that never appears raises `RenderError`, with the `status` of the page,
+rather than handing back the shell — returning it is the silent failure this exists to prevent, since the caller parses it,
 finds nothing, and reports an empty page rather than a problem.
 
 Choosing the selector is the part that takes care: it must name an element that **cannot exist

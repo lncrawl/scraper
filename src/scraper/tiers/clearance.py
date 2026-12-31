@@ -24,17 +24,24 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, Optional, Tuple, Type
 
 import requests
 
-from ..browser import BrowserSolver, profile_dir_for
+from ..browser import (
+    BrowserSolver,
+    SolveError,
+    SolverUnavailable,
+    profile_dir_for,
+    unpassed,
+)
 from ..exceptions import SolveRefused, TierUnavailable
 from ..identity import Clearance, Identity
 from ..solves import Solves, Unearned
 from ..utils.address import require_public
 from ..utils.signals import AbortSignal, holding
 from ..utils.url_tools import extract_base
+from ..wire import PageNotLoaded
 from .base import Call, Tier
 from .direct import DirectTier
 
@@ -116,6 +123,7 @@ class ClearanceTier(Tier):
             proxies=call.proxies,
             browser_proxy=call.browser_proxy,
             signal=call.signal,
+            asked_at=call.asked_at,
         )
         call.clearance = clearance
         # The identity changed, because the browser's User-Agent is now part of it.
@@ -132,6 +140,7 @@ class ClearanceTier(Tier):
         proxies: Optional[dict] = None,
         browser_proxy: Optional[Callable[[], Optional[str]]] = None,
         signal: Optional[AbortSignal] = None,
+        asked_at: Optional[float] = None,
     ) -> Tuple[Clearance, Identity]:
         """Run the browser and return the clearance with the identity it belongs to.
 
@@ -141,9 +150,9 @@ class ClearanceTier(Tier):
         history forward.
 
         *signal* ends the wait for that turn, and the solve itself where the solver is
-        :attr:`~scraper.BrowserSolver.cancellable`.
+        :attr:`~scraper.BrowserSolver.cancellable`. *asked_at* is as in :class:`Call`.
         """
-        asked = time.monotonic()
+        asked = time.monotonic() if asked_at is None else asked_at
         origin = extract_base(url)
         proxy = self._browser_address(url, proxies, browser_proxy)
         if self.public_only:
@@ -169,62 +178,53 @@ class ClearanceTier(Tier):
                 # Somebody who closed the window would otherwise get the next one, once for
                 # each request that was waiting. With the reason: these fail for the same one.
                 why = turn.why
+                logger.debug("the browser that %s waited for: %s", url, why.detail)
+                if why.fault is not None:
+                    raise _at(url, why.fault(why.detail))
                 raise nothing_earned(
                     self.name,
-                    f"the browser that this request waited for: {why.detail}",
+                    why.detail,
                     url,
                     refusal=why.refusal,
                     wants_person=why.wants_person,
+                    hint=why.hint,
+                    browsed=True,
                 )
             extra: Dict[str, Any] = {}
             if getattr(self.solver, "cancellable", False):
                 extra["signal"] = signal
-            with holding(self._lock, signal):
-                result = self.solver.solve(
-                    url,
-                    proxy=proxy,
-                    profile_dir=profile_dir_for(self._profile_root, identity.exit_id),
-                    timeout=(
-                        self._interactive_solve_timeout if interactive else self._solve_timeout
-                    ),
-                    **extra,
+            budget = self._interactive_solve_timeout if interactive else self._solve_timeout
+            try:
+                with holding(self._lock, signal):
+                    result = self.solver.solve(
+                        url,
+                        proxy=proxy,
+                        profile_dir=profile_dir_for(self._profile_root, identity.exit_id),
+                        timeout=budget,
+                        **extra,
+                    )
+            except SolveError as error:
+                turn.broke(
+                    identity.exit_id,
+                    interactive=interactive,
+                    why=Unearned(str(error), fault=_kind(error)),
                 )
+                raise _at(url, error)
             if not result.cleared:
-                said = f"{self.solver.name} finished without a clearance cookie"
                 if result.refusal is not None:
                     # What it was shown instead. "Without a clearance cookie" was all that a site
                     # which wanted fewer requests came to, and a solver was looked at for it.
-                    said = f"{self.solver.name} was not given the page: {result.refusal.detail}"
-                elif interactive and result.wants_person:
-                    said += f": nobody passed the check of {result.wants_person} in its window"
-                elif result.pending and not interactive:
-                    # Found live: "without a clearance cookie" was all that nine hosts in a row
-                    # said, and each was showing a box to tick. More time changes nothing there.
-                    said = (
-                        f"{self.solver.name} was still at the check when its "
-                        f"{self._solve_timeout:.0f}s ran out"
+                    said = f"the browser was not given the page: {result.refusal.detail}"
+                    hint = ""
+                else:
+                    said, hint = unpassed(
+                        seconds=budget,
+                        pending=result.pending,
+                        wants_person=result.wants_person,
+                        attended=interactive,
+                        ticks=bool(getattr(self.solver, "tick", False)),
                     )
-                    if result.wants_person:
-                        # Neither time nor a tick is what this one waits for, so neither is
-                        # advised.
-                        said = (
-                            f"{self.solver.name} was shown the check of {result.wants_person}, "
-                            "which asks for something only a person can do, such as picking a "
-                            "picture. Let the solver open a window for a person, or ask from "
-                            "another address"
-                        )
-                    elif getattr(self.solver, "tick", False):
-                        said += (
-                            ", and ticking its box did not open it. A window for a person "
-                            "may, or another address"
-                        )
-                    else:
-                        said += (
-                            ". It may be waiting for a click, which a hidden browser gives "
-                            "only when told to (`tick`). Otherwise let the solver open a "
-                            "window for a person, or ask from another address"
-                        )
-                why = Unearned(said, result.refusal, result.wants_person)
+                why = Unearned(said, result.refusal, result.wants_person, hint)
                 turn.failed(identity.exit_id, interactive=interactive, why=why)
                 raise nothing_earned(
                     self.name,
@@ -232,13 +232,17 @@ class ClearanceTier(Tier):
                     url,
                     refusal=result.refusal,
                     wants_person=result.wants_person,
+                    hint=hint,
+                    browsed=True,
                 )
+            turn.worked()
             clearance = result.as_clearance(origin, identity)
             if clearance.expired:
                 raise TierUnavailable(
                     self.name,
                     f"{self.solver.name} returned a clearance that had already expired",
                     url,
+                    browsed=True,
                 )
             pinned = identity.pin(result.user_agent)
             self._solves.keep(origin, clearance)
@@ -282,8 +286,28 @@ class ClearanceTier(Tier):
         if address is None:
             raise TierUnavailable(
                 self.name,
-                "no address a browser can leave by: this exit needs a credential and a "
-                "browser cannot send one",
+                NO_BROWSER_ADDRESS,
                 url,
             )
         return address
+
+
+NO_BROWSER_ADDRESS = (
+    "no browser can use this proxy: it needs a login, and a browser cannot send one"
+)
+
+
+def _kind(error: SolveError) -> Type[SolveError]:
+    """The kind of *error* that a request which waited for the browser is told.
+
+    One of the library's own, since a solver may have an error that takes other arguments.
+    """
+    return next(
+        kind for kind in (SolverUnavailable, PageNotLoaded, SolveError) if isinstance(error, kind)
+    )
+
+
+def _at(url: str, error: SolveError) -> SolveError:
+    """*error* with the page it happened to."""
+    error.url = error.url or url
+    return error

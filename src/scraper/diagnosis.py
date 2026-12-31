@@ -799,7 +799,7 @@ def _cf_code(body: str) -> Optional[int]:
 
     Not filtered to the codes that map to a layer: a code this module has no opinion
     on is still worth knowing, because "Cloudflare error 1024" in a message beats
-    "forbidden by the origin" for anyone who has to act on it.
+    "the site refused the request" for anyone who has to act on it.
     """
     match = _ERROR_CODE.search(body)
     return int(match.group(1)) if match else None
@@ -890,7 +890,9 @@ def diagnose(
     )
     turnstile = _has(peek, _TURNSTILE_MARKERS)
     code = _cf_code(peek)
-    who = "" if vendor is None else f"{vendor.name} "
+    # Words that a person may read, so they say what was seen and name no layer or tier.
+    check = "a check" if vendor is None else f"the check of {vendor.name}"
+    instead = f"the site showed {check} in place of the page (HTTP {status})"
     by_address = vendor is not None and vendor.by_address
     person = _person_check(peek, status) if challenged else ""
 
@@ -921,7 +923,9 @@ def diagnose(
     # A 401 is a login unless StackProtect wrote the page. Not `challenged`, which also counts
     # a captcha widget on a refusal, and a login form can carry one of those.
     if (status == 401 and not stackprotect) or _has(peek, _ACCESS_MARKERS):
-        return Diagnosis(Action.REFUSE, Layer.ACCESS, f"authentication required (HTTP {status})")
+        return Diagnosis(
+            Action.REFUSE, Layer.ACCESS, f"the site asks for a sign-in (HTTP {status})"
+        )
 
     # Ahead of the status, because these stubs also arrive as 429 or 403: read by status, a
     # redirect is backed off from until the attempts run out. Checked against the unlowered
@@ -943,7 +947,7 @@ def diagnose(
             return Diagnosis(
                 Action.SOLVE,
                 Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
-                f"{who}challenge served with a success status",
+                instead,
                 by_address=by_address,
                 wants_person=person,
             )
@@ -954,7 +958,7 @@ def diagnose(
             return Diagnosis(
                 Action.ESCALATE,
                 vendor.layer,
-                f"{vendor.name} refused the request with a success status",
+                f"{vendor.name} refused the request (HTTP {status})",
             )
         gate = script_gate(body or "") if status == 200 and _is_html(head) else ""
         if gate:
@@ -1007,14 +1011,21 @@ def diagnose(
     own_check = vendor is not None and bool(_has(peek, vendor.challenge))
     if status == 503 and not own_check:
         if challenged:
-            return Diagnosis(Action.SOLVE, Layer.UNDER_ATTACK, "every visitor is being challenged")
-        return Diagnosis(Action.RETRY, None, "origin unavailable", retry_after=_retry_after(head))
+            return Diagnosis(
+                Action.SOLVE, Layer.UNDER_ATTACK, "the site shows a check to every visitor"
+            )
+        return Diagnosis(
+            Action.RETRY,
+            None,
+            f"the site's server is not available (HTTP {status})",
+            retry_after=_retry_after(head),
+        )
 
     if challenged and status in (401, 403, 503):
         return Diagnosis(
             Action.SOLVE,
             Layer.TURNSTILE if turnstile else Layer.MANAGED_CHALLENGE,
-            f"{who}challenge served with {status}",
+            instead,
             by_address=by_address,
             wants_person=person,
         )
@@ -1072,17 +1083,21 @@ def diagnose(
             # diagnosis names the strictest emit-only one. Recurrence after the
             # emit remedy is what promotes it to the composite model, and that
             # decision needs history, so it belongs to the planner.
-            return Diagnosis(Action.ESCALATE, Layer.SUPER_BOT_FIGHT, "scored as automated")
+            return Diagnosis(
+                Action.ESCALATE,
+                Layer.SUPER_BOT_FIGHT,
+                f"the site took the request for an automated one (HTTP {status})",
+            )
         if code is not None:
             detail = f"Cloudflare error {code}"
         elif vendor is not None:
             detail = f"{vendor.name} refused the request"
         else:
-            detail = "forbidden by the origin"
+            detail = f"the site refused the request (HTTP {status})"
         return Diagnosis(Action.ESCALATE, Layer.WORKERS, detail)
 
     if status in (408, 502, 504, 520, 521, 522, 523, 524, 525, 526, 530):
-        return Diagnosis(Action.RETRY, None, f"upstream error (HTTP {status})")
+        return Diagnosis(Action.RETRY, None, f"the site's server did not answer (HTTP {status})")
 
     if status in _VENDOR_REFUSALS and vendor is not None and vendor.layer is not None:
         # These products do not all refuse with 403. Akamai answers a failed sensor
@@ -1110,7 +1125,6 @@ def detoured(
     around: Layer,
     *,
     status: int = 0,
-    tier: str = "",
     challenged: bool = True,
     asked: bool = True,
 ) -> Diagnosis:
@@ -1148,14 +1162,14 @@ def detoured(
     ):
         return diagnosis
     said = diagnosis.detail or f"HTTP {status}"
-    who = tier or "the client"
+    # What such a tier does, whatever it is called. Its name means nothing to a reader.
     if not asked:
-        told = f"{who} was not asked ({said})"
+        told = f"asking under the name of the app was not tried ({said})"
     elif challenged:
-        told = f"{who} was not served either ({said})"
+        told = f"asking under the name of the app did not help either ({said})"
     else:
         # Nothing else has been asked yet, so there is no "either" to speak of.
-        told = f"{who} is no longer served ({said})"
+        told = f"the site no longer answers to the name of the app ({said})"
     return Diagnosis(Action.ESCALATE, around, told)
 
 
@@ -1344,7 +1358,8 @@ def diagnose_transport(error: BaseException, *, through_proxy: bool) -> Diagnosi
     verdict that the *site* refuses us. That outlives the typo that caused it.
     """
     name = type(error).__name__
-    cause = _curl_said(error)
+    # A browser that got no page has its own word for the cause, as curl does.
+    cause = _curl_said(error) or str(getattr(error, "net_error", "") or "")
     said = f"{name}: {cause}" if cause else name
     if name == "TooManyRedirects":
         # The site answered every time, so this is neither a dead connection nor an exit's
@@ -1356,14 +1371,14 @@ def diagnose_transport(error: BaseException, *, through_proxy: bool) -> Diagnosi
         if fault:
             return Diagnosis(Action.REFUSE, None, fault)
         # No layer: the site never answered, so there is nothing to attribute to it.
-        return Diagnosis(Action.ROTATE, None, f"exit unusable ({said})")
+        return Diagnosis(Action.ROTATE, None, f"the connection through the proxy failed ({said})")
     settled = _settled_fault(error)
     if settled:
         # The same on every attempt from here, as a second request found each time.
         # Through a proxy it is left to the exit: one that reads the traffic of its
         # users fails the same way, and another exit is the remedy for that.
         return Diagnosis(Action.REFUSE, None, f"{settled} ({said})")
-    return Diagnosis(Action.RETRY, None, f"transport failure ({said})")
+    return Diagnosis(Action.RETRY, None, f"the connection to the site failed ({said})")
 
 
 _CURL_SAID = re.compile(r"curl: \(\d+\) (.+)", re.DOTALL)
@@ -1375,8 +1390,8 @@ _MAX_CAUSE = 160
 def _curl_said(error: BaseException) -> str:
     """curl's own words for *error*, or ``""`` where another client raised it.
 
-    Found live: a server that reset every HTTP/2 stream was reported as "transport
-    failure (HTTPError)", which is the name of half the failures there are. Only
+    Found live: a server that reset every HTTP/2 stream was reported as a failure of
+    the name ``HTTPError``, which is the name of half the failures there are. Only
     curl's, because its sentence is short and about the connection. The other client
     answers with the address and the objects it was using.
     """

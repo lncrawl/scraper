@@ -31,6 +31,7 @@ from scraper.browser import (
     PageCall,
     RenderedPage,
     RenderError,
+    SolverUnavailable,
     chrome_proxy,
     clearance_deadline,
     cookie_hosts,
@@ -731,6 +732,26 @@ class TestLaunch:
                 "https://site.test/", profile_dir=tmp_path
             )
 
+    @pytest.mark.parametrize("exited", [None, 21], ids=["silent", "exited"])
+    def test_a_browser_that_does_not_start_is_told_from_one_that_broke(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, exited: Optional[int]
+    ):
+        # The next request would find the same, and one that broke off may do better.
+        monkeypatch.setattr("scraper.cdp._START_WAIT", 0.1)
+        install_cdp(monkeypatch, lambda _: None, exited=exited)
+        with pytest.raises(SolverUnavailable):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
+                "https://site.test/", profile_dir=tmp_path
+            )
+
+    def test_an_executable_that_is_not_there_is_an_error_of_the_solver(self, tmp_path: Path):
+        """Found live: it went out as `FileNotFoundError`, which no caller waits for."""
+        gone = tmp_path / "chrome"
+        with pytest.raises(SolverUnavailable, match="could not be started") as caught:
+            CdpSolver(executable=str(gone), settle=0.0).solve("https://site.test/")
+        # Windows says that a file was not found, and not which.
+        assert isinstance(caught.value.__cause__, OSError) and str(gone) in str(caught.value)
+
     def test_a_temporary_profile_is_removed_and_a_given_one_is_kept(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -789,6 +810,27 @@ class TestLaunch:
                 "https://site.test/", profile_dir=tmp_path
             )
         assert captured["processes"][0].returncode == 0, "a leaked browser holds the profile"
+
+    @pytest.mark.parametrize("alive", [True, False])
+    def test_a_site_that_never_answers_is_told_from_a_browser_that_does_not(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, alive: bool
+    ):
+        """Found live: "Page.navigate did not answer within 5s", as if the browser had broken."""
+        monkeypatch.setattr("scraper.cdp._STILL_THERE", 0.1)
+        page, asked = scripted([CLEARED_PAGE]), []
+
+        def handler(message: Dict[str, Any]) -> Any:
+            asked.append(message["method"])
+            if message["method"] == "Page.navigate" or ("Page.navigate" in asked and not alive):
+                return None
+            return page(message)
+
+        install_cdp(monkeypatch, handler)
+        with pytest.raises(ProtocolError) as caught:
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).render(
+                "https://site.test/", profile_dir=tmp_path, timeout=0.2
+            )
+        assert isinstance(caught.value, PageNotLoaded) is alive
 
     def test_a_page_that_never_arrived_is_told_from_a_broken_browser(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1979,7 +2021,7 @@ class TestTheDependency:
 
     def test_no_executable_anywhere_says_what_to_pass(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr("scraper.cdp.pick_chromium", lambda: None)
-        with pytest.raises(Exception, match="executable="):
+        with pytest.raises(Exception, match="was found on this machine"):
             CdpSolver().solve("https://site.test/")
 
 

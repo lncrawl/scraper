@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 import pytest
 
 from scraper.bidi import BidiSolver, FirefoxBackend, firefox_prefs
-from scraper.browser import RenderedPage, RenderError
+from scraper.browser import RenderedPage, RenderError, SolverUnavailable
 from scraper.diagnosis import Action, diagnose
 from scraper.exceptions import Aborted, TierUnavailable
 from scraper.layers import Layer
@@ -482,6 +482,11 @@ class TestDrivingFirefox:
                 "https://site.test/", profile_dir=tmp_path
             )
 
+    def test_an_executable_that_is_not_there_is_an_error_of_the_solver(self, tmp_path: Path):
+        with pytest.raises(SolverUnavailable, match="could not be started") as caught:
+            BidiSolver(executable=str(tmp_path / "firefox"), settle=0.0).solve("https://site.test/")
+        assert isinstance(caught.value.__cause__, OSError)
+
     def test_the_browser_is_stopped_even_when_the_solve_raises(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ):
@@ -691,7 +696,7 @@ class TestWhatItDeclares:
 
     def test_no_executable_anywhere_says_what_to_pass(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr("scraper.bidi.pick_firefox", lambda: None)
-        with pytest.raises(Exception, match="executable="):
+        with pytest.raises(Exception, match="no Firefox was found"):
             BidiSolver().solve("https://site.test/")
 
 

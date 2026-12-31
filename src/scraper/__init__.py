@@ -59,7 +59,9 @@ from .browser import (
     PageCall,
     RenderedPage,
     RenderError,
+    SolveError,
     SolveResult,
+    SolverUnavailable,
     set_browser_slots,
 )
 from .browsers import (
@@ -88,11 +90,13 @@ from .exceptions import (
 from .exits import ExitKind, ExitPool, ExitSpec, ExitStatus, TorPoolSpec
 from .failure import (
     FAILURE_KINDS,
+    Remedy,
     blocking_layer,
     failure_kind,
     headline,
     is_permanent,
     reads,
+    remedies,
     status_code,
     status_note,
     summarise,
@@ -135,11 +139,13 @@ __all__ = [
     "edge",
     # describing a failure in words
     "FAILURE_KINDS",
+    "Remedy",
     "blocking_layer",
     "failure_kind",
     "headline",
     "is_permanent",
     "reads",
+    "remedies",
     "status_code",
     "status_note",
     "summarise",
@@ -206,6 +212,8 @@ __all__ = [
     "ResponseCheck",
     "ResponseTooLarge",
     "ScraperError",
+    "SolveError",
+    "SolverUnavailable",
     "TierUnavailable",
     "default_data_dir",
     "set_browser_slots",

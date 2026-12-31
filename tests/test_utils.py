@@ -165,14 +165,22 @@ def test_a_block_with_nothing_to_attribute_says_so():
     error = Blocked(None, "the proxy rejected the credential", "https://example.com/x")
     assert error.layer is None
     assert error.layer_info is None
-    assert "no detection layer" in str(error)
-    assert "L15" not in str(error)
+    assert str(error) == "https://example.com/x: the proxy rejected the credential"
+
+
+def test_a_block_says_what_happened_before_what_it_is_called():
+    error = Blocked(
+        Layer.TURNSTILE, "a check", "https://example.com/x", hint="Do this", trail="one | two"
+    )
+    assert str(error) == "https://example.com/x: a check (L10 Turnstile check). Do this [one | two]"
+    # The parts a person has no use for are not in the part that is for them.
+    assert error.detail == "a check"
 
 
 def test_an_impassable_failure_always_carries_the_legitimate_route():
     # The only actionable half of the message. A diagnosis that supplied its own
     # detail must not suppress it.
-    error = Impassable(Layer.ACCESS, "authentication required (HTTP 401)")
+    error = Impassable(Layer.ACCESS, "the site asks for a sign-in (HTTP 401)")
     assert "account" in str(error)
     assert "401" in str(error)
 

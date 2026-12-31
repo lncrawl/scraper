@@ -104,6 +104,7 @@ from typing import (
 from .diagnosis import Action, Diagnosis, diagnose, is_interstitial, is_still_challenged
 from .exceptions import ScraperError, TierUnavailable
 from .identity import Clearance, Identity
+from .layers import Layer
 from .transport import same_site
 from .utils.signals import AbortSignal, acquire
 
@@ -862,6 +863,7 @@ class Showing(NamedTuple):
         wants_person: See :attr:`~scraper.Diagnosis.wants_person`.
         refusal: See :class:`SolveResult`.
         status: The HTTP status it came with, ``0`` when unknown.
+        layer: With *check*, the layer that asks.
     """
 
     up: bool = True
@@ -869,6 +871,11 @@ class Showing(NamedTuple):
     wants_person: str = ""
     refusal: Optional[Diagnosis] = None
     status: int = 0
+    layer: Optional[Layer] = None
+
+    def still_up(self) -> "StillUp":
+        """What a render came to that ended here, on the check itself."""
+        return StillUp(self.wants_person, self.layer or Layer.MANAGED_CHALLENGE, self.refusal)
 
     def error(self, url: str, timeout: float, wait_for: Optional[str], held: str) -> "RenderError":
         """The error of a render that ended here, on a page that is not the check itself."""
@@ -879,6 +886,7 @@ class Showing(NamedTuple):
             f"{url} did not render after {timeout:.0f}s: {missing}{held}",
             pending=not wait_for,
             refusal=self.refusal,
+            status=self.status,
         )
 
 
@@ -901,6 +909,7 @@ def showing(browser: _OpenPage, url: str, page: str) -> Showing:
         wants_person=seen.wants_person,
         refusal=seen if status and seen.refused else None,
         status=status,
+        layer=seen.layer if check else None,
     )
 
 
@@ -913,6 +922,51 @@ def worth_a_window(refusal: Optional[Diagnosis]) -> bool:
     whoever is sent to it finds nothing to answer. It used to open for a plain ``429`` too.
     """
     return refusal is None or refusal.action is Action.ESCALATE or bool(refusal.wants_person)
+
+
+def unpassed(
+    *,
+    seconds: float,
+    pending: bool = True,
+    wants_person: str = "",
+    attended: bool = False,
+    ticks: bool = False,
+) -> Tuple[str, str]:
+    """What became of a check that a browser did not get past, and what to change about it.
+
+    One place for a solve and for a render, since it is the same check either way.
+
+    Args:
+        pending: See :class:`SolveResult`.
+        wants_person: See :class:`SolveResult`.
+        attended: A person could have answered it in a window.
+        ticks: The browser was told to press the box of a check.
+    """
+    if attended:
+        of = f" of {wants_person}" if wants_person else ""
+        return f"the check{of} was not passed in the browser window", ""
+    if wants_person:
+        # Neither time nor a tick is what this one waits for, so neither is advised.
+        return (
+            f"the check of {wants_person} asks for something only a person can do, such as "
+            "picking a picture",
+            "Let the solver open a window for a person, or ask from another address",
+        )
+    if not pending:
+        return "the check went away, and the browser was given no pass", ""
+    # Found live: "without a clearance cookie" was all that nine hosts in a row said, and each
+    # was showing a box to tick. More time changes nothing there.
+    said = f"the browser was still at the check when its {seconds:.0f}s ran out"
+    if ticks:
+        return (
+            f"{said}, and ticking its box did not open it",
+            "A window for a person may, or another address",
+        )
+    return (
+        said,
+        "It may be waiting for a click, which a hidden browser gives only when told to (`tick`). "
+        "Otherwise let the solver open a window for a person, or ask from another address",
+    )
 
 
 class PageCall(NamedTuple):
@@ -1087,7 +1141,22 @@ class RenderedPage(str):
 
 
 class SolveError(ScraperError):
-    """A browser ran but did not come back with a clearance."""
+    """A browser broke off before it could say how a check ended.
+
+    Its own fault or this machine's, and not the site's answer. A browser that did come to an
+    end without a pass is a :class:`SolveResult` that says so.
+    """
+
+    url = ""
+    """The page the browser was wanted for, where that is known."""
+
+
+class SolverUnavailable(SolveError):
+    """No browser could be used at all, so the site has not been asked by one.
+
+    None is installed, the one that is does not start, or the service that has one does not
+    answer or has none free. The next page fails the same way until somebody looks at it.
+    """
 
 
 class RenderError(ScraperError):
@@ -1100,7 +1169,13 @@ class RenderError(ScraperError):
         refusal: What the site showed in place of the page. :meth:`Scraper.render` raises that
             as :class:`~scraper.Blocked`, as any other retrieval does, so this is for a caller
             that asks a solver itself.
+        status: The HTTP status that the page came with, ``0`` when unknown. A ``404`` says that
+            there is no such page, where the message alone reads as a selector that is wrong.
+        layer: With *pending*, the layer whose check it was.
     """
+
+    url = ""
+    """The page that was asked for, where that is known."""
 
     def __init__(
         self,
@@ -1109,23 +1184,49 @@ class RenderError(ScraperError):
         wants_person: str = "",
         pending: bool = False,
         refusal: Optional[Diagnosis] = None,
+        status: int = 0,
+        layer: Optional[Layer] = None,
     ) -> None:
         super().__init__(message)
         self.wants_person = wants_person
         self.pending = pending
         self.refusal = refusal
+        self.status = status
+        self.layer = layer if layer is not None or refusal is None else refusal.layer
+
+    @property
+    def met(self) -> Optional[Diagnosis]:
+        """What the site put in the way of the page, or ``None`` if it was the page that came."""
+        if self.refusal is not None:
+            return self.refusal
+        if not self.pending or self.layer is None:
+            return None
+        return Diagnosis(
+            Action.SOLVE,
+            self.layer,
+            "the site showed a check in place of the page",
+            wants_person=self.wants_person,
+        )
 
 
 class StillUp(NamedTuple):
     """What a render came to when the check was on the page to the end."""
 
     wants_person: str = ""
+    layer: Layer = Layer.MANAGED_CHALLENGE
+    refusal: Optional[Diagnosis] = None
 
     def error(self, url: str, timeout: float) -> RenderError:
         said = f"{url} did not render after {timeout:.0f}s: it was still a challenge"
         if self.wants_person:
             said += f", the check of {self.wants_person}, which only a person can answer"
-        return RenderError(said, wants_person=self.wants_person, pending=True)
+        return RenderError(
+            said,
+            wants_person=self.wants_person,
+            pending=True,
+            refusal=self.refusal,
+            layer=self.layer,
+        )
 
 
 def set_browser_slots(count: int, engine: str = "") -> None:

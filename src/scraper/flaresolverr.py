@@ -22,8 +22,8 @@ drives a Chromium.
 **A page that was reached is not a pass.** FlareSolverr answers ``ok`` for any page that is not
 Cloudflare's check, a refusal of another product included. So ``ok`` alone is not counted:
 the names of the cookies decide, as with any solver that cannot say more. A service built on
-this library says more, in ``solution.passed``, ``pending``, ``wantsPerson`` and ``refusal``, and
-then that is taken.
+this library says more, in ``solution.passed``, ``pending``, ``wantsPerson``, ``refusal``,
+``pageStatus`` and ``unavailable``, and then that is taken.
 
 Nothing is kept between calls. FlareSolverr's sessions hold a browser open at the service, and
 a pass that outlives the call is already kept here, by the clearance tier.
@@ -47,6 +47,7 @@ from .browser import (
     RenderError,
     SolveError,
     SolveResult,
+    SolverUnavailable,
     StillUp,
     cookie_hosts,
     site_cookies,
@@ -237,7 +238,7 @@ class FlareSolverrSolver(BrowserSolver):
         timeout: float = 60.0,
     ) -> SolveResult:
         asked: Dict[str, Any] = {"returnOnlyCookies": True}
-        reply = self._ask(url, proxy, timeout, asked, SolveError)
+        reply = self._ask(url, proxy, timeout, asked)
         if reply.get("status") != "ok":
             if still_up(reply):
                 return SolveResult(
@@ -278,13 +279,18 @@ class FlareSolverrSolver(BrowserSolver):
         # `waitFor` is not FlareSolverr's. A service that knows it waits for the selector, and
         # any other answers with the page as it was when the check had gone.
         asked: Dict[str, Any] = {"waitFor": wait_for} if wait_for else {}
-        reply = self._ask(url, proxy, timeout, asked, RenderError)
+        reply = self._ask(url, proxy, timeout, asked)
         if reply.get("status") != "ok":
             pending, refusal = still_up(reply), read_refusal(reply)
             if pending and refusal is None:
                 raise StillUp(person_asked(reply)).error(url, timeout)
             # Both at once is "too many requests" with a box to tick on the page.
-            raise RenderError(self._said(reply), pending=pending, refusal=refusal)
+            raise RenderError(
+                self._said(reply),
+                pending=pending,
+                refusal=refusal,
+                status=_status(reply, "pageStatus"),
+            )
 
         solution = reply.get("solution")
         solution = solution if isinstance(solution, dict) else {}
@@ -294,19 +300,21 @@ class FlareSolverrSolver(BrowserSolver):
         if wait_for and solution.get("waitFor") != wait_for and not _has(html, wait_for):
             # Looked for here, since the service did not say that it had. Handing back the
             # shell would give the caller a page that parses to nothing and reports no error.
-            raise RenderError(f"{url} did not render: {wait_for} never appeared")
+            raise RenderError(
+                f"{url} did not render: {wait_for} never appeared",
+                status=_status(solution, "status"),
+            )
         landed = str(solution.get("url") or "")
         cookies, expires_at = site_cookies(
             read_cookies(solution.get("cookies")), cookie_hosts(url, landed)
         )
-        status = solution.get("status")
         return RenderedPage(
             html,
             landed,
             cookies=cookies,
             user_agent=str(solution.get("userAgent") or ""),
             expires_at=expires_at,
-            status=status if isinstance(status, int) else 0,
+            status=_status(solution, "status"),
         )
 
     # --------------------------------------------------------------------- #
@@ -317,9 +325,13 @@ class FlareSolverrSolver(BrowserSolver):
         proxy: Optional[str],
         timeout: float,
         more: Dict[str, Any],
-        failure: type,
     ) -> Dict[str, Any]:
-        """Send one ``request.get`` and return what the service answered, failed or not."""
+        """Send one ``request.get`` and return what the service answered, failed or not.
+
+        Raises:
+            SolverUnavailable: There is no service there, or it says that it has no browser to
+                send. Nothing is known of the site then.
+        """
         payload: Dict[str, Any] = {
             "cmd": "request.get",
             "url": url,
@@ -338,7 +350,7 @@ class FlareSolverrSolver(BrowserSolver):
                     timeout=(_CONNECT, timeout + _GRACE),
                 )
         except requests.RequestException as error:
-            raise failure(
+            raise SolverUnavailable(
                 f"the solving service at {self._where()} did not answer ({type(error).__name__})"
             ) from error
         try:
@@ -346,14 +358,17 @@ class FlareSolverrSolver(BrowserSolver):
         except ValueError:
             said = None
         if not isinstance(said, dict):
-            raise failure(
+            raise SolverUnavailable(
                 f"the solving service at {self._where()} answered HTTP {reply.status_code} "
                 "with something that is not its interface"
             )
+        if said.get("status") != "ok" and said.get("unavailable") is True:
+            raise SolverUnavailable(self._said(said))
         return said
 
     def _said(self, reply: Dict[str, Any]) -> str:
         message = " ".join(str(reply.get("message") or reply.get("error") or "").split())
+        message = message.removeprefix("Error: ")
         # Its own words, which name the page it was on. Bounded: it is somebody else's text.
         return f"the solving service at {self._where()} failed: {message[:300] or 'no reason'}"
 
@@ -372,6 +387,12 @@ class FlareSolverrSolver(BrowserSolver):
         # carry the question, and the address of every page asked for, somewhere else.
         session.trust_env = False
         return session
+
+
+def _status(said: Dict[str, Any], name: str) -> int:
+    """The HTTP status under *name*, ``0`` where the service does not say."""
+    status = said.get(name)
+    return status if type(status) is int and 100 <= status < 600 else 0
 
 
 def _has(html: str, selector: str) -> bool:

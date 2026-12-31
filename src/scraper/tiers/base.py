@@ -52,6 +52,10 @@ class Call:
         clearance: Only ever set when it is valid for *identity*. A tier does not
             re-check the binding; the caller has, and passing a mismatched pair
             here would send a cookie that cannot work.
+        asked_at: When the caller asked for the page, on the monotonic clock. A browser that
+            failed after that has failed for this call too, though it may have waited in line
+            for the site and not for the browser. ``None`` where a browser was sent for it
+            already, which leaves the moment that this call reaches the tier.
     """
 
     method: str
@@ -64,6 +68,7 @@ class Call:
     timeout: Any = None
     options: Dict[str, Any] = field(default_factory=dict)
     signal: Optional[AbortSignal] = None
+    asked_at: Optional[float] = None
 
     @property
     def through_proxy(self) -> bool:

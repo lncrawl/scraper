@@ -58,6 +58,7 @@ from .browser import (
     Showing,
     SolveError,
     SolveResult,
+    SolverUnavailable,
     StillUp,
     browser_slot,
     calls_of,
@@ -75,7 +76,7 @@ from .browser import (
 )
 from .browsers import pick_firefox
 from .utils.signals import AbortSignal, holding, pause
-from .wire import ProtocolError, WsClient
+from .wire import NotStarted, ProtocolError, WsClient, cannot_start
 
 logger = logging.getLogger(__name__)
 
@@ -169,12 +170,15 @@ class FirefoxBackend:
         except OSError:
             pass
 
-        self._proc = subprocess.Popen(
-            argv,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-        )
+        try:
+            self._proc = subprocess.Popen(
+                argv,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            raise NotStarted(cannot_start(executable, exc)) from exc
         try:
             self._client = WsClient(self._await_endpoint(port_file))
         except BaseException:
@@ -191,9 +195,7 @@ class FirefoxBackend:
         deadline = time.monotonic() + _PORT_WAIT
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
-                raise ProtocolError(
-                    f"the browser exited immediately (status {self._proc.returncode})"
-                )
+                raise NotStarted(f"the browser exited immediately (status {self._proc.returncode})")
             try:
                 published = json.loads(port_file.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -202,7 +204,7 @@ class FirefoxBackend:
                 host = published.get("ws_host") or "127.0.0.1"
                 return f"ws://{host}:{published['ws_port']}/session"
             time.sleep(0.05)
-        raise ProtocolError(f"the browser did not report a BiDi port within {_PORT_WAIT:.0f}s")
+        raise NotStarted(f"the browser did not report a BiDi port within {_PORT_WAIT:.0f}s")
 
     def bring_to_front(self) -> None:
         """Ask the browser to raise its own window.
@@ -586,7 +588,7 @@ class BidiSolver(BrowserSolver):
             held = what_it_held(browser) if wait_for and not shown.check else ""
 
         if shown.check:
-            return StillUp(shown.wants_person)
+            return shown.still_up()
         raise shown.error(url, timeout, wait_for, held)
 
     def _announce(self, browser: FirefoxBackend, url: str, timeout: float) -> None:
@@ -635,7 +637,7 @@ class BidiSolver(BrowserSolver):
         if found:
             self._executable = found
             return found
-        raise SolveError("no Firefox is installed; pass executable= to BidiSolver")
+        raise SolverUnavailable("no Firefox was found on this machine")
 
 
 class _Session:

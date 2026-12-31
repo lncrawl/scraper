@@ -8,15 +8,16 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
-from scraper import Scraper, SharedState
-from scraper.browser import CallableSolver, SolveResult
+from scraper import PacingPolicy, Scraper, ScraperConfig, SharedState
+from scraper.browser import CallableSolver, SolveError, SolveResult, SolverUnavailable
 from scraper.diagnosis import Action, Diagnosis
-from scraper.exceptions import TierUnavailable
+from scraper.exceptions import Exhausted, TierUnavailable
 from scraper.identity import Clearance, Identity
 from scraper.layers import Layer
 from scraper.solves import MAX_HELD, Solves
 from scraper.tiers import DirectTier
 from scraper.tiers.clearance import ClearanceTier
+from scraper.wire import PageNotLoaded, ProtocolError
 
 from .conftest import CHALLENGE_BODY, FakeTransport, make_response
 
@@ -202,4 +203,99 @@ def test_those_that_waited_fail_for_the_same_reason():
     error = two_in_turn(Limited(), second)[0]
     assert isinstance(error, TierUnavailable) and second.urls == []
     assert error.refusal is met
-    assert "slow was not given the page: rate limited" in error.detail
+    assert error.detail == "the browser was not given the page: rate limited"
+
+
+class TestABrowserThatBreaks:
+    """Five requests that waited at one check started five browsers, one after the other."""
+
+    @staticmethod
+    def five(error: SolveError, solves: Optional[Solves] = None) -> Tuple[int, List[Any]]:
+        """How many browsers five requests start that arrive together, and what they are told."""
+        solves = solves or Solves()
+        plain = DirectTier(FakeTransport([make_response()]))
+        started: List[str] = []
+        ready, out = threading.Barrier(5), []
+
+        def solve(url: str, **_: Any) -> SolveResult:
+            started.append(url)
+            time.sleep(0.05)
+            raise error
+
+        def ask() -> None:
+            ready.wait(5.0)
+            try:
+                ClearanceTier(CallableSolver(solve), plain, solves=solves).solve(URL, Identity())
+            except Exception as exc:  # noqa: BLE001 - what they are told is what is tested
+                out.append(exc)
+
+        threads = [threading.Thread(target=ask) for _ in range(5)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10.0)
+        return len(started), out
+
+    def test_one_that_does_not_start_is_not_started_again(self):
+        started, out = self.five(SolverUnavailable("no browser is installed"))
+        assert started == 1
+        assert [type(error) for error in out] == [SolverUnavailable] * 5
+        assert {str(error) for error in out} == {"no browser is installed"}
+        assert {error.url for error in out} == {URL}
+
+    def test_one_that_breaks_off_is_given_a_second_try(self):
+        started, out = self.five(ProtocolError("the browser stopped answering"))
+        assert started == 2
+        assert len(out) == 5 and all(isinstance(error, SolveError) for error in out)
+        assert not any(isinstance(error, SolverUnavailable) for error in out)
+
+    def test_a_page_that_was_not_loaded_stays_that_for_those_that_waited(self):
+        # It is what sends a request to the next address.
+        _, out = self.five(PageNotLoaded("the page could not be loaded"))
+        assert [type(error) for error in out] == [PageNotLoaded] * 5
+
+    @pytest.mark.parametrize("error", [None, SolverUnavailable("none is installed")])
+    def test_one_that_was_in_line_for_the_site_is_told_too(self, error: Optional[SolveError]):
+        """Found live: of five requests two were out at once, and each of the others that came
+        to its turn after the browser had failed started the next one."""
+        started: List[str] = []
+
+        def solve(url: str, **_: Any) -> SolveResult:
+            started.append(url)
+            time.sleep(0.1)
+            if error is not None:
+                raise error
+            return SolveResult(cookies={}, user_agent=UA)
+
+        def check(method: str, url: str, kwargs: Dict[str, Any]) -> Any:
+            return make_response(403, CHALLENGE_BODY, url=url)
+
+        config = ScraperConfig(
+            transport=FakeTransport(handler=check),
+            browser=CallableSolver(solve),
+            pacing=PacingPolicy(interval=0.0, floor=0.0, warmup=False),
+            max_sessions_per_exit=1,
+            remember=False,
+        )
+        with Scraper(config=config) as scraper:
+            threads = [threading.Thread(target=self._ask, args=(scraper,)) for _ in range(5)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10.0)
+            assert len(started) == 1
+            # Asked for after it, so the site and the browser get another chance.
+            self._ask(scraper)
+            assert len(started) == 2
+
+    @staticmethod
+    def _ask(scraper: Scraper) -> None:
+        with pytest.raises((Exhausted, SolveError)):
+            scraper.get(URL)
+
+    def test_whoever_asks_later_gets_a_browser_again(self):
+        solves = Solves()
+        self.five(SolverUnavailable("the service has no browser free"), solves)
+        slow = SlowSolver()
+        slow.finish.set()
+        assert tier_of(slow, solves).solve(URL, Identity())[0].cookies

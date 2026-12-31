@@ -37,9 +37,11 @@ from .browser import (
     BrowserSolver,
     RenderedPage,
     RenderError,
+    SolveError,
     SolveResult,
     passes,
     profile_dir_for,
+    unpassed,
 )
 from .config import ScraperConfig, checked_name
 from .diagnosis import (
@@ -75,6 +77,7 @@ from .soup import PageSoup
 from .state import SharedState
 from .tiers import ArchiveTier, Call, ClearanceTier, DirectTier, ManagedTier, NamedTier, Tier
 from .tiers.base import IMAGE_ACCEPT, PAGE_ACCEPT
+from .tiers.clearance import NO_BROWSER_ADDRESS
 from .transport import (
     TRANSPORT_ERRORS,
     ImpersonateTransport,
@@ -295,6 +298,7 @@ class Scraper:
         self.pacer.learn(key, profile.interval)
 
         self._refuse_known_decoy(url, profile)
+        asked_at = time.monotonic()
 
         start = self.planner.start(
             binding=profile.binding,
@@ -331,10 +335,16 @@ class Scraper:
                 away=away,
                 as_browser=tier.claims_browser,
             )
+            if not attempt.browsed:
+                # Only so many requests are out to a site at once. One that was still in line
+                # when a browser failed there used to start the next, and a person who had
+                # closed the window was shown it again.
+                call.asked_at = asked_at
 
             response: Optional[requests.Response] = None
             solve_failed = False
             asked = True
+            attempt.hint = ""
             try:
                 response, diagnosis = self._attempt(tier, call, key, stream_to, abort)
             except Aborted:
@@ -351,6 +361,8 @@ class Scraper:
                 )
                 solve_failed = isinstance(exc, SolveRefused)
                 asked = exc.refusal is not None
+                attempt.hint = exc.hint
+                attempt.browsed = attempt.browsed or exc.browsed
             except PageNotLoaded as exc:
                 # The same evidence about an exit as a request that died in it. With no
                 # proxy there is no exit to blame, and starting the browser again on the
@@ -366,7 +378,6 @@ class Scraper:
                     diagnosis,
                     attempt.around,
                     status=response.status_code if response is not None else 0,
-                    tier=attempt.tier,
                     challenged=not attempt.remembered,
                     asked=asked,
                 )
@@ -374,6 +385,10 @@ class Scraper:
                     # The site turned away the client that memory said it serves.
                     detour_closed = True
                 diagnosis = read
+
+            if response is not None and attempt.tier == ClearanceTier.name:
+                # Sent with what a browser earned, so one was let in and this is what came of it.
+                attempt.browsed = True
 
             if diagnosis.wants_person or (asked and attempt.around is None):
                 # Kept while a tier only says that it could not serve, and while a client was
@@ -666,25 +681,7 @@ class Scraper:
             return
 
         if decision.move in (Move.ROTATE, Move.RELOCATE):
-            self.exits.rotate(key, decision.layer, blamed=lease)
-            attempt.new_address(decision.tier if decision.move is Move.RELOCATE else "")
-            with self._lock:
-                # The identity and anything bound to it belong to the old address.
-                # Dropping them here is what makes the next attempt a clean visitor
-                # rather than the previous one wearing a new address. Only the old
-                # address's: another request may have moved the origin already, and
-                # the identity held by now can carry a clearance earned on the new one.
-                held = self._identities.get(key)
-                if held is not None and held.exit_id == lease.exit_id:
-                    del self._identities[key]
-            # The cookies too. One the site set on the old address, presented from
-            # the new one, tells it the two are the same visitor.
-            self._forget_site_cookies(url)
-            if decision.move is Move.RELOCATE:
-                # The layer was found binding on the address just left. Kept, it would
-                # start every later request at the browser, on an address that may
-                # never be challenged.
-                self.memory.forget_binding(url)
+            self._change_address(decision, key, url, attempt, lease)
             return
 
         if decision.move is Move.ESCALATE:
@@ -696,32 +693,96 @@ class Scraper:
         if decision.wait:
             self._sleep(decision.wait, abort)
 
+    def _change_address(
+        self, decision: Decision, key: str, url: str, attempt: Attempt, lease: ExitLease
+    ) -> None:
+        """Leave *lease* behind, with everything that was bound to it."""
+        self.exits.rotate(key, decision.layer, blamed=lease)
+        attempt.new_address(decision.tier if decision.move is Move.RELOCATE else "")
+        with self._lock:
+            # The identity and anything bound to it belong to the old address.
+            # Dropping them here is what makes the next attempt a clean visitor
+            # rather than the previous one wearing a new address. Only the old
+            # address's: another request may have moved the origin already, and
+            # the identity held by now can carry a clearance earned on the new one.
+            held = self._identities.get(key)
+            if held is not None and held.exit_id == lease.exit_id:
+                del self._identities[key]
+        # The cookies too. One the site set on the old address, presented from
+        # the new one, tells it the two are the same visitor.
+        self._forget_site_cookies(url)
+        if decision.move is Move.RELOCATE:
+            # The layer was found binding on the address just left. Kept, it would
+            # start every later request at the browser, on an address that may
+            # never be challenged.
+            self.memory.forget_binding(url)
+
     def _stop(self, url: str, decision: Decision, attempt: Attempt) -> Blocked:
         layer = decision.layer
-        detail = f"{decision.reason} [{attempt.trail()}]"
         if layer is not None and is_impassable(layer):
             return Impassable(layer, decision.reason, url)
         # A layer of None is carried through rather than substituted. Standing in
         # layer 15 for "nothing to attribute" turned a mistyped proxy token into
         # "L15 Operator edge code", which reads as the site's Worker refusing us.
-        return Exhausted(layer, detail, url, wants_person=attempt.wants_person)
+        return Exhausted(
+            layer,
+            decision.reason,
+            url,
+            wants_person=attempt.wants_person,
+            hint=decision.hint or attempt.hint,
+            trail=attempt.trail(),
+            browsed=attempt.browsed,
+        )
 
-    def _turned_away(self, url: str, key: str, refusal: Diagnosis, said: str = "") -> Blocked:
+    def _met_in_browser(
+        self, met: Diagnosis, solver: BrowserSolver, seconds: float
+    ) -> Tuple[Diagnosis, str]:
+        """What stood in the way of a render, in the words of a solve that met the same.
+
+        Returns:
+            The diagnosis with those words, and what to change about it.
+        """
+        if met.action is not Action.SOLVE:
+            detail = f"the browser was not given the page: {met.detail}"
+            return replace(met, detail=detail), ""
+        said, hint = unpassed(
+            seconds=seconds,
+            wants_person=met.wants_person,
+            attended=bool(getattr(solver, "interactive", False)),
+            ticks=bool(getattr(solver, "tick", False)),
+        )
+        return replace(met, detail=said), hint
+
+    def _turned_away(
+        self,
+        url: str,
+        key: str,
+        met: Diagnosis,
+        decision: Decision,
+        attempt: Attempt,
+        said: str = "",
+    ) -> Blocked:
         """The error of a render that the site refused, the same as a request would have got.
 
         Args:
-            said: The solver's own words for a visit that it failed itself.
+            said: The solver's own words for a visit that it failed itself. Whoever wrote the
+                selector finds them in the trail.
         """
-        if refusal.action is Action.BACKOFF:
+        if met.action is Action.BACKOFF:
             # Whatever comes next to this site goes out slower, a page or a render.
-            widened = self.pacer.throttled(key, refusal.retry_after)
-            self.memory.record_failure(url, refusal.layer, interval=widened)
-        detail = f"the browser was not given the page: {refusal.detail}"
-        if said:
-            detail += f"; {said.replace(url, 'the page', 1)}"
-        if refusal.layer is not None and is_impassable(refusal.layer):
-            return Impassable(refusal.layer, detail, url)
-        return Exhausted(refusal.layer, detail, url, wants_person=refusal.wants_person)
+            widened = self.pacer.throttled(key, met.retry_after)
+            self.memory.record_failure(url, met.layer, interval=widened)
+        if met.layer is not None and is_impassable(met.layer):
+            return Impassable(met.layer, decision.reason, url)
+        return Exhausted(
+            met.layer,
+            decision.reason,
+            url,
+            wants_person=met.wants_person,
+            hint=decision.hint or attempt.hint,
+            trail=" | ".join(filter(None, (attempt.trail(), said))),
+            browsed=True,
+        )
 
     def _accept(
         self,
@@ -1116,7 +1177,7 @@ class Scraper:
         headers = {"accept": "application/json, text/plain, */*"}
         headers.update({k.lower(): v for k, v in (kwargs.pop("headers", None) or {}).items()})
         kwargs.setdefault("navigation", False)
-        return self.fetch("GET", url, headers=headers, **kwargs).json()
+        return self._data(self.fetch("GET", url, headers=headers, **kwargs))
 
     def post_json(self, url: str, data: Any = None, **kwargs: Any) -> Any:
         headers = {
@@ -1124,7 +1185,16 @@ class Scraper:
             "accept": "application/json, text/plain, */*",
         }
         headers.update({k.lower(): v for k, v in (kwargs.pop("headers", None) or {}).items()})
-        return self.post(url, data=data, headers=headers, **kwargs).json()
+        return self._data(self.post(url, data=data, headers=headers, **kwargs))
+
+    @staticmethod
+    def _data(response: requests.Response) -> Any:
+        """The JSON of *response*, or an error that has the response, and so the address."""
+        try:
+            return response.json()
+        except requests.exceptions.InvalidJSONError as exc:
+            exc.response = response
+            raise
 
     def make_soup(self, data: Any, encoding: Optional[str] = None) -> PageSoup:
         return PageSoup.create(data, encoding, self.parser)
@@ -1208,23 +1278,30 @@ class Scraper:
         and its text as an answer over HTTP is, except where *wait_for* is on it: what was
         asked for is there then, whatever the page came with.
 
+        Where the address may be the reason, the page is asked for from the next one, as
+        :meth:`get` does, with the same *timeout* and at most
+        :attr:`~scraper.ScraperConfig.max_rotations` times.
+
         Raises:
             TierUnavailable: No solver is configured, or the configured one cannot
                 render. Not a verdict on the site.
-            Blocked: The site turned the browser away, with too many requests, a block or a
-                login. As from :meth:`get`, with the layer. The refusal used to come back as
-                the page, or as a *wait_for* that never appeared, which reads as a selector
-                that is wrong.
+            Blocked: The site turned the browser away, with a check it did not get past, too
+                many requests, a block or a login. As from :meth:`get`, with the layer. It
+                used to come back as the page, or as a *wait_for* that never appeared, which
+                reads as a selector that is wrong.
             RenderError: The browser ran and the page never produced *wait_for*. Its
-                message says what the page held where a bundled browser can tell.
+                message says what the page held where a bundled browser can tell, and
+                ``status`` what the page came with.
+            SolveError: The browser broke off, or none could be started.
         """
         _require_web_address(url)
         solver = self.config.browser
         if solver is None:
             raise TierUnavailable(
                 "render",
-                "no browser solver is configured; set ScraperConfig.browser",
+                "the page has to be opened in a browser, and there is none to use",
                 url,
+                hint="Set ScraperConfig.browser to a browser solver",
             )
 
         abort = combine(self.signal, signal)
@@ -1234,56 +1311,78 @@ class Scraper:
         self.pacer.learn(key, profile.interval)
         self._refuse_known_decoy(url, profile)
 
-        lease = self.exits.lease(key)
-        identity = self._identity(key, lease)
-        # Not `lease.proxies`: a pool endpoint carries a credential a browser cannot
-        # send. Unlike a solve, nothing here is bound to the address afterwards — but
-        # the browser still has to be launchable, and it is the pool that knows which
-        # of its addresses one can be pointed at.
-        proxy = self.exits.browser_proxy(lease)
-        if proxy is None:
-            raise TierUnavailable(
-                "render",
-                "no address a browser can leave by: this exit needs a credential and a "
-                "browser cannot send one",
-                url,
-            )
-        if self.config.public_only:
-            # The address asked for, before a browser is started for it. Where the
-            # browser ended is checked once it is done.
-            require_public(url, resolve=not proxy)
         extra: Dict[str, Any] = {}
         if getattr(solver, "cancellable", False):
             extra["signal"] = abort
-        try:
-            with self._paced(key, abort):
-                html = solver.render(
-                    url,
-                    wait_for=wait_for,
-                    proxy=proxy,
-                    profile_dir=profile_dir_for(self.config.profile_root, identity.exit_id),
-                    timeout=timeout if timeout is not None else self.config.solve_timeout,
-                    **extra,
-                )
-        except RenderError as error:
-            if error.refusal is None:
-                raise
-            raise self._turned_away(url, key, error.refusal, str(error)) from error
-        landed = str(getattr(html, "url", "") or "")
-        if self.config.public_only and landed:
-            # The browser follows redirects and runs the page's script by itself, so a
-            # public page could send it to a machine on this network, and that machine's
-            # page came back as though the site had served it. Too late to stop the
-            # visit, but not to keep what it found. A solver that does not say where it
-            # ended is not checked here; see `BrowserSolver.render`.
-            require_public(landed, resolve=not proxy)
+        budget = timeout if timeout is not None else self.config.solve_timeout
+        attempt = Attempt(tier="render")
+        turned_away: Optional[Blocked] = None
 
-        status = html.status if isinstance(html, RenderedPage) else 0
-        if wait_for is None and status:
-            # Before the topic guard sees it, which would learn the words of the refusal.
-            seen = diagnose(status=status, body=html, url=url, landed=landed)
-            if seen.refused:
-                raise self._turned_away(url, key, seen)
+        while True:
+            lease = self.exits.lease(key)
+            identity = self._identity(key, lease)
+            # Not `lease.proxies`: a pool endpoint carries a credential a browser cannot
+            # send. Unlike a solve, nothing here is bound to the address afterwards — but
+            # the browser still has to be launchable, and it is the pool that knows which
+            # of its addresses one can be pointed at.
+            proxy = self.exits.browser_proxy(lease)
+            if proxy is None:
+                raise turned_away or TierUnavailable("render", NO_BROWSER_ADDRESS, url)
+            if self.config.public_only:
+                # The address asked for, before a browser is started for it. Where the
+                # browser ended is checked once it is done.
+                require_public(url, resolve=not proxy)
+            html, met, cause = "", None, None
+            try:
+                with self._paced(key, abort):
+                    html = solver.render(
+                        url,
+                        wait_for=wait_for,
+                        proxy=proxy,
+                        profile_dir=profile_dir_for(self.config.profile_root, identity.exit_id),
+                        timeout=budget,
+                        **extra,
+                    )
+            except PageNotLoaded as error:
+                error.url = error.url or url
+                if not proxy:
+                    raise
+                # Evidence about the exit, as where a request died in it.
+                met, cause = diagnose_transport(error, through_proxy=True), error
+            except (RenderError, SolveError) as error:
+                error.url = error.url or url
+                met, cause = getattr(error, "met", None), error
+                if met is None:
+                    raise
+            landed = str(getattr(html, "url", "") or "")
+            if self.config.public_only and landed:
+                # The browser follows redirects and runs the page's script by itself, so a
+                # public page could send it to a machine on this network, and that machine's
+                # page came back as though the site had served it. Too late to stop the
+                # visit, but not to keep what it found. A solver that does not say where it
+                # ended is not checked here; see `BrowserSolver.render`.
+                require_public(landed, resolve=not proxy)
+            status = html.status if isinstance(html, RenderedPage) else 0
+            if wait_for is None and status:
+                # Before the topic guard sees it, which would learn the words of the refusal.
+                seen = diagnose(status=status, body=html, url=url, landed=landed)
+                met = seen if seen.refused else None
+            if met is None:
+                break
+
+            if not isinstance(cause, PageNotLoaded):
+                met, attempt.hint = self._met_in_browser(met, solver, budget)
+            context = self._context(key, profile, attempt, url, lease)
+            context.solve_failed = not getattr(solver, "interactive", False)
+            decision = self.planner.elsewhere(met, context)
+            attempt.note(decision)
+            logger.debug("RENDER %s %s", url, decision)
+            said = str(cause or "").replace(url, "the page", 1)
+            turned_away = self._turned_away(url, key, met, decision, attempt, said)
+            if decision.move is Move.STOP:
+                raise turned_away from cause
+            self._change_address(decision, key, url, attempt, lease)
+            attempt.number += 1
 
         # Nothing is written to `tier` or the success counters. A page the browser
         # rendered is not evidence that the HTTP ladder works, and recording it as one
@@ -1311,7 +1410,7 @@ class Scraper:
     def get_image(self, url: str, **kwargs: Any) -> Any:
         """Download *url* and return a PIL image. Needs the ``image`` extra."""
         try:
-            from PIL import Image
+            from PIL import Image, UnidentifiedImageError
         except ImportError as exc:
             raise MissingDependency("image", "decoding an image") from exc
 
@@ -1321,7 +1420,16 @@ class Scraper:
         headers.update({k.lower(): v for k, v in (kwargs.pop("headers", None) or {}).items()})
         kwargs.setdefault("navigation", False)
         response = self.fetch("GET", url, headers=headers, **kwargs)
-        return Image.open(BytesIO(response.content))
+        try:
+            return Image.open(BytesIO(response.content))
+        except UnidentifiedImageError as exc:
+            # Pillow names the buffer in memory, which says nothing of what was served.
+            what = response.headers.get("content-type", "").partition(";")[0] or "something"
+            error = UnidentifiedImageError(
+                f"the answer is no image but {what} of {len(response.content)} bytes"
+            )
+            error.url = url  # type: ignore[attr-defined]
+            raise error from exc
 
     def links(self, source: Any, base_url: str = "", **kwargs: Any) -> List[Link]:
         """Links from *source* a person could actually click.

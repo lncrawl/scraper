@@ -1257,7 +1257,7 @@ class TestTransportFailures:
             assert "circle" in result.detail
 
         def test_a_reset_is_still_tried_again_and_says_what_curl_said(self):
-            """It was reported as "transport failure (HTTPError)" and nothing more."""
+            """It was reported as a failure named "HTTPError" and nothing more."""
 
             class HTTPError(OSError):
                 pass
@@ -1265,7 +1265,7 @@ class TestTransportFailures:
             result = diagnose_transport(HTTPError(self.RESET), through_proxy=False)
             assert result.action is Action.RETRY
             assert result.detail == (
-                "transport failure (HTTPError: HTTP/2 stream 1 reset by server "
+                "the connection to the site failed (HTTPError: HTTP/2 stream 1 reset by server "
                 "(error 0x1 PROTOCOL_ERROR))"
             )
 
@@ -1278,9 +1278,16 @@ class TestTransportFailures:
             assert "secret" not in result.detail
             assert "pool.test" in result.detail
 
+        def test_a_browser_says_what_it_met(self):
+            from scraper.wire import PageNotLoaded
+
+            error = PageNotLoaded("https://x.test/ could not be loaded", "net::ERR_TIMED_OUT")
+            result = diagnose_transport(error, through_proxy=True)
+            assert result.action is Action.ROTATE and "net::ERR_TIMED_OUT" in result.detail
+
         def test_an_error_of_another_client_keeps_only_its_name(self):
             result = diagnose_transport(OSError("dns failure"), through_proxy=False)
-            assert result.detail == "transport failure (OSError)"
+            assert result.detail == "the connection to the site failed (OSError)"
 
 
 def test_only_the_head_of_a_large_body_is_examined():
@@ -1299,7 +1306,7 @@ def test_a_diagnosis_renders_readably():
 class TestCloudflaresOwnCodes:
     """Codes the classifier used to ignore, and what each of them is really about.
 
-    An unrecognised code fell through to "forbidden by the origin" at layer 15, whose
+    An unrecognised code fell through to "the site refused the request" at layer 15, whose
     stance is *avoid* — no remedy, so the ladder exhausted itself over a zone whose DNS
     was misconfigured, and wrote a detection verdict to its profile on the way out.
     """
@@ -1332,7 +1339,7 @@ class TestCloudflaresOwnCodes:
 
     def test_an_unmapped_code_still_reaches_the_message(self):
         # "Cloudflare error 1024" is actionable for whoever reads the log;
-        # "forbidden by the origin" is not.
+        # "the site refused the request" is not.
         result = diagnose(status=403, body="<p>Error 1024</p>")
         assert result.layer is Layer.WORKERS
         assert "1024" in result.detail
@@ -1346,7 +1353,7 @@ class TestCloudflaresOwnCodes:
 class TestVendorsBesidesCloudflare:
     """The rest of the mitigation market, and what each refusal is really about.
 
-    Before this, anything that was not Cloudflare reached "forbidden by the origin" at
+    Before this, anything that was not Cloudflare reached "the site refused the request" at
     layer 15 — stance *avoid*, no remedy, terminal — and a vendor's captcha page served
     with a 200 was read as content, which is the silent half.
 
