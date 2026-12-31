@@ -605,6 +605,32 @@ def honest_user_agent(reported: str) -> str:
     return reported.replace(HEADLESS_TOKEN, "Chrome/")
 
 
+DROPPED = frozenset({"net::ERR_HTTP2_PROTOCOL_ERROR", "net::ERR_EMPTY_RESPONSE"})
+"""What Chrome calls a request that the server took and then dropped without an answer.
+
+The first over HTTP/2, the second over HTTP/1.1. The connection was made and is fine, so it is
+the request that the server did not like. ``return 444`` in nginx does this.
+"""
+
+_ON_LINUX = re.compile(r"\(X11;[^)]*\)")
+
+
+def on_windows(user_agent: str) -> str:
+    """*user_agent* with Windows in the place of Linux, or empty if it does not say Linux.
+
+    For a site that drops Chrome on Linux by its User-Agent, and for nothing else. Found live:
+    readfrom.net reset every request of Chrome in a container, and opened for the same browser
+    from the same address once this was the one thing changed. Chrome on Windows and Firefox on
+    Linux were both served, hidden or not.
+
+    Not a name to start with. The browser's ``Sec-CH-UA-Platform`` and its scripts still say
+    Linux, and a check that compares them finds a browser that contradicts itself. A site that
+    drops the honest name has nothing left to lose by that.
+    """
+    renamed, found = _ON_LINUX.subn("(Windows NT 10.0; Win64; x64)", user_agent, count=1)
+    return renamed if found else ""
+
+
 def passes(names: Iterable[str]) -> Set[str]:
     """Those of the cookies *names* that a site gives only to a visitor it has let through.
 

@@ -37,6 +37,7 @@ from scraper.browser import (
     cookie_hosts,
     honest_user_agent,
     launch_flags,
+    on_windows,
 )
 from scraper.cdp import CdpSolver, ChromeBackend
 from scraper.diagnosis import Action, diagnose
@@ -63,6 +64,8 @@ CHALLENGE = (
 
 HEADED_UA = "Mozilla/5.0 (Macintosh) Chrome/150.0.0.0 Safari/537.36"
 HEADLESS_UA = "Mozilla/5.0 (Macintosh) HeadlessChrome/150.0.0.0 Safari/537.36"
+LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/150.0.0.0 Safari/537.36"
+WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 Safari/537.36"
 
 
 class FakeSocket:
@@ -857,6 +860,114 @@ class TestLaunch:
             CdpSolver(executable="/usr/bin/chrome", settle=0.0).solve(
                 "https://site.test/", profile_dir=tmp_path
             )
+
+
+class TestASiteThatDropsChromeOnLinux:
+    """Found live: readfrom.net reset every request of the browser in a container.
+
+    With one thing changed, Windows in its User-Agent, the same browser opened the same page
+    from the same address. Chrome on Windows and Firefox on Linux were never dropped.
+    """
+
+    def install(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        user_agent: str = LINUX_UA,
+        error: str = "net::ERR_HTTP2_PROTOCOL_ERROR",
+        drops: Callable[[str], bool] = lambda name: "Windows" not in name,
+    ) -> Dict[str, Any]:
+        """A site that answers the names for which *drops* is true with *error*."""
+        page = scripted([CLEARED_PAGE], user_agent=user_agent)
+
+        def handler(message: Dict[str, Any]) -> Any:
+            if message["method"] == "Page.navigate" and drops(self.name(captured["argv"])):
+                return {"errorText": error}
+            return page(message)
+
+        captured = install_cdp(monkeypatch, handler)
+        return captured
+
+    @staticmethod
+    def name(argv: List[str]) -> str:
+        """The User-Agent a browser was started under, or empty for its own."""
+        named = [flag.split("=", 1)[1] for flag in argv if flag.startswith("--user-agent=")]
+        return named[-1] if named else ""
+
+    def names(self, captured: Dict[str, Any]) -> List[str]:
+        """The same of every browser in order, but for the one that only reads the name."""
+        started = (self.name(process.argv) for process in captured["processes"])
+        return [name for name in started if name]
+
+    @pytest.mark.parametrize("ask", ["solve", "render"])
+    @pytest.mark.parametrize("error", ["net::ERR_HTTP2_PROTOCOL_ERROR", "net::ERR_EMPTY_RESPONSE"])
+    def test_it_is_asked_once_more_under_the_name_of_windows(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ask: str, error: str
+    ):
+        captured = self.install(monkeypatch, error=error)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        found = getattr(solver, ask)("https://site.test/", profile_dir=tmp_path)
+        assert found
+        assert self.names(captured) == [honest_user_agent(LINUX_UA), WINDOWS_UA]
+        # Two browsers in one profile corrupt it, so the first is gone before the second.
+        assert all(process.returncode == 0 for process in captured["processes"])
+
+    def test_the_next_page_of_the_site_starts_there(self, monkeypatch: pytest.MonkeyPatch):
+        # A book is a hundred pages, and each would have started a browser to be dropped.
+        captured = self.install(monkeypatch)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        solver.render("https://site.test/1")
+        before = len(self.names(captured))
+        solver.render("https://site.test/2")
+        assert self.names(captured)[before:] == [WINDOWS_UA]
+
+    def test_other_sites_keep_the_honest_name(self, monkeypatch: pytest.MonkeyPatch):
+        captured = self.install(monkeypatch)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        solver.render("https://site.test/")
+        before = len(self.names(captured))
+        solver.render("https://other.test/")
+        assert self.names(captured)[before] == honest_user_agent(LINUX_UA)
+
+    def test_a_site_that_drops_both_names_fails_and_is_not_remembered(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        captured = self.install(monkeypatch, drops=lambda name: True)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0)
+        for _ in range(2):
+            with pytest.raises(PageNotLoaded, match="ERR_HTTP2_PROTOCOL_ERROR"):
+                solver.render("https://site.test/")
+        # The honest name first again, as the other one was no better.
+        assert self.names(captured) == [honest_user_agent(LINUX_UA), WINDOWS_UA] * 2
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {"error": "net::ERR_NAME_NOT_RESOLVED"},
+            {"error": "net::ERR_CONNECTION_REFUSED"},
+            {"user_agent": WINDOWS_UA, "drops": lambda name: True},
+            {"user_agent": HEADLESS_UA, "drops": lambda name: True},
+        ],
+        ids=["no such host", "nothing listens", "on Windows", "on a Mac"],
+    )
+    def test_nothing_else_is_asked_twice(
+        self, monkeypatch: pytest.MonkeyPatch, changed: Dict[str, Any]
+    ):
+        captured = self.install(monkeypatch, **changed)
+        with pytest.raises(PageNotLoaded):
+            CdpSolver(executable="/usr/bin/chrome", settle=0.0).render("https://site.test/")
+        assert len(self.names(captured)) == 1
+
+    def test_a_name_the_caller_chose_is_kept(self, monkeypatch: pytest.MonkeyPatch):
+        captured = self.install(monkeypatch)
+        solver = CdpSolver(executable="/usr/bin/chrome", settle=0.0, args=["--user-agent=Mine/1.0"])
+        with pytest.raises(PageNotLoaded):
+            solver.render("https://site.test/")
+        assert set(self.names(captured)) == {"Mine/1.0"}
+
+    def test_the_name_changes_in_the_platform_and_nowhere_else(self):
+        assert on_windows(honest_user_agent(LINUX_UA)) == WINDOWS_UA
+        assert on_windows(WINDOWS_UA) == on_windows(HEADED_UA) == on_windows("") == ""
 
 
 class TestNoDomainIsEverEnabled:

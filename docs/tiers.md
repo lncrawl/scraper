@@ -323,6 +323,15 @@ has WebGL. `software_gl=True` sets the flags without a look and `software_gl=Fal
 renderer chosen in `args` is left alone, and so is a window: only the hidden browser was looked
 at. It was tried in a container. On a Linux desktop with a graphics card it was not.
 
+**A site may drop Chrome for saying Linux.** One reset every request of the browser in a container
+before it sent a status, which Chrome calls `net::ERR_HTTP2_PROTOCOL_ERROR`. From the same address
+it served Chrome on Windows, hidden and in a window, and Firefox on Linux. Then one thing was
+changed in the container, Windows for Linux in the User-Agent, and the page opened. So where a
+request is dropped in this way, `CdpSolver` asks once more under that name, and remembers the host
+until the solver is gone. It is not the name to begin with: `Sec-CH-UA-Platform` and the scripts of
+the browser still say Linux, and a check that compares them would find the contradiction. A
+`--user-agent` in `args` is left alone.
+
 **The cookie of a pass is not the pass.** In that loop the site stored `cf_clearance` on every
 round, with a counter beside it (`cf_chl_rc_ni`), and answered the next request for the page
 with the check again (`cf-mitigated: challenge`). Where it let the browser in, the page was asked

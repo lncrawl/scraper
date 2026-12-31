@@ -45,11 +45,13 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple, Union
 from urllib.parse import urlsplit
 
 from .browser import (
+    DROPPED,
     HAS_WEBGL,
     PAGE_CONTENT,
     PAGE_STATUS,
@@ -71,6 +73,7 @@ from .browser import (
     honest_user_agent,
     launch_flags,
     look_at,
+    on_windows,
     passes,
     raise_window,
     resolve_mode,
@@ -560,6 +563,8 @@ class CdpSolver(BrowserSolver):
         self.tick = tick
         self._lock = threading.Lock()
         self._user_agent: Optional[str] = None
+        # Hosts that drop Chrome on Linux and open for it under the name of Windows.
+        self._as_windows: Set[str] = set()
         self._software_gl = wants_software_gl(software_gl, self._extra, sys.platform)
         self.mode = resolve_mode(mode, headless)
         self.interactive = self.mode != "headless" and has_display()
@@ -691,13 +696,10 @@ class CdpSolver(BrowserSolver):
             person_after: Seconds a check that wants a person gets, where a window can follow.
                 Without one the time is the caller's, and there is nobody to save it for.
         """
-        with self._browser(proxy, profile_dir, headless=True) as browser:
-            # Started before the navigation, so *timeout* bounds the whole call. Two
-            # budgets in sequence would let a slow load double what the caller asked for.
-            started = time.monotonic()
+        with self._opened(
+            url, proxy, profile_dir, headless=True, timeout=timeout, signal=signal
+        ) as (browser, started):
             deadline = started + timeout
-            browser.attach()
-            browser.navigate(url, timeout=timeout, signal=signal)
             ticker = Ticker() if self.tick else None
             while True:
                 pause(self._settle, signal)
@@ -785,10 +787,9 @@ class CdpSolver(BrowserSolver):
             patience: Seconds a challenge gets before it is left to a person, or less for one
                 that asks for a person. A page that is merely slow keeps the whole *timeout*.
         """
-        with self._browser(proxy, profile_dir, headless=headless) as browser:
-            started = time.monotonic()  # *timeout* bounds the whole call, as in solve
-            browser.attach()
-            browser.navigate(url, timeout=timeout, signal=signal)
+        with self._opened(
+            url, proxy, profile_dir, headless=headless, timeout=timeout, signal=signal
+        ) as (browser, started):
             if wait_for is None:
                 # With no selector to poll for, the only thing standing in for
                 # "the page has run" is time. With one, the wait ends on evidence
@@ -876,12 +877,73 @@ class CdpSolver(BrowserSolver):
 
     # --------------------------------------------------------------------- #
 
+    @contextmanager
+    def _opened(
+        self,
+        url: str,
+        proxy: Optional[str],
+        profile_dir: Optional[Path],
+        *,
+        headless: bool,
+        timeout: float,
+        signal: Optional[AbortSignal] = None,
+    ) -> Iterator[Tuple[ChromeBackend, float]]:
+        """A browser with *url* open in it, and when its time began to run.
+
+        That is before the navigation, so *timeout* bounds the whole call. Two budgets in
+        sequence would let a slow load double what the caller asked for.
+
+        A site that drops the request of Chrome on Linux is asked once more under the name of
+        Windows, in a browser of its own, since the name is a launch flag. See
+        :func:`~scraper.browser.on_windows`.
+        """
+        host = (urlsplit(url).hostname or "").lower()
+        started: Optional[float] = None
+        while True:
+            with self._browser(
+                proxy, profile_dir, headless=headless, as_windows=host in self._as_windows
+            ) as browser:
+                if started is None:
+                    started = time.monotonic()
+                browser.attach()
+                left = max(0.1, started + timeout - time.monotonic())
+                try:
+                    browser.navigate(url, timeout=left, signal=signal)
+                except PageNotLoaded as error:
+                    if not self._worth_another_name(host, error):
+                        raise
+                    continue
+                yield browser, started
+                return
+
+    def _worth_another_name(self, host: str, error: PageNotLoaded) -> bool:
+        """Whether *host* may have dropped the browser for saying Linux. Remembers that it did.
+
+        Remembered so that the next page of the same site does not begin with a browser that is
+        started only to be dropped.
+        """
+        if error.net_error not in DROPPED:
+            return False
+        if host in self._as_windows:
+            # Dropped under this name as well, so the name was not the reason.
+            self._as_windows.discard(host)
+            return False
+        if any(flag.split("=", 1)[0] == "--user-agent" for flag in self._extra):
+            # The caller's own name, which stands after ours on the command line and wins.
+            return False
+        if not on_windows(self._honest_user_agent()):
+            return False
+        logger.info("%s dropped Chrome on Linux, so it is asked as Chrome on Windows.", host)
+        self._as_windows.add(host)
+        return True
+
     def _browser(
         self,
         proxy: Optional[str],
         profile_dir: Optional[Path],
         *,
         headless: bool,
+        as_windows: bool = False,
     ) -> "_Session":
         executable = self._resolve_executable()
         # Settled before any browser starts, the User-Agent probe included. A proxy
@@ -889,7 +951,9 @@ class CdpSolver(BrowserSolver):
         # running headless there is a whole browser start spent on a refusal.
         usable = chrome_proxy(proxy or "")
         # The probe first: it also settles how the hidden browser draws.
-        user_agent = self._honest_user_agent() if headless else ""
+        user_agent = self._honest_user_agent() if headless or as_windows else ""
+        if as_windows:
+            user_agent = on_windows(user_agent)
         extra = (
             self._extra + list(SOFTWARE_GL_FLAGS) if headless and self._software_gl else self._extra
         )

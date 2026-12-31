@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A site that drops Chrome on Linux by its name is asked once more as Chrome on Windows.** Such a site takes the request and resets it, so `CdpSolver` in a container ended with `net::ERR_HTTP2_PROTOCOL_ERROR` where the same browser on a desktop opened the page. The host is remembered for the life of the solver. Every other site gets the browser's own name, since its client hints still say Linux and a check may compare the two.
+
 ## [1.22.1] - 2026-12-31
 
 ### Added
