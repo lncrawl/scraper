@@ -461,6 +461,10 @@ class ExitPool:
 
         Best-effort by design: a pool that is down must never break a scrape.
 
+        A tor-pool is told which site it was, too. It then keeps that site off the address
+        and goes on using it for the others, where a report without one could only count
+        against the address as a whole.
+
         Returns:
             The instance of the pool that the report was counted against, if it said.
         """
@@ -471,7 +475,11 @@ class ExitPool:
         body = self._pool_request(
             spec,
             f"/api/sessions/{urllib.parse.quote(lease.session_key, safe='')}/failure",
-            {"reason": str(layer) if layer else "transport", "kind": kind},
+            {
+                "reason": str(layer) if layer else "transport",
+                "kind": kind,
+                "host": lease.origin,
+            },
         )
         return (body or {}).get("instance")
 
@@ -619,6 +627,11 @@ class ExitPool:
         promised. A pool where every instance has refused still has to serve, and one that
         answers with the same instance twice has no other.
 
+        A pool that says whether the address is burnt on the site has already chosen by that,
+        from what every client reported, and it is right about an instance whose address was
+        replaced since *origin* left it. Such an instance is only passed over here for what is
+        no site's opinion: that nothing got through it.
+
         The pool offers the instance with the fewest sessions, other than the one *key* is
         on. Those this origin has just left are that, so two of them were offered in turn for
         as long as it was asked. One offered again is therefore kept occupied by a session
@@ -629,12 +642,13 @@ class ExitPool:
         stand_ins: List[str] = []
         try:
             for _ in range(_ASSIGN_TRIES):
-                body = self._place(spec, key)
+                body = self._place(spec, key, origin)
                 if body is None:
                     return False
                 instance = body.get("instance")
+                scope = "" if "burnt" in body else origin
                 with self._lock:
-                    rested = self._rested_at_locked(origin, _instance_name(spec, instance))
+                    rested = self._rested_at_locked(scope, _instance_name(spec, instance))
                 if instance == last:
                     break
                 last = instance
@@ -651,9 +665,16 @@ class ExitPool:
                 self._close(spec, stand_in)
         return True
 
-    def _place(self, spec: TorPoolSpec, key: str) -> Optional[dict]:
-        """Have the pool put session *key* on an instance, another one if it has one."""
-        body = self._pool_request(spec, f"/api/sessions/{urllib.parse.quote(key, safe='')}/rotate")
+    def _place(self, spec: TorPoolSpec, key: str, origin: str = "") -> Optional[dict]:
+        """Have the pool put session *key* on an instance, another one if it has one.
+
+        Given an *origin*, on one whose address that site has not refused. A pool too old to
+        know about sites ignores it.
+        """
+        path = f"/api/sessions/{urllib.parse.quote(key, safe='')}/rotate"
+        if origin:
+            path += "?" + urllib.parse.urlencode({"host": origin})
+        body = self._pool_request(spec, path)
         logger.debug("tor-pool put %s on instance %s", key, (body or {}).get("instance"))
         return body
 

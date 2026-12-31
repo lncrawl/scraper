@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **A tor-pool is told which site refused the address.** `ExitPool` sends the host with its reports and rotations. A pool newer than 0.5.1 then keeps that site off the exit and leaves it to all others, where a site that refuses most Tor exits had every instance quarantined. It also knows what other clients ran into, so its first answer is used instead of asking until an instance this origin has not left comes up. An older pool ignores the host, and nothing changes there.
+
 ## [1.22.2] - 2026-12-31
 
 ### Fixed

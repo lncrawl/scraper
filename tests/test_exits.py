@@ -384,9 +384,12 @@ class _PoolHandler(BaseHTTPRequestHandler):
     number, where the real one draws."""
     closed: Set[int] = set()
     """Ports it names and nothing listens on."""
+    burnt: Optional[Dict[int, Set[str]]] = None
+    """Sites that refused the address of each instance, as a pool from 0.6 on keeps them.
+    ``None`` is an older pool, which ignores the host and says nothing about it."""
 
     @classmethod
-    def put(cls, path: str) -> int:
+    def put(cls, path: str, host: str = "") -> int:
         """Answer a rotation the way the pool does: the session is on an instance after it."""
         key = path.split("/")[3]
         if cls.others is not None and cls.pinned is not None:
@@ -394,6 +397,8 @@ class _PoolHandler(BaseHTTPRequestHandler):
             for held in cls.pinned.values():
                 load[held] += 1
             load.pop(cls.pinned.get(key, -1), None)
+            refused = {number for number, sites in (cls.burnt or {}).items() if host in sites}
+            load = {number: n for number, n in load.items() if number not in refused} or load
             instance = min(load, key=lambda number: (load[number], number))
         else:
             instance = cls.instances.pop(0) if cls.instances else 2
@@ -426,14 +431,23 @@ class _PoolHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         length = int(self.headers.get("content-length") or 0)
         raw = self.rfile.read(length) if length else b""
-        type(self).calls.append((self.path, json.loads(raw) if raw else {}))
+        path, _, query = self.path.partition("?")
+        sent = json.loads(raw) if raw else dict(urllib.parse.parse_qsl(query))
+        type(self).calls.append((path, sent))
         type(self).auth.append(self.headers.get("authorization") or "")
         pinned = type(self).pinned
-        if self.path.endswith("/rotate"):
-            instance = type(self).put(self.path)
+        burnt = type(self).burnt
+        host = sent.get("host", "")
+        body: Dict[str, object] = {}
+        if path.endswith("/rotate"):
+            instance = type(self).put(path, host)
+            if burnt is not None and host:
+                body["burnt"] = host in burnt.get(instance, set())
         else:
-            instance = (pinned or {}).get(self.path.split("/")[3], 2)
-        payload = json.dumps({"instance": instance}).encode()
+            instance = (pinned or {}).get(path.split("/")[3], 2)
+            if burnt is not None and sent.get("kind") in ("blocked", "captcha"):
+                burnt.setdefault(instance, set()).add(host)
+        payload = json.dumps({"instance": instance, **body}).encode()
         self.send_response(type(self).status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(payload)))
@@ -466,6 +480,7 @@ def pool_api(monkeypatch: pytest.MonkeyPatch):
     _PoolHandler.instances = []
     _PoolHandler.pinned = None
     _PoolHandler.others = None
+    _PoolHandler.burnt = None
     server = HTTPServer(("127.0.0.1", 0), _PoolHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -657,6 +672,72 @@ class TestTorPool:
         pool.report(pool.lease("example.com"), Layer.MANAGED_CHALLENGE)
         assert handler.calls[0][1]["kind"] == "captcha"
         assert "L9" in handler.calls[0][1]["reason"]
+
+    def test_a_report_and_a_move_name_the_site(self, pool_api):
+        # The pool kept no site of its own, so one that refuses every Tor exit had each of
+        # them quarantined, for all the sites that did not mind.
+        api_url, handler = pool_api
+        pool = tor_pool(api_url)
+        pool.lease("example.com")
+        pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        sent = {
+            path.rsplit("/", 1)[1]: body for path, body in handler.calls if "DELETE" not in path
+        }
+        assert sent["failure"]["host"] == "example.com"
+        assert sent["rotate"] == {"host": "example.com"}
+
+    def test_a_pool_that_knows_the_site_is_asked_once(self, pool_api):
+        """It goes by what every client reported, so its first answer is the one to use."""
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 0, 2: 1, 3: 1}
+        handler.burnt = {1: {"example.com"}}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[moved.session_key] == 2
+        assert sum(path.endswith("/rotate") for path, _ in handler.calls) == 1
+
+    def test_an_instance_with_a_new_address_is_taken_back(self, pool_api):
+        """The one it left is the best there is once the pool gave it another address.
+
+        Passing it over led through every other instance the site had refused, and back.
+        """
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 0}
+        handler.burnt = {}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[moved.session_key] == 1
+        handler.burnt = {1: {"example.com"}}  # instance 0 was rotated in the meantime
+        moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+        assert handler.pinned[moved.session_key] == 0
+
+    def test_a_site_that_refused_them_all_does_not_search(self, pool_api):
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 0, 2: 0}
+        handler.burnt = {number: {"example.com"} for number in range(3)}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        for _ in range(3):
+            handler.calls = []
+            moved = pool.rotate("example.com", Layer.MANAGED_CHALLENGE)
+            assert sum(path.endswith("/rotate") for path, _ in handler.calls) == 1
+            assert set(handler.pinned) == {moved.session_key}
+
+    def test_an_instance_that_does_not_work_is_passed_over_all_the_same(self, pool_api):
+        # No site's opinion, so the pool's answer about the site does not settle it.
+        api_url, handler = pool_api
+        handler.pinned = {}
+        handler.others = {0: 0, 1: 1}
+        handler.burnt = {}
+        pool = tor_pool(api_url)
+        handler.pinned[pool.lease("example.com").session_key] = 0
+        moved = pool.rotate("example.com", None)
+        assert handler.pinned[moved.session_key] == 1
 
     def test_every_call_carries_the_token(self, pool_api):
         # The proxy half of a missing token fails loudly on every request; this half
