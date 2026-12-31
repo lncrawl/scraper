@@ -34,6 +34,7 @@ line of it — a second vocabulary rather than a second client.
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -127,6 +128,18 @@ nothing above 9 in a redirection. It answered ``Bad fd number`` and no browser s
 """
 
 
+def _require_executable(executable: str) -> None:
+    """Raise the error of the operating system for an *executable* that cannot be run.
+
+    For the shell of :data:`_RENUMBER`, which starts whether or not the browser is there
+    and only then exits with status 127. Seen from here that is a browser that started and
+    died, so a missing one was reported as a crash on every system but Windows.
+    """
+    if shutil.which(executable) is None:
+        code = errno.EACCES if os.path.exists(executable) else errno.ENOENT
+        raise OSError(code, os.strerror(code), executable)
+
+
 def launch(argv: List[str]) -> Tuple[Any, PipeSocket]:
     """Start the browser in *argv* with a debugging pipe, and return both ends of it.
 
@@ -142,6 +155,8 @@ def launch(argv: List[str]) -> Tuple[Any, PipeSocket]:
 
     Chrome on Windows has no descriptors to inherit and takes two handles by value.
     """
+    if not sys.platform.startswith("win"):
+        _require_executable(argv[0])
     commands_in, commands_out = os.pipe()
     replies_in, replies_out = os.pipe()
     ours = (commands_out, replies_in)

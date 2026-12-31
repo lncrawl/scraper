@@ -656,7 +656,8 @@ class TestLaunch:
             return FakeProcess(argv)
 
         monkeypatch.setattr("scraper.cdp.subprocess.Popen", popen)
-        _, sock = cdp.launch(["/usr/bin/chrome", f"--user-data-dir={tmp_path}"])
+        # A file that is there: anything else is refused before a process is started.
+        _, sock = cdp.launch([sys.executable, f"--user-data-dir={tmp_path}"])
         sock.close()
 
         joined = " ".join(seen["argv"])
@@ -700,6 +701,16 @@ class TestLaunch:
         finally:
             sock.close()
         assert (tmp_path / "args").read_text() == "--flag --remote-debugging-pipe"
+
+    @pytest.mark.skipif(sys.platform.startswith("win"), reason="needs a POSIX shell")
+    def test_the_shell_is_not_started_for_an_executable_that_cannot_run(self, tmp_path: Path):
+        """The shell always starts, so its exit status hid that there was no browser."""
+        with pytest.raises(FileNotFoundError):
+            cdp.launch([str(tmp_path / "chrome")])
+        plain = tmp_path / "notes.txt"
+        plain.write_text("not a program")
+        with pytest.raises(PermissionError):
+            cdp.launch([str(plain)])
 
     def test_the_profile_directory_is_the_one_given(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
