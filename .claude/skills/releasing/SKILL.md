@@ -1,50 +1,18 @@
 ---
 name: releasing
-description: How to cut a release of lncrawl-scraper — the Bump Version workflow (incl. pre-releases), the tag → release → PyPI publish chain, and CHANGELOG handling. Use when publishing a new version.
+description: Release lncrawl-scraper to PyPI. Use when publishing a version or changing its release workflows.
 ---
 
 # Releasing lncrawl-scraper
 
-Releases are automated through three GitHub Actions workflows. A single manual
-"Bump Version" run cascades all the way to a published GitHub Release (with
-artifacts + changelog) and a PyPI upload.
+1. Write the section at the top of `CHANGELOG.md`: `## [x.y.z] - YYYY-MM-DD`. **Its number is the version**, so choose patch,
+   minor or major there. A pre-release is written out, as in `## [1.2.0rc1]`. Push it to `main`.
+2. Run the **Bump Version** workflow. It has no inputs.
+3. Watch **Release** and **Publish**, which follow by themselves.
 
-## The pipeline
+What they do: `bump.yml` writes the version into `pyproject.toml` and `uv.lock`, commits, and pushes the tag. It fails if the
+tag exists already, which some older numbers do. `release.yml` runs CI, builds, and makes the GitHub release from the section.
+It fails without one, or when the tag and the package disagree. `publish.yml` uploads to PyPI by trusted publishing, without a
+token.
 
-```
-Bump Version (manual, no inputs)
-  → version from the top CHANGELOG section → commit pyproject.toml + uv.lock → push tag vX.Y.Z
-      → release.yml (started by bump.yml, or by pushing a v* tag by hand)
-          → CI → uv build → twine check → extract CHANGELOG section
-          → create GitHub Release (artifacts + notes; pre-release auto-flagged)
-              → publish.yml (started by release.yml)
-                  → uv build → twine check → PyPI via OIDC trusted publishing
-```
-
-- **bump.yml** takes no inputs. It reads the version from the first `## [x.y.z]`
-  heading of `CHANGELOG.md`, and fails if that tag already exists.
-- **release.yml** verifies that the tag matches the package version, extracts the
-  matching CHANGELOG section as notes, and creates the GitHub Release. It fails
-  without such a section. PEP 440 pre-release/dev versions (`aN`/`bN`/`rcN`/`.devN`)
-  are marked as GitHub pre-releases.
-- **publish.yml** uploads to PyPI via trusted publishing (no token). PyPI
-  auto-classifies pre-release versions, so plain `pip install` won't pick them up
-  unless users pass `--pre`.
-
-## To cut a release
-
-1. **Update `CHANGELOG.md` first.** Its top heading, `## [x.y.z] - YYYY-MM-DD`,
-   decides the version, so choose patch, minor or major there. For a pre-release
-   write it out, as in `## [1.2.0rc1]`. Push it to `main`.
-2. Run the **Bump Version** workflow from the Actions tab.
-3. That's it. Watch the **Release** and **Publish** workflow runs.
-
-## Notes & gotchas
-
-- A manual `git tag vX.Y.Z && git push --tags` also works — the version-match
-  guard in release.yml rejects a tag that disagrees with `pyproject.toml`.
-- First PyPI publish requires registering `lncrawl/scraper` as a trusted
-  publisher for the `lncrawl-scraper` project on PyPI (the `pypi` GitHub
-  environment, no API token).
-- Local manual release commands, if ever needed: `uv run poe build` then
-  `uv run poe publish`.
+Pushing a `v*` tag by hand starts the same release. Pre-releases are marked as such, and `pip` skips them without `--pre`.
