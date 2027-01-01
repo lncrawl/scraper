@@ -295,7 +295,7 @@ class Scraper:
             headers["content-type"] = content_type
         key = self.memory.key(url)
         profile = self.memory.profile(url)
-        self.pacer.learn(key, profile.interval)
+        self.pacer.resume(key, profile.interval)
 
         self._refuse_known_decoy(url, profile)
         asked_at = time.monotonic()
@@ -1308,7 +1308,7 @@ class Scraper:
         self._check_signal(abort)
         key = self.memory.key(url)
         profile = self.memory.profile(url)
-        self.pacer.learn(key, profile.interval)
+        self.pacer.resume(key, profile.interval)
         self._refuse_known_decoy(url, profile)
 
         extra: Dict[str, Any] = {}

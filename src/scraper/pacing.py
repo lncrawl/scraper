@@ -67,8 +67,9 @@ class PacingPolicy:
         max_interval: Cap on the learned interval, so a hostile site cannot
             ratchet a run to a standstill.
         recover_factor: Multiplier applied to a widened interval once a run of
-            successes says the throttle is behind us. Never narrows past
-            ``interval``, which is what the caller asked for in the first place.
+            successes says the throttle is behind us. Never narrows past the pace
+            that the caller asked for: ``interval``, or what :meth:`Pacer.learn`
+            was told for the origin.
         recover_after: Consecutive successes one narrowing step costs. Deliberately
             not every success: a widened interval is *why* those requests are
             getting through, so probing back down has to be slower than the site's
@@ -123,6 +124,7 @@ class Pacer:
         self._lock = threading.Lock()
         self._last: Dict[str, float] = {}
         self._interval: Dict[str, float] = {}
+        self._target: Dict[str, float] = {}
         self._streak: Dict[str, int] = {}
 
     def interval_for(self, origin: str) -> float:
@@ -131,10 +133,23 @@ class Pacer:
             return self._interval.get(origin, self.policy.interval)
 
     def learn(self, origin: str, interval: float) -> None:
-        """Adopt a mean interval carried over from a previous run."""
+        """Ask *origin* at this mean interval, which a throttle widens and comes back to."""
         if interval <= 0:
             return
         with self._lock:
+            interval = min(interval, self.policy.max_interval)
+            self._interval[origin] = self._target[origin] = interval
+
+    def resume(self, origin: str, interval: float) -> None:
+        """Adopt a mean interval remembered from earlier requests, or from a previous run.
+
+        Nothing faster than :meth:`learn` was told. A caller that asks for a slower pace
+        than last time knows something that the memory does not.
+        """
+        if interval <= 0:
+            return
+        with self._lock:
+            interval = max(interval, self._target.get(origin, 0.0))
             self._interval[origin] = min(interval, self.policy.max_interval)
 
     def throttled(self, origin: str, retry_after: Optional[float] = None) -> float:
@@ -167,14 +182,16 @@ class Pacer:
         ``max_interval`` for good. The profile's own decay could not undo that: it
         averages towards whatever this pacer reports, which was the widened number.
 
-        Narrowing is bounded below by ``policy.interval``. Going faster than the
-        caller asked for is not this module's decision, and an origin already at or
-        under that target is left alone.
+        Narrowing is bounded below by what :meth:`learn` was told for the origin, or
+        else by ``policy.interval``. Going faster than the caller asked for is not
+        this module's decision, and an origin already at or under that target is left
+        alone.
         """
         policy = self.policy
         with self._lock:
             current = self._interval.get(origin, policy.interval)
-            if current <= policy.interval:
+            target = self._target.get(origin, policy.interval)
+            if current <= target:
                 return current
 
             streak = self._streak.get(origin, 0) + 1
@@ -183,7 +200,7 @@ class Pacer:
                 return current
 
             self._streak[origin] = 0
-            narrowed = max(current * policy.recover_factor, policy.interval)
+            narrowed = max(current * policy.recover_factor, target)
             self._interval[origin] = narrowed
             return narrowed
 

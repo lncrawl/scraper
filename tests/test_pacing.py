@@ -81,8 +81,18 @@ class TestLearningTheLimit:
 
     def test_a_learned_interval_can_be_carried_in_from_a_previous_run(self):
         pacer = Pacer(PacingPolicy(interval=1.0))
-        pacer.learn("example.com", 9.0)
+        pacer.resume("example.com", 9.0)
         assert pacer.interval_for("example.com") == 9.0
+
+    def test_a_remembered_interval_is_never_faster_than_the_one_asked_for(self):
+        # Otherwise a source that is slowed down keeps its old speed on every machine
+        # that has read the site before.
+        pacer = Pacer(PacingPolicy(interval=3.0))
+        pacer.learn("example.com", 10.0)
+        pacer.resume("example.com", 2.0)
+        assert pacer.interval_for("example.com") == 10.0
+        pacer.resume("example.com", 20.0)
+        assert pacer.interval_for("example.com") == 20.0
 
     def test_learning_is_per_origin(self):
         pacer = Pacer(PacingPolicy(interval=1.0))
@@ -92,6 +102,7 @@ class TestLearningTheLimit:
     def test_a_nonsense_learned_value_is_ignored(self):
         pacer = Pacer(PacingPolicy(interval=1.0))
         pacer.learn("example.com", 0.0)
+        pacer.resume("example.com", 0.0)
         assert pacer.interval_for("example.com") == 1.0
 
 
@@ -113,11 +124,22 @@ class TestRecoveringFromAThrottle:
             pacer.eased("example.com")
         assert pacer.interval_for("example.com") == 2.0
 
+    @pytest.mark.parametrize("asked", [0.5, 10.0])
+    def test_narrowing_stops_at_the_interval_that_the_origin_was_given(self, asked):
+        # The policy is for origins that nobody knows. Stopping at its interval kept a fast
+        # source slow for good after one 429, and made a slow one faster than it may be.
+        pacer = Pacer(PacingPolicy(interval=3.0, recover_factor=0.5, recover_after=1))
+        pacer.learn("example.com", asked)
+        assert pacer.throttled("example.com") > asked
+        for _ in range(10):
+            pacer.eased("example.com")
+        assert pacer.interval_for("example.com") == asked
+
     def test_a_success_never_widens_an_origin_paced_faster_than_the_target(self):
         # A profile may carry in a value below the policy target; easing towards the
         # target would be a widening, which is not what a success means.
         pacer = Pacer(PacingPolicy(interval=5.0, recover_after=1))
-        pacer.learn("example.com", 1.0)
+        pacer.resume("example.com", 1.0)
         assert pacer.eased("example.com") == 1.0
 
     def test_a_fresh_throttle_restarts_the_run_of_successes(self):

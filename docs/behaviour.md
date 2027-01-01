@@ -52,9 +52,13 @@ ratchet a run to a standstill, and it is written to `scraper.memory` so the next
 there.
 
 `Pacer.eased` narrows it again once `recover_after` consecutive successes say the throttle is
-behind us, multiplying by `recover_factor` and stopping at `PacingPolicy.interval` — going
-faster than the caller asked for is not this module's decision. Without it the widening was
-permanent in both senses: for the process, and for every later run that read the profile.
+behind us, multiplying by `recover_factor` and stopping at the pace the caller asked for.
+Going faster than that is not this module's decision. Without it the widening was permanent in
+both senses: for the process, and for every later run that read the profile.
+
+That pace is `PacingPolicy.interval`, unless `Pacer.learn(origin, interval)` gave the origin one
+of its own. Each request goes on from what is remembered about the site, with `Pacer.resume`,
+but never faster than that.
 
 Convergence downward is slow on purpose. A site that let one request through quickly has not
 necessarily raised its limit, and snapping straight to the fast value is how a run earns a

@@ -330,8 +330,9 @@ and it is logged at DEBUG when a clearance is dropped. The usual cause is an add
 moved between the solve and the fetch.
 
 **Everything works, then stops after a while.** Check `explain()` for the interval. A throttle
-widens it permanently for the origin, including across runs, which is intended — but if the
-site's limit was temporary, `Pacer.learn(origin, value)` resets it.
+widens it for the origin, including across runs, and it takes hundreds of pages to narrow
+again, which is intended. If the site's limit was temporary, `scraper.memory.forget(url)` and
+`scraper.pacer.learn(origin, value)` start over at a pace of your own.
 
 **A scrape that reports success and collects nothing useful.** Check for decoy content. If
 `guard_topic` is off, turn it on; if it is on, look at `knows(url).decoys`.

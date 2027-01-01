@@ -662,6 +662,15 @@ class TestRotationIsEarned:
             scraper.get(URL)
             assert scraper.pacer.interval_for("example.com") > 1.0
 
+    def test_a_slower_pace_than_last_time_is_kept_by_the_first_request(self):
+        # Each request adopts what is remembered about the site, which used to undo it.
+        transport = FakeTransport([make_response(body=PAGE, url=URL)])
+        with scraper_for(transport) as scraper:
+            scraper.memory.profile(URL).interval = 0.01
+            scraper.pacer.learn("example.com", 0.05)
+            scraper.get(URL)
+            assert scraper.pacer.interval_for("example.com") == 0.05
+
     def test_the_pages_after_a_throttle_walk_the_interval_back(self):
         # The widened interval used to be what every success reported to memory, so a
         # site that rate-limited once was crawled at the penalty rate for the rest of

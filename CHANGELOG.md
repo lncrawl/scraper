@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A throttled site returns to the pace it was given.** After a `429` the interval narrowed down to `PacingPolicy.interval`, whatever `Pacer.learn()` was told for the origin. So a fast site stayed slow, and one that asks for more than 3 seconds was sped up.
+- **A slower pace replaces a faster one from memory.** Each request adopted what was remembered about the site, so `Pacer.learn()` with a longer interval had no effect. What is remembered now goes through the new `Pacer.resume()`, which is never faster than `learn()` was told.
+
 ## [1.23.0] - 2026-12-31
 
 ### Changed
