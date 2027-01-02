@@ -183,7 +183,7 @@ See [tiers.md](tiers.md).
 | --- | --- |
 | `max_attempts` | Attempts for one retrieval, across all tiers. |
 | `max_rotations` | Addresses to spend on one retrieval. Deliberately small. |
-| `promote_after` | Failures at a covered emit layer before re-attributing to the composite. |
+| `promote_after` | Failures at a covered emit layer before re-attributing to the composite, where a tier reaches that. |
 | `solve_timeout` | How long a browser may work. |
 | `retry_backoff` | Base seconds for the retry wait, doubled per attempt. |
 | `max_retry_wait` | Ceiling on that wait. |
@@ -191,7 +191,7 @@ See [tiers.md](tiers.md).
 
 `max_rotations` being small is a design position, not caution: burning through a pool one
 request at a time is the signature of a misdiagnosis, not of an unlucky exit. A browser that
-was refused does go on to another address within the same limit; see
+was refused, or a request refused by its score, does go on to another address within the same limit; see
 [tiers.md](tiers.md#when-the-browser-is-refused).
 
 `retry_backoff` only applies when the server named no delay. A `Retry-After` header wins,

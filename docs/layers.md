@@ -128,6 +128,10 @@ moves there before a browser is started or the attempt is given up. It does not 
 address of the same kind: of eight hosts still refusing Tor when three exits were compared,
 six refused all three.
 
+A plain refusal by layers 11, 12 or 14 is different, as it offers no check to pass. Once no
+stronger tier is left, the next address is asked, of whatever kind, within `max_rotations`.
+One site refused a direct connection and served ten Tor exits of ten.
+
 Whether a *browser* then passes the challenge is another question, and there the exit does
 decide. See [tiers.md](tiers.md#when-the-browser-is-refused).
 

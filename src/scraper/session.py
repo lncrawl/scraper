@@ -400,6 +400,7 @@ class Scraper:
 
             context = self._context(key, profile, attempt, url, lease)
             context.solve_failed = solve_failed
+            context.refused = response is not None
             decision = self.planner.react(diagnosis, context)
             attempt.note(decision)
             logger.debug("%s %s [%s] %s", method.upper(), url, attempt.tier, decision)
@@ -698,7 +699,8 @@ class Scraper:
     ) -> None:
         """Leave *lease* behind, with everything that was bound to it."""
         self.exits.rotate(key, decision.layer, blamed=lease)
-        attempt.new_address(decision.tier if decision.move is Move.RELOCATE else "")
+        # Named only where it changes, so that a way around a check is kept on the next address
+        attempt.new_address(decision.tier if decision.tier != attempt.tier else "")
         with self._lock:
             # The identity and anything bound to it belong to the old address.
             # Dropping them here is what makes the next attempt a clean visitor

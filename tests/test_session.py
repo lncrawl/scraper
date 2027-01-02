@@ -1799,6 +1799,39 @@ class PickySolver(RecordingSolver):
         return SolveResult(cookies={}, user_agent=self.user_agent)
 
 
+class TestARefusedDirectConnectionTriesTheProxies:
+    """Found live: a direct connection was refused and the tor-pool beside it never asked."""
+
+    TOR = "http://tor.test:1"
+
+    @classmethod
+    def exits(cls) -> List[ExitSpec]:
+        return [ExitSpec(), ExitSpec(url=cls.TOR, kind=ExitKind.TOR, label="tor")]
+
+    @classmethod
+    def only_by_proxy(cls, method: str, url: str, kwargs: Dict[str, Any]) -> requests.Response:
+        if kwargs.get("proxies"):
+            return make_response(body=PAGE, url=url)
+        return make_response(403, "<html>no</html>", url=url, headers={"cf-ray": "1"})
+
+    @pytest.mark.parametrize("failures", [0, 9])
+    def test_the_page_arrives_through_the_proxy(self, failures: int):
+        transport = FakeTransport(handler=self.only_by_proxy)
+        with scraper_for(transport, exits=self.exits()) as scraper:
+            for _ in range(failures):
+                scraper.memory.record_failure(URL, Layer.BOT_MANAGEMENT)
+            assert scraper.get(URL).status_code == 200
+            assert scraper.exits.kind_for("example.com") is ExitKind.TOR
+
+    def test_without_a_proxy_it_is_asked_once(self):
+        transport = FakeTransport(handler=self.only_by_proxy)
+        with scraper_for(transport) as scraper:
+            with pytest.raises(Exhausted) as caught:
+                scraper.get(URL)
+        assert caught.value.layer is Layer.SUPER_BOT_FIGHT
+        assert len(transport.calls) == 1
+
+
 class TestARefusedBrowserTriesTheNextAddress:
     """Found live: over a VPN no browser passed on the direct connection, while some exits of
     a tor-pool let one in. The library stopped at the first address."""

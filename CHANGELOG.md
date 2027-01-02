@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A plain refusal goes on to the next address.** A `403` without a check ended the retrieval where no browser was set up, so a proxy or tor-pool beside the direct connection was never asked. Found on a site that refused the direct connection and served ten Tor exits of ten.
+- **Repeated refusals no longer end a retrieval early.** After `promote_after` failures, which are kept between runs, the refusal was put down to a layer that only a managed provider reaches. Without one, every later request stopped after the first answer, with a browser and other addresses still to try.
+
 ## [1.23.1] - 2027-01-01
 
 ### Fixed

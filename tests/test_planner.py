@@ -242,6 +242,48 @@ class TestARefusedBrowserTriesAnotherAddress:
         assert self.react(self.browser_only(), Layer.BEHAVIOURAL).move is Move.ACCUMULATE
 
 
+class TestAPlainRefusalTriesAnotherAddress:
+    """Found live: hostednovel.com refused one direct connection with a 403 and served ten Tor
+    exits of ten, while the pool that was set up for it was never asked."""
+
+    @staticmethod
+    def react(planner: Planner, layer: Layer = Layer.SUPER_BOT_FIGHT, **context):
+        settings = {"tier": "direct", "refused": True}
+        return planner.react(
+            Diagnosis(Action.ESCALATE, layer, "scored as automated"),
+            Context(**{**settings, **context}),
+        )
+
+    def test_it_moves_when_no_tier_is_left(self):
+        assert self.react(direct_only()).move is Move.ROTATE
+
+    def test_it_still_does_after_many_failures(self):
+        # The count is kept between runs, so it ended every later one after a single request.
+        assert self.react(direct_only(), consecutive_failures=9).move is Move.ROTATE
+
+    def test_many_failures_do_not_skip_the_browser(self):
+        planner = Planner(default_capabilities(browser=True))
+        decision = self.react(planner, consecutive_failures=9)
+        assert (decision.move, decision.tier) == (Move.ESCALATE, "clearance")
+
+    def test_after_a_browser_the_next_address_is_asked_plainly(self):
+        planner = Planner(default_capabilities(browser=True))
+        decision = self.react(planner, tier="clearance", refused=False, solve_failed=True)
+        assert (decision.move, decision.tier) == (Move.ROTATE, "direct")
+
+    def test_a_person_who_closed_the_window_is_not_shown_another(self):
+        planner = Planner(default_capabilities(browser=True))
+        assert self.react(planner, tier="clearance", refused=False).move is Move.STOP
+
+    def test_it_is_bounded(self):
+        assert self.react(direct_only(), rotations=2).move is Move.STOP
+        assert self.react(direct_only(), can_rotate=False).move is Move.STOP
+
+    @pytest.mark.parametrize("layer", [Layer.WORKERS, Layer.HEADER_ORDER, Layer.AI_BOT_BLOCKER])
+    def test_not_where_the_address_is_not_the_reason(self, layer: Layer):
+        assert self.react(direct_only(), layer).move is Move.STOP
+
+
 class TestAPageThatABrowserWasRefused:
     """A render has a browser already. What is left to change is the address, or nothing."""
 

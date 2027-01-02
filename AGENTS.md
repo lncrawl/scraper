@@ -37,8 +37,9 @@ In each of these, a plausible change is wrong.
 2. **Never rotate away from a layer whose `Trait` is *possess*.** It measures a history, which rotating resets.
    `Planner._slow_down` is for those.
 3. **Rotate only to somewhere better.** If no address clears layer 1 (`ExitKind.reach`), the planner stops and says why. A
-   challenge moves only to a better *kind* of address (`Move.RELOCATE`). The exception is a browser that was refused with
-   nobody watching (`SolveRefused`): it may try any other address, within `max_rotations`.
+   challenge moves only to a better *kind* of address (`Move.RELOCATE`). The exceptions are a browser that was refused with
+   nobody watching (`SolveRefused`), and a plain refusal by a score (`planner._SCORED`) with no tier left: both may
+   try any other address, within `max_rotations`.
 4. **No tier claims layers 18 or 19.** They read a secret.
 5. **The transport owns the headers**, and their order is read. Identity changes only what is in `identity.OVERRIDABLE`.
 6. **The profile owns the User-Agent**, until a browser earns a clearance. The one other name is `app_name`, which only the

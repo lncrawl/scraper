@@ -39,6 +39,9 @@ tried on two sites, a browser passed both on three, one of them on one, and neit
 while a plain request was challenged wherever it was tried. The move is still bounded by
 ``max_rotations``, and it is the last thing tried.
 
+So is a plain refusal by a layer that scores the request, where there is no check to pass.
+Found live: a site refused one direct connection outright and served ten Tor exits of ten.
+
 **A check may be gone around as well as passed.** Some sites test only a client that
 claims to be a browser. A tier that makes no such claim cannot pass that test, and is
 not given it. It is one request, so it is tried after the profile has been challenged
@@ -71,6 +74,11 @@ _NAMED_BY_THE_SITE: FrozenSet[Layer] = frozenset({Layer.HEADER_ORDER, Layer.AI_B
 """Emitted layers whose refusal says what it was about: the headers (Cloudflare 1010), or a
 User-Agent that declares a crawler. Repeating one makes it no more of a scoring verdict, and
 promoting it would advise a managed provider for a header."""
+
+_SCORED: FrozenSet[Layer] = frozenset(
+    {Layer.BOT_FIGHT, Layer.SUPER_BOT_FIGHT, Layer.BOT_MANAGEMENT}
+)
+"""Layers that refuse by a score, in which the address counts, and offer no check to pass."""
 
 
 @dataclass(frozen=True)
@@ -184,6 +192,8 @@ class Context:
     """Whether a better *kind* of address than the one just used is free."""
     solve_failed: bool = False
     """Whether a browser has just been refused on this address, with nobody watching it."""
+    refused: bool = False
+    """Whether the site itself answered, and not a tier that could not serve the call."""
     tried: FrozenSet[str] = frozenset()
     """Tiers this retrieval has already moved on from, on the address in use."""
 
@@ -604,6 +614,16 @@ class Planner:
                 reason="re-solving on the current identity",
             )
 
+        scored = layer in _SCORED and (context.refused or context.solve_failed)
+        if scored and context.can_rotate and self._may_move(context):
+            # By the plain client, as there may be nothing for a browser to do over there
+            return Decision(
+                Move.ROTATE,
+                tier=(self.get("direct") or current).name,
+                layer=layer,
+                reason=f"{diagnosis.detail}; another address may score better",
+            )
+
         if context.solve_failed and context.can_rotate and self._may_move(context):
             # On the same tier: the next address is most likely challenged as well, and
             # asking first would cost the attempt that another browser needs.
@@ -640,7 +660,10 @@ class Planner:
         that keeps being rejected while a stronger tier exists is the only
         available evidence that the zone is running the per-zone composite.
 
-        A layer the site named itself is left alone, however often it recurs.
+        A layer the site named itself is left alone, however often it recurs. So is any
+        layer while no stronger tier reaches the composite. The count is kept between runs,
+        and a site refused three times was then given up after one request, with a browser
+        and other addresses still to try.
         """
         layer = diagnosis.layer
         if layer is None or layer not in FORGEABLE or layer in _NAMED_BY_THE_SITE:
@@ -648,6 +671,10 @@ class Planner:
         if not current.covers(layer):
             return None
         if context.consecutive_failures < self.promote_after:
+            return None
+        if not any(
+            cap.cost > current.cost and cap.covers(Layer.BOT_MANAGEMENT) for cap in self._by_cost
+        ):
             return None
         logger.debug(
             "%s keeps binding under %s after %d failures; treating it as the per-zone model",
